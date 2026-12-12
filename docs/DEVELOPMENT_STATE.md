@@ -52,7 +52,7 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 | **Linux x64 #3** | [45637464100](https://github.com/ish4ra/Brizo/actions/runs/45637464100) | **ACCEPTED (CI-verified).** Compile 5166 s; 14.76 GiB RAM + 10.93 GiB swap; 12/12 checks incl. seccomp 7/7, userns 7/7. Package 89,652,496 B, sha256 `1c00efc7…010601`, artifact 15040497576 (expires 2026-12-25) |
 | **macOS arm64 #2** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) | **ACCEPTED (CI-verified).** Finished in stage 1, compile 2214 s, but the runner reported **14.0 GiB** (vs 7 GiB on #1: hardware varies). sccache 0 requests (stage handoff untested). Ad-hoc signed; `codesign` warning. Sandbox = Firefox's own report (level 3). DMG 108,874,452 B, sha256 `bf6f2393…17a5b`, artifact 15036668411 (expires 2026-12-25) |
 | **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) | **NOT accepted.** Compile 8892 s and mach package succeeded; the collect step picked a 264 KB zip, so the smoke test found no `firefox.exe` and the security gate did not run. **Fixed in this task** |
-| **Windows x64 #2** | (see "Windows re-run #2" below) | Re-run with the collect fix; only Windows is triggered |
+| **Windows x64 #2** | [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) | **Running** (commit `d909535`, started 2026-12-12 10:32 UTC). Re-run with the collect fix; only Windows was triggered. Result not yet known |
 
 ### Step A work (2026-12-12)
 - Windows collect step: exact package name, mach cross-check, > 20 MiB, `firefox/firefox.exe`
@@ -65,7 +65,9 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 
 ### Windows re-run #2
 Triggered by appending a line to `engine/gecko/triggers/windows.txt` (Windows workflow only).
-Run link: recorded in the commit that follows the trigger commit, and in PR #3.
+Run [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749), job 150598524129,
+triggered by commit `d909535` at 2026-12-12 10:32 UTC. "Set up job" succeeded, so the pinned
+action SHAs resolved. Expected duration ≈ 2.5–3 h (Windows #1: 2 h 40 m). Check it once; do not poll.
 
 ### Continuation steps (exact)
 1. `git fetch origin && git checkout claude/task-003-gecko-build && git pull`.
