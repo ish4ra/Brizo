@@ -92,13 +92,16 @@ jobs:
           set MOZILLABUILD=C:\mozilla-build\
           C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && engine/gecko/step.sh \"$(cygpath -u '%METRICS%')/timings.csv\" configure engine/gecko/win-mach.sh \"%SRCDIR_U%\" configure > \"$(cygpath -u '%METRICS%')/configure.log\" 2>&1; RC=$?; tail -n 60 \"$(cygpath -u '%METRICS%')/configure.log\"; exit $RC"
 
+      # Time budget via engine/gecko/budget.sh (bash only), not MSYS2 `timeout`: on runner image
+      # 20261207.335.1 `timeout` could not fork (msys-iconv-2.dll relocation; Windows #2, run
+      # 48963693749), so mach never started. 17100 s = the former 285 min budget.
       - name: Compile (inside MozillaBuild, time-budgeted)
         id: compile
         continue-on-error: true
         shell: cmd
         run: |
           set MOZILLABUILD=C:\mozilla-build\
-          C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && engine/gecko/step.sh \"$(cygpath -u '%METRICS%')/timings.csv\" compile timeout 285m engine/gecko/win-mach.sh \"%SRCDIR_U%\" build > \"$(cygpath -u '%METRICS%')/build.log\" 2>&1; RC=$?; tail -n 120 \"$(cygpath -u '%METRICS%')/build.log\"; gzip -f \"$(cygpath -u '%METRICS%')/build.log\"; echo compile exit code: $RC; exit $RC"
+          C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && engine/gecko/step.sh \"$(cygpath -u '%METRICS%')/timings.csv\" compile engine/gecko/budget.sh 17100 engine/gecko/win-mach.sh \"%SRCDIR_U%\" build > \"$(cygpath -u '%METRICS%')/build.log\" 2>&1; RC=$?; tail -n 120 \"$(cygpath -u '%METRICS%')/build.log\"; gzip -f \"$(cygpath -u '%METRICS%')/build.log\"; echo compile exit code: $RC; exit $RC"
 
       - name: Stop sccache and record cache size
         if: always()

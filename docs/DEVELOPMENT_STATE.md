@@ -5,7 +5,7 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-12 · Task 003 close-out (Step A): final results recorded, Windows collect fix, Windows re-run #2_
+_Last updated: 2026-12-12 · Task 003 close-out (Step A): Windows #2 failed (runner-image `timeout` fork failure), fixed with `budget.sh`; Windows re-run #3_
 
 ## Active state
 
@@ -52,7 +52,8 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 | **Linux x64 #3** | [45637464100](https://github.com/ish4ra/Brizo/actions/runs/45637464100) | **ACCEPTED (CI-verified).** Compile 5166 s; 14.76 GiB RAM + 10.93 GiB swap; 12/12 checks incl. seccomp 7/7, userns 7/7. Package 89,652,496 B, sha256 `1c00efc7…010601`, artifact 15040497576 (expires 2026-12-25) |
 | **macOS arm64 #2** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) | **ACCEPTED (CI-verified).** Finished in stage 1, compile 2214 s, but the runner reported **14.0 GiB** (vs 7 GiB on #1: hardware varies). sccache 0 requests (stage handoff untested). Ad-hoc signed; `codesign` warning. Sandbox = Firefox's own report (level 3). DMG 108,874,452 B, sha256 `bf6f2393…17a5b`, artifact 15036668411 (expires 2026-12-25) |
 | **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) | **NOT accepted.** Compile 8892 s and mach package succeeded; the collect step picked a 264 KB zip, so the smoke test found no `firefox.exe` and the security gate did not run. **Fixed in this task** |
-| **Windows x64 #2** | [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) | **Running** (commit `d909535`, started 2026-12-12 10:32 UTC). Re-run with the collect fix; only Windows was triggered. Result not yet known |
+| **Windows x64 #2** | [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) | **Failed before compiling** (commit `d909535`, 25 m 50 s). All 3 stages: MozillaBuild's MSYS2 `timeout` could not fork on the new runner image 20261207.335.1 (`msys-iconv-2.dll: Loaded to different address`), exit 125, so `mach build` never ran. The collect fix was not reached. **Fixed:** `engine/gecko/budget.sh` replaces `timeout` |
+| **Windows x64 #3** | (see "Windows re-runs" below) | Re-run with `budget.sh` and the collect fix; only Windows is triggered |
 
 ### Step A work (2026-12-12)
 - Windows collect step: exact package name, mach cross-check, > 20 MiB, `firefox/firefox.exe`
@@ -60,18 +61,24 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 - Gecko workflows: actions pinned to the commit SHAs GitHub resolved in runs 45637464100/458/606
   (patch-version tags not cross-checkable from this session; see GECKO_BUILD_EXPERIMENT).
 - `engine/gecko/__pycache__/*.pyc` untracked; `__pycache__/` and `*.pyc` git-ignored.
+- Windows #2 fix: `engine/gecko/budget.sh` (bash-only time budget, exit 124 on overrun, `taskkill /T`
+  of the native tree) replaces MSYS2 `timeout` in the Windows compile step; tested locally via `step.sh`.
 - Gecko builds start only via `engine/gecko/triggers/<platform>.txt` pushes on this branch (or
   `workflow_dispatch`), so these commits start no Linux or macOS build.
 
-### Windows re-run #2
-Triggered by appending a line to `engine/gecko/triggers/windows.txt` (Windows workflow only).
-Run [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749), job 150598524129,
-triggered by commit `d909535` at 2026-12-12 10:32 UTC. "Set up job" succeeded, so the pinned
-action SHAs resolved. Expected duration ≈ 2.5–3 h (Windows #1: 2 h 40 m). Check it once; do not poll.
+### Windows re-runs
+Each is triggered by appending a line to `engine/gecko/triggers/windows.txt` (Windows workflow only).
+- **#2** [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) (commit `d909535`): the pinned
+  action SHAs resolved, but the compile never started (MSYS2 `timeout` fork failure on runner image
+  20261207.335.1; evidence and root cause in GECKO_BUILD_EXPERIMENT.md "Windows x64 #2").
+- **#3**: run link recorded in the commit that follows its trigger commit, and in PR #3. Expected
+  duration ≈ 2.5–3 h (Windows #1: 2 h 40 m). Check it once; do not poll.
+- Follow-ups found by #2 (not fixed): a non-budget compile failure still chains stages 2–3; stage
+  jobs show green because Compile uses `continue-on-error` (only the `result` job shows failure).
 
 ### Continuation steps (exact)
 1. `git fetch origin && git checkout claude/task-003-gecko-build && git pull`.
-2. Check Windows re-run #2 **once** after ~3 h (do not poll). Read the job's **Acceptance gate**
+2. Check Windows re-run #3 **once** after ~3 h (do not poll). The stage jobs can look green: read the `result` job too. Read the job's **Acceptance gate**
    table (annotations / job log) and `dist-zips.txt` in the `gecko-windows-x64-metrics-stage*` artifact.
 3. If ACCEPTED: record it here, in GECKO_BUILD_EXPERIMENT.md (C4) and in the PR #3 description;
    the PR can then leave Draft. Merging still needs owner approval.
@@ -96,7 +103,7 @@ action SHAs resolved. Expected duration ≈ 2.5–3 h (Windows #1: 2 h 40 m). Ch
   `branding-private/source/`.
 
 ### Open blockers
-1. Windows x64 launch and security gate unverified until re-run #2 finishes.
+1. Windows x64 launch and security gate unverified until re-run #3 finishes (#2 never compiled).
 2. macOS staged fallback unproven (sccache not used); `macos-latest` hardware varies.
 3. No physical-device test on any platform.
 4. Logo provenance unknown; "BRIZO" Class 9 registration reported (unverified at USPTO).
@@ -104,7 +111,7 @@ action SHAs resolved. Expected duration ≈ 2.5–3 h (Windows #1: 2 h 40 m). Ch
    repositories' APIs are not reachable from Claude's sandbox; job logs and annotations are.
 
 ### Owner decisions pending
-Merge PR #3 (after Windows re-run #2) · start Step B · trademark and provenance actions ·
+Merge PR #3 (after Windows re-run #3) · start Step B · trademark and provenance actions ·
 whether to rewrite history to remove the historical Claude contributor entry (not recommended,
 needs explicit approval).
 

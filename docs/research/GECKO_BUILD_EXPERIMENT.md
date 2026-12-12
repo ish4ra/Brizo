@@ -22,6 +22,7 @@ recorded separately.
 | **Linux x64 #3** | [45637464100](https://github.com/ish4ra/Brizo/actions/runs/45637464100) (job 139286683014) | ✅ 30 s | ✅ 160 s | ✅ **5166 s** (1 h 26 m), exit 0 | ✅ 62 s | ✅ 12/12 | ✅ **pass** (gate: ACCEPTED) | ✅ package 15040497576, metrics 15040916990 (expire 2026-12-25) |
 | **macOS arm64 #2** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) (job 139286684706) | ✅ 112 s | ✅ 84 s | ✅ **2214 s** (37 m) in stage 1, exit 0 | ✅ 23 s | ✅ 10/10 | ✅ **pass** (gate: ACCEPTED) | ✅ package 15036668411, metrics 15037821184 (expire 2026-12-25) |
 | **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) (job 139286684935) | ✅ 180 s | ✅ 256 s | ✅ **8892 s** (2 h 28 m) in stage 1, exit 0 | ✅ 150 s (mach) / ❌ collect step picked the wrong zip | ❌ `firefox.exe` not found | **not run** (gate: NOT accepted) | metrics 15046553459; `…-DIAGNOSTIC-security-unverified` 15045059930 (264,809 B, not a browser) |
+| **Windows x64 #2** | [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) (jobs 150598524129, 150601391927, 150603983375) | ✅ 188 / 144 / 108 s | ✅ 267 / 254 / 176 s | ❌ **never started**: MSYS2 `timeout` could not fork (exit 125, 0 s) in all 3 stages | — | — | — | metrics only |
 
 GitHub showed macOS #1 as a green ✅ even though compilation failed: the Compile step used
 `continue-on-error`. Linux #2 showed ❌ even though it compiled and packaged: only the artifact
@@ -181,8 +182,52 @@ cross-checks it against mach's `Created package:` line, requires it to be larger
 to contain `firefox/firefox.exe`, and records every `dist/*.zip` with its size
 (`dist-zips.txt`) in the metrics artifact. The smoke step also asserts that `firefox.exe` exists
 after unzipping. The logic was tested locally against four simulated `dist/` layouts (correct
-package, too small, no `firefox.exe`, missing). **Windows re-run #2** verifies it on a runner;
-see `docs/DEVELOPMENT_STATE.md` for its run link and result.
+package, too small, no `firefox.exe`, missing). Windows re-run #2 did **not** reach this step
+(next section); re-run #3 is the first runner test of it.
+
+### Windows x64 #2: compile never started (MSYS2 `timeout` fork failure)
+
+Run [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749), commit `d909535`,
+2026-12-12 10:32 → 10:58 UTC (25 m 50 s). All three stages failed identically, and the `result`
+job reported `No stage finished compiling Firefox`. Stage 1 log (job 150598524129, Compile step):
+
+```
+      0 [main] timeout 1464 child_info_fork::abort: \??\C:\mozilla-build\msys2\usr\bin\msys-iconv-2.dll: Loaded to different address: parent(0xE10000) != child(0xE70000)
+timeout: fork system call failed: Resource temporarily unavailable
+##[notice]compile took 0 s (exit 125)
+```
+
+Stages 2 and 3 (jobs 150601391927, 150603983375) show the same two lines, with different addresses.
+
+| Evidence | Windows #1 (compiled, 8892 s) | Windows #2 (compile never started) |
+| --- | --- | --- |
+| Runner image | `windows-2025-vs2026` **20261116.315.1** | `windows-2025-vs2026` **20261207.335.1** |
+| Hosted Compute Agent | 20261111.635 | 20261207.648 |
+| MozillaBuild | 4.2.1, installer sha256 `8EF5B3D2…F1E3D8` | **same** |
+| Compile command, `win-mach.sh`, `step.sh`, mozconfig | `timeout 285m engine/gecko/win-mach.sh … build` | **unchanged** (commit `2104272` only changed the Collect step and the action pins) |
+| bash fork/exec in MozillaBuild | works | **works** (step.sh `$(date +%s)` and the whole configure step) |
+
+**Root cause:** MozillaBuild's MSYS2 coreutils `timeout` cannot fork on runner image
+20261207.335.1 (a Cygwin/MSYS2 fork failure: `msys-iconv-2.dll` mapped at a different address in
+the child). The 125 exit code is `timeout`'s own failure code, so `mach build` never ran. The
+change is in the runner image, not in this repository. Why the newer image triggers it was not
+investigated.
+
+**Fix:** the Windows compile step now uses `engine/gecko/budget.sh 17100` (the same 285 min budget)
+instead of `timeout 285m`. `budget.sh` uses only bash's own fork/exec, which works on the new
+image. It returns the command's exit code, or 124 when the budget runs out (the same as
+`timeout`), and stops the native `mach` process tree with `taskkill /T` via the MSYS
+`/proc/<pid>/winpid` link. Tested locally on Linux through `step.sh` (success, exit 3
+pass-through, arguments with spaces, budget overrun → 124). The `taskkill` path only runs on
+Windows and only if the budget runs out (Windows #1 compiled in 148 min of 285), so it is
+**untested**. Linux and macOS are unchanged (Linux uses Ubuntu's `timeout`; macOS does not
+use `timeout`).
+
+Two further problems that this run exposed (not fixed, recorded for follow-up):
+- A compile failure that is **not** a budget overrun still chains stages 2 and 3, which repeat
+  the same failure (≈ 16 extra runner minutes here, potentially hours for a real compile error).
+- The stage jobs show green (✅) because the Compile step uses `continue-on-error`, and the
+  acceptance gate only runs when compile succeeded. Only the `result` job shows the failure.
 
 ### Conditions C1–C4 (from ARCHITECTURE_DECISION_PROPOSAL)
 
@@ -191,7 +236,7 @@ see `docs/DEVELOPMENT_STATE.md` for its run link and result.
 | C1 | Linux opt build < 5.5 h, peak RAM < 15 GiB, disk fits | **Met in CI** (Linux #3: 1 h 26 m compile; 14.76 GiB RAM, but only with 10.93 GiB swap) |
 | C2 | Warm-cache rebuild clearly faster | **Not measured.** sccache hit rates were 2% (Linux #3) and 0 requests (macOS #2, Windows #1) |
 | C3 | macOS arm64 app launches on `macos-latest` | **Met in CI with a native build** (not the Linux cross-build C3 describes) |
-| C4 | Windows x64 build launches on `windows-latest` | **Pending**: compile and package pass; launch unverified until re-run #2 |
+| C4 | Windows x64 build launches on `windows-latest` | **Pending**: Windows #1 compiled and packaged (collect bug); Windows #2 never compiled (runner-image `timeout` fork failure); launch unverified until re-run #3 |
 
 ### Workflow hygiene (this change)
 
