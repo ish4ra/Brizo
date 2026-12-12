@@ -23,6 +23,7 @@ recorded separately.
 | **macOS arm64 #2** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) (job 139286684706) | ✅ 112 s | ✅ 84 s | ✅ **2214 s** (37 m) in stage 1, exit 0 | ✅ 23 s | ✅ 10/10 | ✅ **pass** (gate: ACCEPTED) | ✅ package 15036668411, metrics 15037821184 (expire 2026-12-25) |
 | **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) (job 139286684935) | ✅ 180 s | ✅ 256 s | ✅ **8892 s** (2 h 28 m) in stage 1, exit 0 | ✅ 150 s (mach) / ❌ collect step picked the wrong zip | ❌ `firefox.exe` not found | **not run** (gate: NOT accepted) | metrics 15046553459; `…-DIAGNOSTIC-security-unverified` 15045059930 (264,809 B, not a browser) |
 | **Windows x64 #2** | [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) (jobs 150598524129, 150601391927, 150603983375) | ✅ 188 / 144 / 108 s | ✅ 267 / 254 / 176 s | ❌ **never started**: MSYS2 `timeout` could not fork (exit 125, 0 s) in all 3 stages | — | — | — | metrics only |
+| **Windows x64 #3** | [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) (job 150638017552) | ✅ 104 s | ✅ 183 s | ✅ **5392 s** (1 h 30 m) in stage 1, exit 0 | ✅ 138 s (mach) / ❌ collect: `unzip: command not found` (exit 127) | skipped | **not run** (gate: NOT accepted) | metrics only |
 
 GitHub showed macOS #1 as a green ✅ even though compilation failed: the Compile step used
 `continue-on-error`. Linux #2 showed ❌ even though it compiled and packaged: only the artifact
@@ -174,7 +175,7 @@ proven before it can be relied on.
 | Peak RAM / swap / disk | 8.99 GiB / 3.9 GiB / 20.4 GiB used (minimum free 129.6 GiB) |
 | sccache | 0 compile requests (wrapper not used; cause not investigated) |
 | mach package | exit 0; mach printed `Created package: …/dist/firefox-161.0.en-US.win64.zip` and built the NSIS installer |
-| Collect step | `ls dist/firefox-*.zip \| head -1` picked a **264,367 B** zip that is not the browser package (which zip it was is not recorded in the log) |
+| Collect step | `ls dist/firefox-*.zip \| head -1` picked a **264,367 B** zip that is not the browser package. Windows #3's `dist-zips` listing identified it as `firefox-161.0.en-US.win64.xpt_artifacts.zip` (264,367 B); the real package `firefox-161.0.en-US.win64.zip` was 141,035,945 B |
 | Smoke | `FileNotFoundError` launching `firefox/firefox.exe`, so the security gate **did not run**. Acceptance gate: **NOT accepted** |
 
 **Fix (this change):** the collect step now selects exactly `firefox-${FIREFOX_VERSION}.en-US.win64.zip`,
@@ -182,7 +183,9 @@ cross-checks it against mach's `Created package:` line, requires it to be larger
 to contain `firefox/firefox.exe`, and records every `dist/*.zip` with its size
 (`dist-zips.txt`) in the metrics artifact. The smoke step also asserts that `firefox.exe` exists
 after unzipping. The logic was tested locally against four simulated `dist/` layouts (correct
-package, too small, no `firefox.exe`, missing). Windows re-run #2 did **not** reach this step
+package, too small, no `firefox.exe`, missing). (After Windows #3 the same checks moved into
+`engine/gecko/win_package.py`, because `unzip` is missing on the new image; see Windows #3.)
+Windows re-run #2 did **not** reach this step
 (next section); re-run #3 is the first runner test of it.
 
 ### Windows x64 #2: compile never started (MSYS2 `timeout` fork failure)
@@ -218,7 +221,7 @@ instead of `timeout 285m`. `budget.sh` uses only bash's own fork/exec, which wor
 image. It returns the command's exit code, or 124 when the budget runs out (the same as
 `timeout`), and stops the native `mach` process tree with `taskkill /T` via the MSYS
 `/proc/<pid>/winpid` link. Tested locally on Linux through `step.sh` (success, exit 3
-pass-through, arguments with spaces, budget overrun → 124). The `taskkill` path only runs on
+pass-through, arguments with spaces, budget overrun → 124). Windows #3 then compiled with it (5392 s, exit 0). The `taskkill` path only runs on
 Windows and only if the budget runs out (Windows #1 compiled in 148 min of 285), so it is
 **untested**. Linux and macOS are unchanged (Linux uses Ubuntu's `timeout`; macOS does not
 use `timeout`).
@@ -229,6 +232,40 @@ Two further problems that this run exposed (not fixed, recorded for follow-up):
 - The stage jobs show green (✅) because the Compile step uses `continue-on-error`, and the
   acceptance gate only runs when compile succeeded. Only the `result` job shows the failure.
 
+### Windows x64 #3: compiled and packaged; collect step stopped on a missing `unzip` (NOT accepted)
+
+Run [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836), commit `fed0676`, job
+150638017552, 2026-12-12 12:49 → 14:27 UTC (1 h 38 m 53 s), image `windows-2025-vs2026` 20261207.335.1.
+
+| Metric | Value |
+| --- | --- |
+| Step times | fetch/verify 104 s · configure 183 s · **compile 5392 s (exit 0; `budget.sh` worked)** · package 138 s (exit 0) |
+| Peak RAM / swap / disk | 10.26 GiB (of 15.99) / 2.75 GiB / 16.5 GiB used (minimum free 203.5 GiB) |
+| sccache | 951 compile requests executed, 0% hits (the first Windows run where the wrapper was used at all) |
+| dist/*.zip | `firefox-161.0.en-US.win64.xpt_artifacts.zip` 264,367 B and `firefox-161.0.en-US.win64.zip` **141,035,945 B**. mach reported the latter; the exact-name selection chose it correctly |
+| Collect step | stopped at `unzip -Z1`: `D:\a\_temp\f8877c8b-….sh: line 15: unzip: command not found`, then `Process completed with exit code 127` |
+| Gate | package (collect) failure, smoke skipped, security gate not run: **ACCEPTED False**. The `result` job reported `A stage failed its acceptance gate` |
+
+**Root cause:** the Git Bash on runner image 20261207.335.1 has no `unzip`. Windows #1 (image
+20261116.315.1) ran `unzip -q` successfully in its smoke step, so the tool disappeared with the image.
+
+**Audit of every post-package step** (default shell: Git Bash `bash --noprofile --norc -e -o pipefail`;
+"proven" = ran without error on image 20261207.335.1 in Windows #2 or #3):
+
+| Step | Commands before this change | Status on the new image | Change |
+| --- | --- | --- | --- |
+| Stop sccache | `$SCCACHE_PATH`, `du`, `tee`, `grep` | proven | none |
+| Collect package | `ls`, `tee`, `sed`, `tail`, `basename`, `stat` (proven); **`unzip`** (missing); `grep`, `cp`, `sha256sum` (not reached) | failed | replaced by `python engine/gecko/win_package.py collect` (stdlib `zipfile`, `hashlib`, `shutil`) |
+| Smoke and security test | `mkdir`, **`unzip`** (missing), `test`, `step.sh` (`date`, proven), `python smoke_test.py` | would fail | extraction by `python engine/gecko/win_package.py extract` (requires `firefox/firefox.exe`); `PYTHONIOENCODING=utf-8` so console encoding can never crash the test |
+| `smoke_test.py` internals | Popen of `firefox.exe`, BiDi and Marionette over localhost, `zipfile` for `omni.ja`; Linux-only process checks are guarded | never ran on Windows past the launch (Windows #1 crashed at launch) | none; first real Windows run in #4 |
+| Classify, Summarise, Upload ×2, Acceptance gate | `python` heredoc, `kill`, `cat`, `write_env.py`, `summarize.py`, `acceptance.py`, upload-artifact | proven (Windows #3) | none |
+
+`win_package.py` was tested locally against simulated `dist/` layouts: valid package with the stray
+`xpt_artifacts` zip sorting first (selected correctly, copied, SHA256SUMS verifies, extract finds
+`firefox.exe`), package too small, no `firefox.exe`, package missing, mach naming a different zip,
+and a corrupt zip. All failure cases exit 1 with a `::error::` line. It has not yet run on Windows
+itself; Windows re-run #4 is its first test there.
+
 ### Conditions C1–C4 (from ARCHITECTURE_DECISION_PROPOSAL)
 
 | # | Condition | Status |
@@ -236,7 +273,7 @@ Two further problems that this run exposed (not fixed, recorded for follow-up):
 | C1 | Linux opt build < 5.5 h, peak RAM < 15 GiB, disk fits | **Met in CI** (Linux #3: 1 h 26 m compile; 14.76 GiB RAM, but only with 10.93 GiB swap) |
 | C2 | Warm-cache rebuild clearly faster | **Not measured.** sccache hit rates were 2% (Linux #3) and 0 requests (macOS #2, Windows #1) |
 | C3 | macOS arm64 app launches on `macos-latest` | **Met in CI with a native build** (not the Linux cross-build C3 describes) |
-| C4 | Windows x64 build launches on `windows-latest` | **Pending**: Windows #1 compiled and packaged (collect bug); Windows #2 never compiled (runner-image `timeout` fork failure); launch unverified until re-run #3 |
+| C4 | Windows x64 build launches on `windows-latest` | **Pending**: compile and package proven (Windows #1, #3); collect/launch blocked by a wrong-zip bug (#1), a `timeout` fork failure (#2) and a missing `unzip` (#3); launch unverified until re-run #4 |
 
 ### Workflow hygiene (this change)
 

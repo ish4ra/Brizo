@@ -133,38 +133,23 @@ jobs:
         id: out
         if: steps.pkg.outcome == 'success'
         continue-on-error: true
-        # Run 45637464606 used `ls dist/firefox-*.zip | head -1`, which picked a 264 KB
-        # auxiliary zip instead of the browser package, so the smoke test found no
-        # firefox.exe. Selection is now exact and every assumption is asserted.
-        run: |
-          DIST="$SRCDIR_U/../obj-brizo/dist"
-          NAME="firefox-${FIREFOX_VERSION}.en-US.win64.zip"
-          # Diagnostic record of every zip mach left in dist/ (names and sizes).
-          ls -l "$DIST"/*.zip 2>&1 | tee "$METRICS/dist-zips.txt" || true
-          # Cross-check: mach prints the package it created ("Created package: <path>").
-          MACH_PKG="$(sed -n 's/.*Created package: \(.*\.zip\).*/\1/p' "$METRICS/package.log" | tail -n 1)"
-          echo "mach reported: ${MACH_PKG:-<none>}"
-          if [ -n "$MACH_PKG" ] && [ "$(basename "$MACH_PKG")" != "$NAME" ]; then
-            echo "::error::mach created '$(basename "$MACH_PKG")', expected '$NAME'"; exit 1; fi
-          PKG="$DIST/$NAME"
-          [ -f "$PKG" ] || { echo "::error::browser package $PKG not found"; exit 1; }
-          SIZE=$(stat -c %s "$PKG")
-          echo "selected $NAME ($SIZE bytes)"
-          [ "$SIZE" -gt 20971520 ] || { echo "::error::$NAME is only $SIZE bytes (need > 20 MiB): not the browser package"; exit 1; }
-          unzip -Z1 "$PKG" > "$METRICS/package-listing.txt"
-          grep -qx 'firefox/firefox.exe' "$METRICS/package-listing.txt" || { echo "::error::firefox/firefox.exe is not inside $NAME"; exit 1; }
-          F="brizo-gecko-experiment-${FIREFOX_VERSION}-windows-x86_64.zip"
-          cp "$PKG" "$OUT/$F"
-          (cd "$OUT" && sha256sum "$F" > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          echo "pkg=$OUT/$F" >> "$GITHUB_OUTPUT"
+        # Python stdlib only (engine/gecko/win_package.py). Windows #1 (run 45637464606) picked
+        # the 264 KB xpt_artifacts zip via `ls dist/firefox-*.zip | head -1`; Windows #3
+        # (run 48976165836) stopped with `unzip: command not found` (exit 127) on runner image
+        # 20261207.335.1. Selection is exact and every assumption is asserted.
+        run: >-
+          python engine/gecko/win_package.py collect
+          "$SRC_ROOT/obj-brizo/dist" "$METRICS/package.log" "$FIREFOX_VERSION" "$OUT" "$METRICS"
 
       - name: Smoke and security test (packaged build)
         id: smoke
         if: steps.out.outcome == 'success'
         continue-on-error: true
+        env:
+          # The smoke test prints page titles and error text; never fail on console encoding.
+          PYTHONIOENCODING: utf-8
         run: |
-          mkdir -p "$RUNNER_TEMP/app" && unzip -q "${{ steps.out.outputs.pkg }}" -d "$RUNNER_TEMP/app"
-          test -f "$RUNNER_TEMP/app/firefox/firefox.exe" || { echo "::error::firefox.exe missing after unzip"; exit 1; }
+          python engine/gecko/win_package.py extract "${{ steps.out.outputs.pkg }}" "$RUNNER_TEMP/app"
           engine/gecko/step.sh "$METRICS/timings.csv" smoke_test python engine/gecko/smoke_test.py "$RUNNER_TEMP/app/firefox/firefox.exe" "$METRICS/smoke"
 
       - name: Classify package

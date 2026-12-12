@@ -5,7 +5,7 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-12 · Task 003 close-out (Step A): Windows #2 failed (runner-image `timeout` fork failure), fixed with `budget.sh`; Windows re-run #3_
+_Last updated: 2026-12-12 · Task 003 close-out (Step A): Windows #3 compiled and packaged, then stopped on a missing `unzip`; post-package steps moved to Python; Windows re-run #4_
 
 ## Active state
 
@@ -53,7 +53,8 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 | **macOS arm64 #2** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) | **ACCEPTED (CI-verified).** Finished in stage 1, compile 2214 s, but the runner reported **14.0 GiB** (vs 7 GiB on #1: hardware varies). sccache 0 requests (stage handoff untested). Ad-hoc signed; `codesign` warning. Sandbox = Firefox's own report (level 3). DMG 108,874,452 B, sha256 `bf6f2393…17a5b`, artifact 15036668411 (expires 2026-12-25) |
 | **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) | **NOT accepted.** Compile 8892 s and mach package succeeded; the collect step picked a 264 KB zip, so the smoke test found no `firefox.exe` and the security gate did not run. **Fixed in this task** |
 | **Windows x64 #2** | [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) | **Failed before compiling** (commit `d909535`, 25 m 50 s). All 3 stages: MozillaBuild's MSYS2 `timeout` could not fork on the new runner image 20261207.335.1 (`msys-iconv-2.dll: Loaded to different address`), exit 125, so `mach build` never ran. The collect fix was not reached. **Fixed:** `engine/gecko/budget.sh` replaces `timeout` |
-| **Windows x64 #3** | [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) | **Running** (commit `fed0676`, started 2026-12-12 12:49 UTC) with `budget.sh` and the collect fix; only Windows was triggered. Result not yet known |
+| **Windows x64 #3** | [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) | **NOT accepted** (commit `fed0676`, 1 h 38 m 53 s). `budget.sh` worked: compile 5392 s exit 0, package 138 s exit 0, real package 141,035,945 B selected correctly. Then the Collect step stopped: `unzip: command not found` (exit 127; Git Bash on image 20261207.335.1 has no `unzip`). Smoke skipped, security gate not run. **Fixed:** `engine/gecko/win_package.py` (Python stdlib) |
+| **Windows x64 #4** | (see "Windows re-runs" below) | Re-run with `win_package.py`; only Windows is triggered |
 
 ### Step A work (2026-12-12)
 - Windows collect step: exact package name, mach cross-check, > 20 MiB, `firefox/firefox.exe`
@@ -63,6 +64,8 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 - `engine/gecko/__pycache__/*.pyc` untracked; `__pycache__/` and `*.pyc` git-ignored.
 - Windows #2 fix: `engine/gecko/budget.sh` (bash-only time budget, exit 124 on overrun, `taskkill /T`
   of the native tree) replaces MSYS2 `timeout` in the Windows compile step; tested locally via `step.sh`.
+- Windows #3 fix: `engine/gecko/win_package.py` (Python stdlib `zipfile`/`hashlib`/`shutil`) replaces the
+  Git Bash `unzip`/`grep`/`cp`/`sha256sum` commands in Collect and Smoke; tested locally on six layouts.
 - Gecko builds start only via `engine/gecko/triggers/<platform>.txt` pushes on this branch (or
   `workflow_dispatch`), so these commits start no Linux or macOS build.
 
@@ -72,14 +75,16 @@ Each is triggered by appending a line to `engine/gecko/triggers/windows.txt` (Wi
   action SHAs resolved, but the compile never started (MSYS2 `timeout` fork failure on runner image
   20261207.335.1; evidence and root cause in GECKO_BUILD_EXPERIMENT.md "Windows x64 #2").
 - **#3** [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) (commit `fed0676`, stage 1 job 150638017552,
-  started 2026-12-12 12:49 UTC; "Set up job" succeeded). Expected
-  duration ≈ 2.5–3 h (Windows #1: 2 h 40 m). Check it once; do not poll.
+  started 2026-12-12 12:49 UTC): compiled and packaged, then `unzip: command not found` in Collect (see
+  GECKO_BUILD_EXPERIMENT.md "Windows x64 #3" for the audit of every post-package step).
+- **#4**: run link recorded in the commit that follows its trigger commit, and in PR #3. Expected
+  duration ≈ 1.5–3 h (Windows #3: 1 h 39 m; Windows #1: 2 h 40 m). Check it once; do not poll.
 - Follow-ups found by #2 (not fixed): a non-budget compile failure still chains stages 2–3; stage
   jobs show green because Compile uses `continue-on-error` (only the `result` job shows failure).
 
 ### Continuation steps (exact)
 1. `git fetch origin && git checkout claude/task-003-gecko-build && git pull`.
-2. Check Windows re-run #3 **once** after ~3 h (do not poll). The stage jobs can look green: read the `result` job too. Read the job's **Acceptance gate**
+2. Check Windows re-run #4 **once** after ~2 h (do not poll; #3 took 1 h 39 m). The stage jobs can look green: read the `result` job too. Read the job's **Acceptance gate**
    table (annotations / job log) and `dist-zips.txt` in the `gecko-windows-x64-metrics-stage*` artifact.
 3. If ACCEPTED: record it here, in GECKO_BUILD_EXPERIMENT.md (C4) and in the PR #3 description;
    the PR can then leave Draft. Merging still needs owner approval.
@@ -104,7 +109,7 @@ Each is triggered by appending a line to `engine/gecko/triggers/windows.txt` (Wi
   `branding-private/source/`.
 
 ### Open blockers
-1. Windows x64 launch and security gate unverified until re-run #3 finishes (#2 never compiled).
+1. Windows x64 launch and security gate unverified until re-run #4 finishes (#1 wrong zip, #2 never compiled, #3 missing `unzip`).
 2. macOS staged fallback unproven (sccache not used); `macos-latest` hardware varies.
 3. No physical-device test on any platform.
 4. Logo provenance unknown; "BRIZO" Class 9 registration reported (unverified at USPTO).
@@ -112,7 +117,7 @@ Each is triggered by appending a line to `engine/gecko/triggers/windows.txt` (Wi
    repositories' APIs are not reachable from Claude's sandbox; job logs and annotations are.
 
 ### Owner decisions pending
-Merge PR #3 (after Windows re-run #3) · start Step B · trademark and provenance actions ·
+Merge PR #3 (after Windows re-run #4) · start Step B · trademark and provenance actions ·
 whether to rewrite history to remove the historical Claude contributor entry (not recommended,
 needs explicit approval).
 
