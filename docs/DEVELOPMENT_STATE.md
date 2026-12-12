@@ -54,7 +54,7 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 | **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) | **NOT accepted.** Compile 8892 s and mach package succeeded; the collect step picked a 264 KB zip, so the smoke test found no `firefox.exe` and the security gate did not run. **Fixed in this task** |
 | **Windows x64 #2** | [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) | **Failed before compiling** (commit `d909535`, 25 m 50 s). All 3 stages: MozillaBuild's MSYS2 `timeout` could not fork on the new runner image 20261207.335.1 (`msys-iconv-2.dll: Loaded to different address`), exit 125, so `mach build` never ran. The collect fix was not reached. **Fixed:** `engine/gecko/budget.sh` replaces `timeout` |
 | **Windows x64 #3** | [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) | **NOT accepted** (commit `fed0676`, 1 h 38 m 53 s). `budget.sh` worked: compile 5392 s exit 0, package 138 s exit 0, real package 141,035,945 B selected correctly. Then the Collect step stopped: `unzip: command not found` (exit 127; Git Bash on image 20261207.335.1 has no `unzip`). Smoke skipped, security gate not run. **Fixed:** `engine/gecko/win_package.py` (Python stdlib) |
-| **Windows x64 #4** | (see "Windows re-runs" below) | Re-run with `win_package.py`; only Windows is triggered |
+| **Windows x64 #4** | [48991023569](https://github.com/ish4ra/Brizo/actions/runs/48991023569) | **Running** (commit `ecfdf03`, started 2026-12-12 15:22 UTC) with `win_package.py`; only Windows was triggered. Result not yet known |
 
 ### Step A work (2026-12-12)
 - Windows collect step: exact package name, mach cross-check, > 20 MiB, `firefox/firefox.exe`
@@ -77,7 +77,8 @@ Each is triggered by appending a line to `engine/gecko/triggers/windows.txt` (Wi
 - **#3** [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) (commit `fed0676`, stage 1 job 150638017552,
   started 2026-12-12 12:49 UTC): compiled and packaged, then `unzip: command not found` in Collect (see
   GECKO_BUILD_EXPERIMENT.md "Windows x64 #3" for the audit of every post-package step).
-- **#4**: run link recorded in the commit that follows its trigger commit, and in PR #3. Expected
+- **#4** [48991023569](https://github.com/ish4ra/Brizo/actions/runs/48991023569) (commit `ecfdf03`, stage 1 job 150685323604,
+  started 2026-12-12 15:22 UTC). Expected
   duration ≈ 1.5–3 h (Windows #3: 1 h 39 m; Windows #1: 2 h 40 m). Check it once; do not poll.
 - Follow-ups found by #2 (not fixed): a non-budget compile failure still chains stages 2–3; stage
   jobs show green because Compile uses `continue-on-error` (only the `result` job shows failure).
