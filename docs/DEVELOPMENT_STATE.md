@@ -5,61 +5,88 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-11-25 · Task 003 continuation: workflow fixes, preflight, retries_
+_Last updated: 2026-12-12 · Task 003 close-out (Step A): final results recorded, Windows collect fix, Windows re-run #2_
 
 ## Active state
 
 ### Task
-**Task 003: first real Gecko build experiment** (plus README hero work, now complete).
-Owner approved testing Gecko. That is **not** approval of Gecko as the permanent
-architecture, and **not** approval to merge PR #3. Free infrastructure only.
+**Task 003 close-out (Step A)** on `claude/task-003-gecko-build` / draft PR
+[ish4ra/Brizo#3](https://github.com/ish4ra/Brizo/pull/3). Scope, approved by the owner on 2026-12-12:
+record the final retry results, fix the Windows package-collection bug, pin Gecko workflow actions
+by commit SHA, remove committed Python bytecode, and re-run **Windows only**.
+**Do not merge PR #3** (separate owner approval needed). **Do not start Step B** (Brizo-branded build v0)
+until the owner says so.
+
+### Owner decisions finalized 2026-12-12 (formal DECISIONS.md entries are part of Step B)
+1. **Engine:** Gecko tracking Firefox Release, native per-platform builds on free GitHub-hosted
+   runners. Roadmap direction for Step B: Firefox WebExtensions natively (MV2 + MV3, uBlock Origin);
+   Phase 5 best-effort Chrome `.crx` compatibility bridge with honest limits; Phase 6 built-in
+   non-DRM media grabber (yt-dlp + FFmpeg + aria2).
+2. **PR #3:** close out on the existing branch (this task). Merge is a separate approval.
+3. **Licence:** MPL-2.0 (`LICENSE` file and D-021 in Step B; nothing applied yet).
+4. **Name:** "Brizo" for owner-only test builds, centralised in one config value (Step B). USPTO
+   TSDR serial 98131038 must be verified before any public release.
+5. **Sailboat motif: permanent owner decision.** D-015 stands permanently: the README hero
+   artwork stays and the sailboat remains the branding direction. This does **not** resolve
+   provenance or trademark (BRAND_PROVENANCE); experimental app bundles still follow CLAUDE.md §4
+   (no logo-derived files outside the D-015 whitelist).
+6. **Testing scope:** ad-hoc-signed macOS and unsigned Windows owner-only test builds accepted.
+7. **Tagline:** `Fast · Private · Lightweight · Open` (middle dots), applied in Step B.
 
 ### Repository
 | Item | State |
 | --- | --- |
-| `main` | Foundation (PR #1), research (PR #2), V2 hero (PR #4) and preview-link correction (PR #5) all merged. Check `git log origin/main` for the head |
-| Experiment branch | `claude/task-003-gecko-build`, draft PR [ish4ra/Brizo#3](https://github.com/ish4ra/Brizo/pull/3) (**do not merge without separate owner approval**) |
-| Merged and finished branches (kept, do not delete) | `claude/great-gates-umqsa8` (PR #1), `claude/task-002-engine-feasibility` (PR #2), `claude/task-003-hero-correction` (PR #4), `claude/task-003-preview-links` (PR #5) |
+| `main` | `d36c6d9` (PRs #1, #2, #4, #5, #6 merged). Untouched by Task 003 |
+| Experiment branch | `claude/task-003-gecko-build`, draft PR [ish4ra/Brizo#3](https://github.com/ish4ra/Brizo/pull/3), mergeable. **Do not merge without separate owner approval** |
+| Merged and finished branches (kept, do not delete) | `claude/great-gates-umqsa8` (PR #1), `claude/task-002-engine-feasibility` (PR #2), `claude/task-003-hero-correction` (PR #4), `claude/task-003-preview-links` (PR #5), `claude/task-003-theme-controls` (PR #6) |
 
 ### Build experiment status (Firefox 161.0, tag `FIREFOX_161_0_RELEASE`)
 Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
+**Verification levels:** CI-verified = automated checks passed on a GitHub-hosted runner.
+**Physical-device tests so far: 0.** No platform is supported.
 | Platform | Run | Verified result |
 | --- | --- | --- |
 | Linux x64 #1 | [45580332174](https://github.com/ish4ra/Brizo/actions/runs/45580332174) | Runner lost ~18 min into compile; cause not proven (memory suspected) |
-| Linux x64 #2 | [45584240076](https://github.com/ish4ra/Brizo/actions/runs/45584240076) | **Compiled (6270 s) and packaged** (89,694,928 B, sha256 `e08f899c…5a41ba`). Peak 15.06 GiB RAM + 11.2 GiB swap. Smoke: launch/HTTPS/cert/tabs pass; **sandbox check failed** (seccomp 9/10, userns 0/10); about: pages not verified. **No artifacts** (upload path bug) — package not recoverable |
-| macOS arm64 #1 | [45581403273](https://github.com/ish4ra/Brizo/actions/runs/45581403273) | **Compile timed out** (exit 142 after 17,401 s, ≈ 55% done; est. cold ≈ 8.5 h). GitHub showed green because of `continue-on-error`. Metrics artifact 15029122780 |
-| Windows x64 | — | Not started before this session |
-| **Linux x64 #3** | [45637464100](https://github.com/ish4ra/Brizo/actions/runs/45637464100) | Running (commit `838e02b`): same build config, fixed upload paths, smoke v2 + AppArmor profile, acceptance gate |
-| **macOS arm64 #2 (staged)** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) | Running: up to 3 chained jobs (~5 h each), local sccache handoff, `--disable-debug-symbols` |
-| **Windows x64 #1 (staged)** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) | Running: up to 3 chained jobs, MozillaBuild + runner VS/SDK |
+| Linux x64 #2 | [45584240076](https://github.com/ish4ra/Brizo/actions/runs/45584240076) | Compiled and packaged; no artifacts (upload path bug); sandbox "failures" were test-method flaws |
+| macOS arm64 #1 | [45581403273](https://github.com/ish4ra/Brizo/actions/runs/45581403273) | Compile timed out (≈ 55% on a 3 CPU / 7 GiB runner) |
+| **Linux x64 #3** | [45637464100](https://github.com/ish4ra/Brizo/actions/runs/45637464100) | **ACCEPTED (CI-verified).** Compile 5166 s; 14.76 GiB RAM + 10.93 GiB swap; 12/12 checks incl. seccomp 7/7, userns 7/7. Package 89,652,496 B, sha256 `1c00efc7…010601`, artifact 15040497576 (expires 2026-12-25) |
+| **macOS arm64 #2** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) | **ACCEPTED (CI-verified).** Finished in stage 1, compile 2214 s, but the runner reported **14.0 GiB** (vs 7 GiB on #1: hardware varies). sccache 0 requests (stage handoff untested). Ad-hoc signed; `codesign` warning. Sandbox = Firefox's own report (level 3). DMG 108,874,452 B, sha256 `bf6f2393…17a5b`, artifact 15036668411 (expires 2026-12-25) |
+| **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) | **NOT accepted.** Compile 8892 s and mach package succeeded; the collect step picked a 264 KB zip, so the smoke test found no `firefox.exe` and the security gate did not run. **Fixed in this task** |
+| **Windows x64 #2** | (see "Windows re-run #2" below) | Re-run with the collect fix; only Windows is triggered |
 
-### Task 003 continuation work (this session)
-- README controls investigated and removed (D-019, PR #6 → `main` `d36c6d9`).
-- Artifact path bug fixed (canonical `RUNNER_TEMP`). Acceptance gates added. macOS/Windows staged
-  (up to 3 chained jobs, local sccache handoff). Preflight runs 45635212713, 45635843712 and
-  45637174497 all pass. Sandbox methodology fixed: official Firefox passes 7/7 seccomp and 7/7
-  userns with an AppArmor userns profile.
-- Retries triggered at `838e02b` (one each): Linux 45637464100, macOS 45637464458, Windows 45637464606.
-- Verified early: **configure succeeded on all three** (Windows: first successful configure with MozillaBuild and the runner's VS/SDK, no repackaged `vs`). Compiles in progress when this session stopped.
+### Step A work (2026-12-12)
+- Windows collect step: exact package name, mach cross-check, > 20 MiB, `firefox/firefox.exe`
+  required, `dist-zips.txt` diagnostic; tested locally on four simulated layouts.
+- Gecko workflows: actions pinned to the commit SHAs GitHub resolved in runs 45637464100/458/606
+  (patch-version tags not cross-checkable from this session; see GECKO_BUILD_EXPERIMENT).
+- `engine/gecko/__pycache__/*.pyc` untracked; `__pycache__/` and `*.pyc` git-ignored.
+- Gecko builds start only via `engine/gecko/triggers/<platform>.txt` pushes on this branch (or
+  `workflow_dispatch`), so these commits start no Linux or macOS build.
+
+### Windows re-run #2
+Triggered by appending a line to `engine/gecko/triggers/windows.txt` (Windows workflow only).
+Run link: recorded in the commit that follows the trigger commit, and in PR #3.
 
 ### Continuation steps (exact)
 1. `git fetch origin && git checkout claude/task-003-gecko-build && git pull`.
-2. Check the retry runs listed in the table (one check each; do not poll).
-3. For each finished run, read the job summary's **Acceptance gate** table and the
-   `gecko-*-metrics*` artifact, and record the results in `docs/research/GECKO_BUILD_EXPERIMENT.md`.
-4. Download links: an `brizo-gecko-experiment-161.0-<platform>` artifact (without a
-   `-DIAGNOSTIC` suffix) means the security gate passed.
-5. Do not re-trigger a platform without a documented, evidence-backed change.
-6. Then: security-update sustainability assessment and the architecture verdict.
+2. Check Windows re-run #2 **once** after ~3 h (do not poll). Read the job's **Acceptance gate**
+   table (annotations / job log) and `dist-zips.txt` in the `gecko-windows-x64-metrics-stage*` artifact.
+3. If ACCEPTED: record it here, in GECKO_BUILD_EXPERIMENT.md (C4) and in the PR #3 description;
+   the PR can then leave Draft. Merging still needs owner approval.
+4. If not accepted: diagnose from the log before any change. Do not re-trigger without a
+   documented, evidence-backed change.
+5. Open items before Step B: sccache unused on macOS/Windows (stage handoff untested); C2 (warm
+   rebuild) unmeasured; Firefox 161.0 is probably superseded by a newer release (verify).
+6. Commit as the owner identity per CLAUDE.md §5a (no AI co-author trailer).
 
 ### Branding (current, supersedes older notes below)
-- Public README hero = owner-selected **provisional V2 sailing hero** (D-015). Only
-  `assets/readme/hero-{light,dark}.svg` and their static PNGs may contain the mark;
-  `validate.mjs` whitelists exactly those files. Everything else (master, exports, icons,
-  reference) stays private in git-ignored `branding-private/`.
+- Public README hero = owner-selected **V2 sailing hero** (D-015), **confirmed permanent by the
+  owner on 2026-12-12**. Only `assets/readme/hero-{light,dark}.svg` and their static PNGs may
+  contain the mark; `validate.mjs` whitelists exactly those files. Everything else (master,
+  exports, icons, reference) stays private in git-ignored `branding-private/`.
 - Provenance and trademark are **unresolved** (BRAND_PROVENANCE, D-014). Nothing is cleared.
-- Appearance previews (D-018): two 14 px icon links under the hero (sun → light SVG,
-  moon → dark SVG on raw.githubusercontent.com). Exactly one hero banner is shown on the page.
+- No manual appearance controls (D-019 removed the D-018 icon links); the hero is automatic
+  and theme-aware. Exactly one hero banner is shown on the page.
 - Private review pages: v1 brand https://claude.ai/artifact/DV8wzGrqYP72w57aH4X7Yr ·
   hero https://claude.ai/artifact/YKYxLma6FJ5WpT6x1ucn75. Packages `brizo-brand-review-v1.zip`,
   `brizo-hero-review-v2.zip`, `brizo-hero-review-v3-public-motif.zip` were delivered in the Claude
@@ -67,15 +94,17 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
   `branding-private/source/`.
 
 ### Open blockers
-1. Gecko build feasibility not yet proven (runs in progress).
-2. Logo provenance unknown; "BRIZO" Class 9 registration reported (unverified at USPTO).
-3. Licence not chosen (MPL-2.0 recommended, D-005).
-4. Sandbox limits: GitHub CSS/JS, the Mermaid viewer and docs.github.com are not reachable from Claude's sandbox.
+1. Windows x64 launch and security gate unverified until re-run #2 finishes.
+2. macOS staged fallback unproven (sccache not used); `macos-latest` hardware varies.
+3. No physical-device test on any platform.
+4. Logo provenance unknown; "BRIZO" Class 9 registration reported (unverified at USPTO).
+5. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) and the action
+   repositories' APIs are not reachable from Claude's sandbox; job logs and annotations are.
 
 ### Owner decisions pending
-Approve or reject merging PR #3 · trademark and provenance actions · licence · whether
-Gecko becomes the permanent foundation (after build evidence) · whether to rewrite
-history to remove the historical Claude contributor entry (not recommended, needs explicit approval).
+Merge PR #3 (after Windows re-run #2) · start Step B · trademark and provenance actions ·
+whether to rewrite history to remove the historical Claude contributor entry (not recommended,
+needs explicit approval).
 
 ## History (archived checkpoints — not current instructions)
 

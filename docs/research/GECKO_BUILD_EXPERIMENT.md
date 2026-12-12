@@ -2,9 +2,15 @@
 
 Firefox **161.0** (`FIREFOX_161_0_RELEASE`), unmodified and unbranded, on standard free
 GitHub-hosted runners. Method: [`engine/gecko/README.md`](../../engine/gecko/README.md).
-Every number below comes from the cited job log (downloaded and checked on 2026-11-25).
+Every number below comes from the cited job log (attempts 1–2 checked on 2026-11-25; the
+final retries Linux #3, macOS #2 and Windows #1 checked on 2026-12-12 from their job logs and
+run annotations via the GitHub API).
 A green step is never taken as proof: compile, package, runtime and security outcomes are
 recorded separately.
+
+> **Verification levels.** "CI-verified" means an automated check passed on a GitHub-hosted
+> runner. **No build has been tested on a physical device yet (0 device tests).** No platform
+> is "supported".
 
 ## Summary
 
@@ -13,7 +19,9 @@ recorded separately.
 | Linux x64 #1 | [45580332174](https://github.com/ish4ra/Brizo/actions/runs/45580332174) | ✅ 26 s | ✅ 107 s | ❌ runner lost at ~18 min | — | — | — | none |
 | Linux x64 #2 | [45584240076](https://github.com/ish4ra/Brizo/actions/runs/45584240076) (job 139101652546) | ✅ 34 s | ✅ 128 s | ✅ **6270 s** (1 h 44 m 30 s), exit 0 | ✅ 59 s | ✅ partial (below) | ❌ not passed | ❌ **none uploaded** (path bug) |
 | macOS arm64 #1 | [45581403273](https://github.com/ish4ra/Brizo/actions/runs/45581403273) (job 139092070436) | ✅ 209 s | ✅ 236 s | ❌ **timed out**: 17,401 s, exit 142 (290 min alarm) | skipped | skipped | — | metrics only (`gecko-macos-arm64-metrics`, id 15029122780, 49,659 B) |
-| Windows x64 | not started | | | | | | | |
+| **Linux x64 #3** | [45637464100](https://github.com/ish4ra/Brizo/actions/runs/45637464100) (job 139286683014) | ✅ 30 s | ✅ 160 s | ✅ **5166 s** (1 h 26 m), exit 0 | ✅ 62 s | ✅ 12/12 | ✅ **pass** (gate: ACCEPTED) | ✅ package 15040497576, metrics 15040916990 (expire 2026-12-25) |
+| **macOS arm64 #2** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) (job 139286684706) | ✅ 112 s | ✅ 84 s | ✅ **2214 s** (37 m) in stage 1, exit 0 | ✅ 23 s | ✅ 10/10 | ✅ **pass** (gate: ACCEPTED) | ✅ package 15036668411, metrics 15037821184 (expire 2026-12-25) |
+| **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) (job 139286684935) | ✅ 180 s | ✅ 256 s | ✅ **8892 s** (2 h 28 m) in stage 1, exit 0 | ✅ 150 s (mach) / ❌ collect step picked the wrong zip | ❌ `firefox.exe` not found | **not run** (gate: NOT accepted) | metrics 15046553459; `…-DIAGNOSTIC-security-unverified` 15045059930 (264,809 B, not a browser) |
 
 GitHub showed macOS #1 as a green ✅ even though compilation failed: the Compile step used
 `continue-on-error`. Linux #2 showed ❌ even though it compiled and packaged: only the artifact
@@ -68,7 +76,7 @@ waived.
 | sccache | 2,885 compiles; hit rate 2.76%; **461 write errors** |
 | Progress at timeout | compiling `js/src/debugger` (log). Linux #2 reached the same `js/src/builtin` point at minute 59 of 104.5 (≈ 56%). macOS also did 2,885 of the ≈ 5,230 compiles Linux needed (≈ 55%). **Estimated cold build ≈ 8.5 h**, which exceeds the 6 h job limit |
 
-## Interpretation (so far)
+## Interpretation at 2026-11-25 (superseded by "Final retries" below)
 
 - **Linux x64:** a free runner can compile and package Firefox in about 1 h 45 m, but only with
   swap: memory peaked at 15.1 GiB RAM + 11.2 GiB swap. That is feasible, but it has no margin.
@@ -122,6 +130,76 @@ Conclusions:
 - macOS/Windows now use a local-disk sccache directory handed between chained jobs as an
   artifact, which avoids the cache service entirely.
 
-## Retries (one each, after preflight)
+## Final retries (one each, commit `838e02b`, triggered 2026-11-25 14:45 UTC)
 
-See the run table in `docs/DEVELOPMENT_STATE.md`. Results will be added here.
+All three ran the same Firefox 161.0 source (sha256 `c649de11…296a5a`). Action versions are the
+commit SHAs GitHub resolved for these runs (now pinned in the workflows, see below).
+
+### Linux x64 #3: ACCEPTED (CI-verified)
+
+| Metric | Value |
+| --- | --- |
+| Runner | `ubuntu-latest`, 15.33 GiB RAM, plus a 16 GiB swapfile; job 14:45:10 → 16:17:54 UTC |
+| Step times | free disk 98 s · fetch/verify 30 s · configure 160 s · **compile 5166 s** · package 62 s · smoke 10 s |
+| Peak RAM / swap | **14.76 GiB / 10.93 GiB**. Memory is still the limiting resource: no margin without swap |
+| Disk | peak used 66.0 GiB, minimum free 78.3 GiB |
+| sccache (GHA backend) | 84 hits, 5127 misses (2%), 3 errors. The previous run's cache gave almost no benefit |
+| Package | `brizo-gecko-experiment-161.0-linux-x86_64.tar.xz`, 89,652,496 B, sha256 `1c00efc7748080225671e32ab8c41e55a10b4dae52fc866f92354f144c010601` |
+| Smoke + security (12 checks, 0 failed, 0 blocked, 0 not verified) | launch ✅ · HTTPS ✅ · expired certificate rejected ✅ · tabs ✅ · about:preferences / about:addons at runtime ✅ · sandbox level 6/6 ✅ · **seccomp 7/7** web-content processes ✅ · **user namespaces 7/7** (with the AppArmor userns profile) ✅ |
+
+### macOS arm64 #2: ACCEPTED (CI-verified), with important caveats
+
+| Metric | Value |
+| --- | --- |
+| Runner | `macos-latest` (image macos-26-arm64 20261117.0516.1). The job reported **14.0 GiB RAM** and a peak 1-minute load of 44.59. The probe and macOS #1 measured **3 CPU / 7.0 GiB** on the same label. **Hardware under `macos-latest` varied between runs; the cause is unverified.** Job 14:45:11 → 15:27:27 UTC |
+| Step times | fetch/verify 112 s · configure 84 s · **compile 2214 s (stage 1 finished; stages 2–3 skipped)** · package 23 s · smoke 15 s |
+| Peak RAM / swap / disk | 8.85 GiB / 0 GiB / 11.8 GiB (minimum free 81.3 GiB) |
+| sccache | **0 compile requests**: the compiler wrapper was not used. The stage-to-stage cache handoff is therefore **untested**. Cause not investigated |
+| Package | `brizo-gecko-experiment-161.0-macos-arm64.dmg`, 108,874,452 B, sha256 `bf6f2393b52db91015c583c383a79312ceaa262af3b233a033070d7074c17a5b` |
+| Signature | ad-hoc, linker-signed (`flags=0x20002(adhoc,linker-signed)`, no TeamIdentifier). `codesign` printed: *"code has no resources but signature indicates they must be present"*. Not Developer ID signed, not notarised |
+| Smoke + security (10 checks, 0 failed) | launch (arm64) ✅ · HTTPS ✅ · expired certificate rejected ✅ · tabs ✅ · about:preferences / about:addons ✅ · content sandbox level 3 configured / 3 effective ✅. **The macOS sandbox evidence is Firefox's own report only**; no per-process Seatbelt check was made |
+
+Interpretation: a cold macOS arm64 build **can** finish in one free job **when the runner has
+~14 GiB**, but macOS #1 on a 3 CPU / 7 GiB runner timed out at ≈ 55%. A pipeline must not
+assume the faster hardware: the staged fallback stays, and its cache handoff must be fixed and
+proven before it can be relied on.
+
+### Windows x64 #1: compiled and packaged; package collection bug (NOT accepted)
+
+| Metric | Value |
+| --- | --- |
+| Runner | `windows-latest`, 15.99 GiB RAM; MozillaBuild with the runner's installed VS 2026 / Windows SDK (no repackaged `vs`); job 14:45:11 → 17:25:47 UTC |
+| Step times | fetch/verify 180 s · configure 256 s · **compile 8892 s (stage 1 finished)** · package 150 s |
+| Peak RAM / swap / disk | 8.99 GiB / 3.9 GiB / 20.4 GiB used (minimum free 129.6 GiB) |
+| sccache | 0 compile requests (wrapper not used; cause not investigated) |
+| mach package | exit 0; mach printed `Created package: …/dist/firefox-161.0.en-US.win64.zip` and built the NSIS installer |
+| Collect step | `ls dist/firefox-*.zip \| head -1` picked a **264,367 B** zip that is not the browser package (which zip it was is not recorded in the log) |
+| Smoke | `FileNotFoundError` launching `firefox/firefox.exe`, so the security gate **did not run**. Acceptance gate: **NOT accepted** |
+
+**Fix (this change):** the collect step now selects exactly `firefox-${FIREFOX_VERSION}.en-US.win64.zip`,
+cross-checks it against mach's `Created package:` line, requires it to be larger than 20 MiB and
+to contain `firefox/firefox.exe`, and records every `dist/*.zip` with its size
+(`dist-zips.txt`) in the metrics artifact. The smoke step also asserts that `firefox.exe` exists
+after unzipping. The logic was tested locally against four simulated `dist/` layouts (correct
+package, too small, no `firefox.exe`, missing). **Windows re-run #2** verifies it on a runner;
+see `docs/DEVELOPMENT_STATE.md` for its run link and result.
+
+### Conditions C1–C4 (from ARCHITECTURE_DECISION_PROPOSAL)
+
+| # | Condition | Status |
+| --- | --- | --- |
+| C1 | Linux opt build < 5.5 h, peak RAM < 15 GiB, disk fits | **Met in CI** (Linux #3: 1 h 26 m compile; 14.76 GiB RAM, but only with 10.93 GiB swap) |
+| C2 | Warm-cache rebuild clearly faster | **Not measured.** sccache hit rates were 2% (Linux #3) and 0 requests (macOS #2, Windows #1) |
+| C3 | macOS arm64 app launches on `macos-latest` | **Met in CI with a native build** (not the Linux cross-build C3 describes) |
+| C4 | Windows x64 build launches on `windows-latest` | **Pending**: compile and package pass; launch unverified until re-run #2 |
+
+### Workflow hygiene (this change)
+
+- Third-party actions in the Gecko workflows are pinned to full commit SHAs. Source of each SHA:
+  the `Download action repository '…' (SHA:…)` lines in the job logs of runs 45637464100,
+  45637464458 and 45637464606, identical across all three. These are exactly the action versions
+  that produced the results above. The exact patch-version tag for each SHA could **not** be
+  cross-checked in the action repositories (this session's GitHub API access is limited to
+  `ish4ra/Brizo`); the comments therefore name only the major tag.
+- Committed Python bytecode (`engine/gecko/__pycache__/*.pyc`) removed; `__pycache__/` and
+  `*.pyc` are now git-ignored.
