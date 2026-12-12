@@ -53,7 +53,7 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 | **macOS arm64 #2** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) | **ACCEPTED (CI-verified).** Finished in stage 1, compile 2214 s, but the runner reported **14.0 GiB** (vs 7 GiB on #1: hardware varies). sccache 0 requests (stage handoff untested). Ad-hoc signed; `codesign` warning. Sandbox = Firefox's own report (level 3). DMG 108,874,452 B, sha256 `bf6f2393…17a5b`, artifact 15036668411 (expires 2026-12-25) |
 | **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) | **NOT accepted.** Compile 8892 s and mach package succeeded; the collect step picked a 264 KB zip, so the smoke test found no `firefox.exe` and the security gate did not run. **Fixed in this task** |
 | **Windows x64 #2** | [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) | **Failed before compiling** (commit `d909535`, 25 m 50 s). All 3 stages: MozillaBuild's MSYS2 `timeout` could not fork on the new runner image 20261207.335.1 (`msys-iconv-2.dll: Loaded to different address`), exit 125, so `mach build` never ran. The collect fix was not reached. **Fixed:** `engine/gecko/budget.sh` replaces `timeout` |
-| **Windows x64 #3** | (see "Windows re-runs" below) | Re-run with `budget.sh` and the collect fix; only Windows is triggered |
+| **Windows x64 #3** | [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) | **Running** (commit `fed0676`, started 2026-12-12 12:49 UTC) with `budget.sh` and the collect fix; only Windows was triggered. Result not yet known |
 
 ### Step A work (2026-12-12)
 - Windows collect step: exact package name, mach cross-check, > 20 MiB, `firefox/firefox.exe`
@@ -71,7 +71,8 @@ Each is triggered by appending a line to `engine/gecko/triggers/windows.txt` (Wi
 - **#2** [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) (commit `d909535`): the pinned
   action SHAs resolved, but the compile never started (MSYS2 `timeout` fork failure on runner image
   20261207.335.1; evidence and root cause in GECKO_BUILD_EXPERIMENT.md "Windows x64 #2").
-- **#3**: run link recorded in the commit that follows its trigger commit, and in PR #3. Expected
+- **#3** [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) (commit `fed0676`, stage 1 job 150638017552,
+  started 2026-12-12 12:49 UTC; "Set up job" succeeded). Expected
   duration ≈ 2.5–3 h (Windows #1: 2 h 40 m). Check it once; do not poll.
 - Follow-ups found by #2 (not fixed): a non-budget compile failure still chains stages 2–3; stage
   jobs show green because Compile uses `continue-on-error` (only the `result` job shows failure).
