@@ -24,6 +24,7 @@ recorded separately.
 | **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) (job 139286684935) | ✅ 180 s | ✅ 256 s | ✅ **8892 s** (2 h 28 m) in stage 1, exit 0 | ✅ 150 s (mach) / ❌ collect step picked the wrong zip | ❌ `firefox.exe` not found | **not run** (gate: NOT accepted) | metrics 15046553459; `…-DIAGNOSTIC-security-unverified` 15045059930 (264,809 B, not a browser) |
 | **Windows x64 #2** | [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) (jobs 150598524129, 150601391927, 150603983375) | ✅ 188 / 144 / 108 s | ✅ 267 / 254 / 176 s | ❌ **never started**: MSYS2 `timeout` could not fork (exit 125, 0 s) in all 3 stages | — | — | — | metrics only |
 | **Windows x64 #3** | [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) (job 150638017552) | ✅ 104 s | ✅ 183 s | ✅ **5392 s** (1 h 30 m) in stage 1, exit 0 | ✅ 138 s (mach) / ❌ collect: `unzip: command not found` (exit 127) | skipped | **not run** (gate: NOT accepted) | metrics only |
+| **Windows x64 #4** | [48991023569](https://github.com/ish4ra/Brizo/actions/runs/48991023569) (job 150685323604) | ✅ 175 s | ✅ 259 s | ✅ **8999 s** (2 h 30 m) in stage 1, exit 0 | ✅ 142 s | ✅ 10/10 | ✅ **pass** (gate: ACCEPTED) | ✅ package 16631111345, metrics 16631116274 (expire 2027-01-11) |
 
 GitHub showed macOS #1 as a green ✅ even though compilation failed: the Compile step used
 `continue-on-error`. Linux #2 showed ❌ even though it compiled and packaged: only the artifact
@@ -266,6 +267,30 @@ Run [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836), com
 and a corrupt zip. All failure cases exit 1 with a `::error::` line. It has not yet run on Windows
 itself; Windows re-run #4 is its first test there.
 
+### Windows x64 #4: ACCEPTED (CI-verified)
+
+Run [48991023569](https://github.com/ish4ra/Brizo/actions/runs/48991023569), commit `ecfdf03`, image
+`windows-2025-vs2026` 20261207.335.1, 2026-12-12 15:22:37 → 18:05:36 UTC. Stage 1 job 150685323604
+finished the build; stages 2–3 were skipped. The `result` job 150739277949 logged
+`stage1 done=true (success)` and `Build finished; see the finishing stage's acceptance gate.`
+
+| Metric | Value |
+| --- | --- |
+| Step times | fetch/verify 175 s · configure 259 s · **compile 8999 s (exit 0, via `budget.sh`)** · package 142 s · smoke 16 s |
+| Peak RAM / swap / disk | 9.23 GiB (of 15.99) / 3.79 GiB / 20.8 GiB used (minimum free 129.2 GiB) |
+| sccache (local dir) | 951 compile requests executed, 0.00% hits, 0 write errors; cache dir 917 MB |
+| dist/*.zip | `firefox-161.0.en-US.win64.xpt_artifacts.zip` 264,367 B; `firefox-161.0.en-US.win64.zip` 141,035,899 B (mach reported the latter) |
+| Collect (`win_package.py`) | `selected firefox-161.0.en-US.win64.zip (141035899 bytes)`; extract: `firefox/firefox.exe present (1140224 bytes)` |
+| Package | `brizo-gecko-experiment-161.0-windows-x86_64.zip`, 141,035,899 B, sha256 `d49ac1ffa69b5166b5e14f7321daad5c85683a69c4be571d524f3dc90c622bb5`. Artifact `brizo-gecko-experiment-161.0-windows-x86_64` (no `-DIAGNOSTIC` suffix), id 16631111345, 141,036,341 B, expires 2027-01-11 |
+| Signature | none (unsigned owner-only test build; SmartScreen warnings expected) |
+| Smoke + security (10 checks, 0 failed, 0 blocked, 0 not verified) | launch (`firefox 161.0`, AMD64) ✅ · HTTPS (`Example Domain`, `https:`) ✅ · expired certificate rejected (`about:certerror … nssBadCert`) ✅ · tabs 1 → 2 → 1 ✅ · about:preferences "Settings" ✅ · about:addons "Add-ons Manager" ✅ · Firefox sandbox report ✅ · **content sandbox level 9 configured / 9 effective** ✅ · Settings UI and Add-ons Manager in the package ✅ |
+| Acceptance gate | source, configure, compile, package, smoke, metrics upload, package upload: success · **security gate: pass** · **ACCEPTED: True** |
+
+Limits of this evidence: the Windows sandbox evidence is Firefox's own report (level 9); no
+per-process check of Windows sandbox tokens or integrity levels was made. Compile took 8999 s here vs
+5392 s in #3 on the same image and configuration; the cause of the variation was not investigated.
+
+
 ### Conditions C1–C4 (from ARCHITECTURE_DECISION_PROPOSAL)
 
 | # | Condition | Status |
@@ -273,7 +298,7 @@ itself; Windows re-run #4 is its first test there.
 | C1 | Linux opt build < 5.5 h, peak RAM < 15 GiB, disk fits | **Met in CI** (Linux #3: 1 h 26 m compile; 14.76 GiB RAM, but only with 10.93 GiB swap) |
 | C2 | Warm-cache rebuild clearly faster | **Not measured.** sccache hit rates were 2% (Linux #3) and 0 requests (macOS #2, Windows #1) |
 | C3 | macOS arm64 app launches on `macos-latest` | **Met in CI with a native build** (not the Linux cross-build C3 describes) |
-| C4 | Windows x64 build launches on `windows-latest` | **Pending**: compile and package proven (Windows #1, #3); collect/launch blocked by a wrong-zip bug (#1), a `timeout` fork failure (#2) and a missing `unzip` (#3); launch unverified until re-run #4 |
+| C4 | Windows x64 build launches on `windows-latest` | **Met in CI with a native build** (Windows #4: ACCEPTED, 10/10 checks, sandbox level 9/9; not a Linux cross-build) |
 
 ### Workflow hygiene (this change)
 

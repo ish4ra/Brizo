@@ -76,7 +76,7 @@ so logs, metrics and partial sccache state are still saved after a timeout.
 | --- | --- |
 | `gecko-build-linux.yml` | One job (cold compile measured at 1 h 45 m with a 16 GiB swapfile) |
 | `gecko-build-macos.yml` → `gecko-stage-macos.yml` | Up to **3 chained jobs**. Each repeats verified source + configure, restores a local sccache dir from the previous stage (artifact), compiles for ≤ 285 min, then hands the cache on. The finishing stage packages, smoke-tests and uploads |
-| `gecko-build-windows.yml` → `gecko-stage-windows.yml` | Same staged design on `windows-latest` with MozillaBuild. The compile budget uses `budget.sh` (bash only), not MSYS2 `timeout`, which cannot fork on runner image 20261207.335.1 (Windows #2). Package selection, verification, checksums and extraction use `win_package.py` (Python stdlib), because that image's Git Bash has no `unzip` (Windows #3) |
+| `gecko-build-windows.yml` → `gecko-stage-windows.yml` | Same staged design on `windows-latest` with MozillaBuild. The compile budget uses `budget.sh` (bash only), not MSYS2 `timeout`, which cannot fork on runner image 20261207.335.1 (Windows #2). Package selection, verification, checksums and extraction use `win_package.py` (Python stdlib), because that image's Git Bash has no `unzip` (Windows #3). Windows #4 (run 48991023569) was ACCEPTED in CI |
 | `gecko-preflight.yml` | No compile: artifact round-trip on 3 OSes, 2 GiB handoff timing, official-Firefox sandbox baseline, cache inventory |
 
 Every job ends with `acceptance.py`. It records source, configure, compile, package, smoke,
