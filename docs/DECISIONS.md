@@ -55,7 +55,7 @@ measured free-runner builds (conditions C1–C4). Fallbacks: a Chromium patch se
 `docs/research/ARCHITECTURE_DECISION_PROPOSAL.md`. D-005 licence recommendation:
 MPL-2.0 (not applied).
 
-## D-010 · 2026-11-25 · Accepted: Sailing-logo hero stays private until rights are cleared
+## D-010 · 2026-11-25 · Superseded by D-015: Sailing-logo hero stays private until rights are cleared
 The animated hero with the exact sailboat mark (boat left, type block moved
 right, surge/bob/rock motion, parallax waves, wake) is built by
 `scripts/brand/build-private-hero.mjs` from the private master into the
@@ -98,6 +98,13 @@ trademark clearance (see BRAND_PROVENANCE, D-014). Scope is limited to
 `assets/readme/hero-{light,dark}.svg` and their static PNGs, whitelisted in
 `validate.mjs`. All other logo assets (exports, icons, master, reference) stay
 private. The temporary motif remains recoverable from git history (commit `e809bd7`).
+
+**Update 2026-12-12 (owner decision): permanent.** The sailboat motif is a permanent
+owner decision: the README hero artwork stays and the sailboat remains the branding
+direction. Provenance and trademark remain **unresolved** (D-004, D-014); this update
+does not clear them and does not widen the D-015 file whitelist. Experimental app
+bundles keep following CLAUDE.md §4 until provenance or an original-vector clearance
+is resolved.
 
 ## D-016 · 2026-11-25 · Superseded by D-018: README appearance previews
 The long appearance-settings line was replaced with a collapsed `<details>` control

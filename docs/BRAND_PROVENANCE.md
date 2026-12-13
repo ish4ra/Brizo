@@ -72,7 +72,8 @@ Performed once, by design. Findings:
 
 Sources: [Markinton 98131038](https://markinton.com/trademark/brizo-98131038), [trademarkregistration.app 98131038](https://trademarkregistration.app/Trademark/Details/98131038), [Justia: Brizo Data, Inc.](https://trademarks.justia.com/owners/brizo-data-inc-4150691), [TrademarkElite 78794479](https://www.trademarkelite.com/trademark/trademark-detail/78794479/BRIZO).
 
-**Conclusion:** usage rights for the provisional logo are **not established**.
+**Conclusion (at the time; the hero part is superseded by the update below):** usage
+rights for the provisional logo are **not established**.
 The approved animated V2 hero (exact logo) stays private. The public README uses
 a distinct temporary motif. Owner actions: (1) record where the reference came
 from and under what terms, or commission an original mark in the same direction
@@ -86,3 +87,10 @@ publish the provisional V2 hero. Nothing about the findings above has changed:
 usage rights are still **not established**, and the reported BRIZO Class 9
 registration is still unverified. The published files carry a provenance banner. All other
 logo-derived assets remain private.
+
+## Update — sailboat motif confirmed permanent (2026-12-12)
+
+The owner confirmed that the sailboat motif (D-015) is a **permanent** decision: the README
+hero artwork stays and the sailboat remains the branding direction. This does not change the
+rights findings above: provenance and the reported BRIZO Class 9 registration remain
+**unresolved**, and only the D-015 whitelisted hero files are public.
