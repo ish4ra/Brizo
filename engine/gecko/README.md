@@ -243,4 +243,4 @@ only under the name `…-DIAGNOSTIC-security-unverified`.
 | `stand-in.sh` | Rehearsal |
 | `step.sh`, `budget.sh`, `compile-state.sh`, `win-mach.sh` | Time each step, stop a compile at its time budget, tell how it ended, run mach inside MozillaBuild |
 | `monitor.sh` / `monitor.py`, `write_env.py`, `summarize.py` | Memory, disk and load during the build; results and job summary |
-| `tests/` | Offline tests: `python3 -B -m unittest discover -s engine/gecko/tests` |
+| `tests/` | Offline tests, run on every push: `python3 -B -m unittest discover -s engine/gecko/tests` |

@@ -101,6 +101,7 @@ class Overlay(unittest.TestCase):
         prefs = self.text("browser/branding/brizo/pref/firefox-branding.js")
         self.assertIn('pref("extensions.activeThemeID", "firefox-compact-dark@mozilla.org");', prefs)
         self.assertIn('pref("app.update.url.manual", "https://github.com/ish4ra/Brizo");', prefs)
+        self.assertIn('pref("app.feedback.baseURL", "https://github.com/ish4ra/Brizo/issues");', prefs)
 
     def test_same_result_every_time(self):
         ab.apply(self.tree, "linux-x64")

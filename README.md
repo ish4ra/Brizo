@@ -146,7 +146,7 @@ not mean that anyone has used the build on a real computer.
 | Brizo-branded v0.1 build | 🟡 In progress ([development state](docs/DEVELOPMENT_STATE.md)) |
 | Chrome `.crx` bridge | 🟡 [Standalone core](features/crx-bridge/) with tests; not connected to the browser |
 | Media Grabber | 🟡 [Standalone core](features/media-grabber/) with tests; not connected to the browser |
-| Tests on a physical device | ⬜ None yet |
+| Tests on a physical device | ⬜ None yet ([checklist](docs/OWNER_TEST_CHECKLIST.md)) |
 | Releases | ⬜ None exist |
 
 ## Technical roadmap

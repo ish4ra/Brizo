@@ -67,6 +67,13 @@ class ApplyPatches(unittest.TestCase):
         self.assertEqual((second.returncode, second.stdout), (0, "patches are already applied\n"))
         self.assertEqual(self.content(), "one\nTWO\nthree\n")
 
+    def test_a_patch_made_by_diff_works_as_well(self):
+        mock.write(self.patches, "0001-dummy.patch", "\n".join(line for line in DUMMY.split("\n") if not line.startswith(("diff --git", "new file"))))
+        self.series("0001-dummy.patch\n")
+        result = self.run_script()
+        self.assertEqual((result.returncode, result.stdout), (0, "applied 0001-dummy.patch (2 file(s))\n"), result.stderr)
+        self.assertEqual((self.content(), self.content("new.txt")), ("one\nTWO\nthree\n", "hello\n"))
+
     def test_works_inside_another_git_repository(self):
         # Without a ceiling, `git apply` silently skips every file here and reports success.
         subprocess.run(["git", "init", "-q", os.path.join(self.root, "repo")], check=True)

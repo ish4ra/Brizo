@@ -19,5 +19,8 @@ pref("app.update.checkInstallTime.days", 63);
 pref("app.update.badgeWaitTime", 0);
 pref("app.releaseNotesURL.aboutDialog", "@HOMEPAGE_URL@/blob/main/CHANGELOG.md");
 
+// "Submit Feedback" in the About window. Problems with @APP_NAME@ are not Mozilla's to solve.
+pref("app.feedback.baseURL", "@SUPPORT_URL@");
+
 // Keep the warning that protects people from pasting scam code into the web console.
 pref("devtools.selfxss.count", 0);

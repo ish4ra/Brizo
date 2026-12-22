@@ -30,8 +30,8 @@ class BrowserMappings:
     Firefox uses it to import extensions from Chrome. The list is always loaded as a whole, so
     Mozilla doesn't learn which extension somebody has.
 
-    `fetch(url)` returns the bytes of an answer. The caller supplies it; the bridge itself never uses
-    the network.
+    `fetch(url)` returns the bytes of an answer. The caller supplies it, because nothing but the
+    command line (with --check-amo) uses the network.
     """
 
     def __init__(self, fetch, url=MAPPINGS):
@@ -47,7 +47,7 @@ class BrowserMappings:
     def _load(self):
         editions, url, seen = {}, self._url, set()
         while url:
-            if url in seen or urllib.parse.urlsplit(url)[:2] != urllib.parse.urlsplit(self._url)[:2]:
+            if not isinstance(url, str) or url in seen or not url.startswith(urllib.parse.urljoin(self._url, "/")):
                 raise LookupFailed(f"addons.mozilla.org sent an unexpected next page: {url}")
             seen.add(url)
             try:

@@ -47,6 +47,7 @@ class MappingTest(unittest.TestCase):
                 ("the second page is missing", {MAPPINGS: page(following=SECOND), SECOND: OSError("offline")}),
                 ("another server", {MAPPINGS: page(following="https://evil.example/")}),
                 ("no encryption", {MAPPINGS: page(following=MAPPINGS.replace("https:", "http:"))}),
+                ("no address", {MAPPINGS: page(following=["x"])}), ("a number", {MAPPINGS: page(following=7)}),
                 ("a page that leads to itself", {MAPPINGS: page(following=MAPPINGS)})):
             with self.subTest(name):
                 amo = self.lookup(pages)

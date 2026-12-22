@@ -112,8 +112,8 @@ counts as protected.
 python3 -B -m unittest discover -s features/media-grabber/tests
 ```
 
-The tests need neither the network nor the three programs; stand-ins take their place. Their DRM samples,
-playlists and media files are made in memory.
+The tests run on every push. They need neither the network nor the three programs; stand-ins take their
+place. Their DRM samples, playlists and media files are made in memory.
 
 The real programs were tried by hand on Linux (2026-12-22) with a server on the same computer: aria2 1.37.0,
 FFmpeg 6.1.1 and 9.0.2, yt-dlp 2026.12.12. **Not tried yet:** a real browser at the other end, real

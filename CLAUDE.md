@@ -114,7 +114,7 @@ Usage limits can end a session at any moment. Therefore:
 | `features/crx-bridge/` | Phase 5 core: checks and converts Chrome extension packages. Standalone, not connected to the browser |
 | `features/media-grabber/` | Phase 6 core: finds and saves media without DRM. Standalone, not connected to the browser |
 | `branding-private/` | **Git-ignored.** Private logo master + exports |
-| `.github/workflows/` | `validate.yml` on every push; `gecko-*.yml` are multi-hour browser builds, started by hand only |
+| `.github/workflows/` | `validate.yml` on every push (documents, artwork, all offline tests); `gecko-*.yml` are multi-hour browser builds, started by hand only |
 
 Common commands:
 

@@ -34,7 +34,7 @@ export GIT_CEILING_DIRECTORIES="$(dirname "$SRC")"
 cd "$SRC"
 for name in "${NAMES[@]}"; do
   patch="$PATCHES/$name"
-  wanted="$(grep -c '^diff --git ' "$patch" || true)"
+  wanted="$(git apply --numstat "$patch" 2>/dev/null | grep -c . || true)"
   # Git for Windows would otherwise write the changed files with Windows line ends.
   if ! log="$(git -c core.autocrlf=false -c core.eol=lf apply --verbose --whitespace=nowarn "$patch" 2>&1)"; then
     printf '%s\n' "$log"; echo "::error::$name does not apply to this Firefox source"; exit 1

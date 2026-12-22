@@ -1,4 +1,5 @@
-# Lightweight repository validation (docs + generated README assets).
+# Lightweight repository validation: docs, generated README assets, and the offline
+# Python tests of the build scripts and the standalone cores.
 # Runs on free GitHub-hosted runners. No browser builds happen here.
 name: Validate
 
@@ -37,3 +38,18 @@ jobs:
           git diff --exit-code -- ../../assets/readme/*.svg
       - name: Validate repository
         run: npm run validate
+
+  # Nothing to install: the tests use the runner's Python and need no network.
+  python-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build scripts (engine/gecko)
+        run: python3 -B -W error::ResourceWarning -m unittest discover -s engine/gecko/tests
+      - name: Chrome extension bridge (features/crx-bridge)
+        if: ${{ !cancelled() }}
+        run: python3 -B -W error::ResourceWarning -m unittest discover -s features/crx-bridge/tests
+      - name: Media Grabber (features/media-grabber)
+        if: ${{ !cancelled() }}
+        run: python3 -B -W error::ResourceWarning -m unittest discover -s features/media-grabber/tests

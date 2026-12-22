@@ -90,7 +90,7 @@ downloads no packages. It works on a file that the user already has.
 
 ## What was tested
 
-- The unit tests. They build signed packages in memory; one more was packed by Chromium itself.
+- The unit tests, on every push. They build signed packages in memory; one more was packed by Chromium itself.
 - By hand on 2026-12-22 with Firefox 161.0 on Linux, as temporary add-ons: 146 variations of manifests. Gecko
   accepted 145 of them. The other one names a rule set with a leading `_`, which Gecko doesn't allow. A worker
   with `importScripts()` ran, and the names in `gecko_api.json` matched the running browser.
