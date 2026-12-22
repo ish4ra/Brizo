@@ -22,3 +22,7 @@ Thumbs.db
 .env.*
 *.pem
 *.key
+
+# Python bytecode (never commit)
+__pycache__/
+*.pyc
