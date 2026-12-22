@@ -145,6 +145,9 @@ jobs:
         continue-on-error: true
         run: |
           cat "$SCCACHE_DIR/rehearsal.txt"
+          # The runner comes with Firefox and a profile for it. The smoke test never touches a profile
+          # it did not make, and would skip the profile check.
+          if [ -e "$APPDATA/Mozilla/Firefox" ]; then mv "$APPDATA/Mozilla/Firefox" "$(cygpath -m "$RUNNER_TEMP")/firefox-of-the-runner"; fi
           engine/gecko/fetch-official-binary.sh "$FIREFOX_VERSION" "$(cygpath -m "$RUNNER_TEMP")/official" windows-x64
           engine/gecko/step.sh "$METRICS/timings.csv" compile engine/gecko/stand-in.sh windows-x64 "$(cygpath -m "$RUNNER_TEMP")/official" "$SRC_ROOT/obj-brizo/dist" "$METRICS/package.log"
 
