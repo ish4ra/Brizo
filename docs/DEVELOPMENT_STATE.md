@@ -47,7 +47,7 @@ compile: Brizo's patches, branding, policies and settings fit without a change, 
 | Release | What is missing |
 | --- | --- |
 | 161.0.1 | Mozilla's official SHA-256 (`archive.mozilla.org` is not reachable from Claude's sandbox) |
-| 162.0.2 (newest) | The same, and the macOS SDK 27.2. GitHub's `macos-latest` had nothing newer than Xcode 26.6 (SDK 26.5) on 2026-11-25; `runner-probe.yml` shows the current state |
+| 162.0.2 (newest) | The same, and the macOS SDK 27.2. GitHub's `macos-latest` has nothing newer than Xcode 26.6 (SDK 26.5): [probe of 2026-12-22](https://github.com/ish4ra/Brizo/actions/runs/51133482645). Start `runner-probe.yml` to look again |
 
 Steps: set `engine/gecko/VERSION` from the GPG-signed `SHA256SUMS`, run
 `features/crx-bridge/update_gecko_api.py`, then rehearse and build.
