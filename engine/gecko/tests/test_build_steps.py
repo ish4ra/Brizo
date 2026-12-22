@@ -19,9 +19,10 @@ VERSION = NAMES["FIREFOX_VERSION"]
 TOOLS = {
     "ditto": 'while [ $# -gt 2 ]; do shift; done\nmkdir -p "$(dirname "$2")"\ncp -R "$1" "$2"',
     "lipo": 'echo "${ARCHS:-arm64}"',
+    "xattr": 'echo "$ATTACHED"',
     "file": 'for last; do :; done\nif head -c 5 "$last" | grep -q MACHO; then echo "Mach-O 64-bit executable arm64"; else echo "ASCII text"; fi',
     "codesign": 'for last; do :; done\ncase "$*" in\n'
-                '  *--verify*) [ -f "$last/Contents/_CodeSignature/CodeResources" ] ;;\n'
+                '  *--verify*) [ -f "$last/Contents/_CodeSignature/CodeResources" ] && [ -z "$ATTACHED" ] ;;\n'
                 '  *--entitlements*) echo "<plist>${ENTITLEMENTS:-}</plist>" ;;\n'
                 '  *) if grep -q plain "$last" 2>/dev/null; then flags=adhoc; else flags=adhoc,runtime; fi\n'
                 '     echo "CodeDirectory v=20500 flags=0x10002($flags)" >&2 ;;\nesac',
@@ -30,8 +31,9 @@ TOOLS = {
     "shasum": 'shift 2\nsha256sum "$@"',
     # A "disk image" is a file with the name of a folder.
     "hdiutil": 'verb="$1"; for last; do :; done\n'
-               'while [ $# -gt 0 ]; do case "$1" in -ov) from="$2" ;; -o | -mountpoint) to="$2" ;; esac; shift; done\ncase "$verb" in\n'
-               '  makehybrid) copy="$(mktemp -d)"; cp -R "$from/." "$copy"; echo "$copy" > "$to" ;;\n'
+               'while [ $# -gt 0 ]; do case "$1" in -ov | -srcfolder) from="$2" ;; -o | -mountpoint) to="$2" ;; esac; shift; done\ncase "$verb" in\n'
+               '  create) echo create >> "$TOOL_LOG"; [ "$(grep -c create "$TOOL_LOG")" -gt "${BUSY:-0}" ] || { echo "Resource busy"; exit 1; }\n'
+               '    copy="$(mktemp -d)"; cp -R "${from%/*}/image/." "$copy"; echo "$copy" > "$last" ;;\n'
                '  convert) cp "$from" "$to" ;;\n'
                '  verify) [ -d "$(cat "$last")" ] ;;\n'
                '  attach) cp -R "$(cat "$last")/." "$to" ;;\n'
@@ -101,7 +103,7 @@ class MacPackage(Steps):
         self.assertEqual(self.read("output"), f"pkg={self.path('out', image)}\n")
         with open(self.path("out", image), "rb") as f:
             self.assertEqual(self.read("out", "SHA256SUMS.txt").split(), [hashlib.sha256(f.read()).hexdigest(), image])
-        self.assertRegex(self.read("log"), r"^--no-interactive macos-sign --verbose --channel release --app-path .*/Brizo\.app\n$")
+        self.assertRegex(self.read("log"), r"^--no-interactive macos-sign --verbose --channel release --app-path .*/Brizo\.app\ncreate\n$")
         self.assertFalse(os.path.exists(self.path("dist/brizo/Brizo.app/Contents/_CodeSignature")), "the build's own copy stays as it is")
         self.assertIn("2 programs and libraries", text)
         code, text = self.extract()
@@ -122,6 +124,17 @@ class MacPackage(Steps):
             with self.subTest(message):
                 self.refused(message, **env)
         self.assertFalse(os.path.exists(self.path("out", "SHA256SUMS.txt")))
+
+    def test_the_disk_image_gets_several_tries(self):
+        code, text = self.build(BUSY="4", RETRY_SECONDS="0")
+        self.assertEqual((code, self.read("log").count("create")), (0, 5), text)
+        os.remove(self.path("log"))
+        self.refused("the disk image could not be made", BUSY="5", RETRY_SECONDS="0")
+        self.assertEqual(self.read("log").count("create"), 5)
+
+    def test_the_reason_for_a_refused_signature_is_in_the_log(self):
+        self.assertEqual(self.build()[0], 0)
+        self.refused("pingsender: com.apple.FinderInfo", self.extract, ATTACHED="pingsender: com.apple.FinderInfo")
 
     def test_every_library_needs_the_hardened_runtime(self):
         mock.write(self.root, "dist/brizo/Brizo.app/Contents/MacOS/libnss3.dylib", "MACHO plain")

@@ -22,7 +22,7 @@ trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux 
 | --- | --- | --- |
 | 1 | MPL-2.0 licence, notices, tagline, D-020 to D-023, docs sync | **Done** |
 | 2 | `brand.json`, branding overlay, placeholder icons, patch pipeline, privacy and dark-first defaults | **Done** (not built in CI yet) |
-| 3 | Dynamic package names, macOS signing and sccache fixes, extended smoke gate, workflow triggers | Code, tests and docs done. **Next:** rehearse the macOS and Windows workflows on the real runners (`engine/gecko/README.md`, "Starting a build") and fix what that shows |
+| 3 | Dynamic package names, macOS signing and sccache fixes, extended smoke gate, workflow triggers | Code, tests and docs done. **Windows rehearsal passed:** [51085270116](https://github.com/ish4ra/Brizo/actions/runs/51085270116), gate accepted, 18 of 20 checks passed, 2 not verified. macOS rehearsal [51085265162](https://github.com/ish4ra/Brizo/actions/runs/51085265162) failed: the disk image broke the app's signature. Fixed. **Next:** rehearse macOS again |
 | 4 | `features/crx-bridge/` | **Done**: package check, manifest converter, report, AMO lookup hook, command line, tests, [README](../features/crx-bridge/README.md). Not connected to the browser |
 | 5 | `features/media-grabber/` | Pending |
 | 6 | CI wiring, local verification, draft PR, macOS + Windows builds started | Pending |

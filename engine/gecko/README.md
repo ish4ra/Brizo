@@ -172,7 +172,10 @@ All names come from `brand.json`. The published files are called
   with Firefox's own `mach macos-sign`, with Apple's hardened runtime, before it goes on the disk
   image. The script then checks that the signature is valid, that it covers `policies.json`, and that
   every program and library has the hardened runtime. Brizo has no Apple certificate, so the
-  signature is "ad hoc": macOS still asks before the first start.
+  signature is "ad hoc": macOS still asks before the first start. The disk image is a plain copy of
+  the app: `hdiutil makehybrid`, which Firefox's own packaging uses on a Mac, attached Finder
+  information to the programs, and with that the signature of a copied app was no longer valid. The
+  smoke test therefore uses the app from the finished disk image, after another check of its signature.
 - **Windows** ([`win_package.py`](win_package.py)): takes exactly the zip that `mach package` reports,
   and checks what is in it. Not signed.
 - **Linux**: the `.tar.xz` from `mach package`. Not signed.
@@ -202,6 +205,9 @@ only under the name `…-DIAGNOSTIC-security-unverified`.
 - **macOS and Windows:** sccache writes to a local folder. Stages hand it on as an artifact. When a
   build ends, finished or not, the folder is saved in GitHub's cache, and the next build starts from
   it. Until Task 004 it was thrown away after a finished build, so every build started cold.
+- **Versions:** on Linux and macOS, Firefox's configure fetches the sccache that belongs to this Firefox
+  version (0.18.0 for 161.0). On Windows it is told to use a pinned 0.21.0. The statistics are read
+  with the same program, because 0.21.0 doesn't understand the server of 0.18.0.
 - Preprocessor ("direct") mode is off. It is faster, but it trusts an earlier build's list of header
   files, and with a local cache it
   [can return a wrong object file](https://github.com/mozilla/sccache/issues/2863).

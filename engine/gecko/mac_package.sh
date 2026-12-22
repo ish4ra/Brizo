@@ -33,7 +33,10 @@ check_app() {
   case " $(lipo -archs "$app/Contents/MacOS/$BINARY") " in
     *" arm64 "*) ;; *) die "$BINARY is not an Apple Silicon program" ;;
   esac
-  codesign --verify --deep --strict --verbose=2 "$app" || die "the signature of $app is not valid"
+  if ! codesign --verify --deep --strict --verbose=2 "$app"; then
+    xattr -lr "$app" | head -n 40 || true  # attached data is the usual reason
+    die "the signature of $app is not valid"
+  fi
   [ -f "$app/$POLICIES" ] || die "$app has no $POLICIES"
   grep -q "<key>${POLICIES#Contents/}</key>" "$app/Contents/_CodeSignature/CodeResources" \
     || die "the signature does not cover $POLICIES"
@@ -92,7 +95,7 @@ extract() {
 }
 
 build() {
-  local source="$1" dist="$2" out="$3" metrics="$4" staged work app name
+  local source="$1" dist="$2" out="$3" metrics="$4" staged work app name try
   mkdir -p "$out" "$metrics"
   out="$(cd "$out" && pwd)"; metrics="$(cd "$metrics" && pwd)"
   staged="$dist/$(brand PACKAGE_DIR)/$APP_LEAF"
@@ -113,11 +116,17 @@ build() {
     || { tail -n 60 "$metrics/macos-sign.log"; die "signing failed"; }
   check_app "$app"
 
-  # The same two steps as in Firefox's mozpack/dmg.py.
+  # Firefox's mozpack/dmg.py uses `hdiutil makehybrid`. That attaches Finder information to the
+  # programs, and macOS refuses the signature of an app with attached data. A plain copy doesn't.
+  # It fails now and then, because something on the machine looks into the new volume meanwhile.
   ln -s /Applications "$work/image/Applications"
-  hdiutil makehybrid -hfs -hfs-volume-name "$(brand APP_NAME)" -hfs-openfolder "$work/image" \
-    -ov "$work/image" -o "$work/hybrid.dmg"
-  hdiutil convert -format UDBZ -imagekey bzip2-level=9 -ov "$work/hybrid.dmg" -o "$out/$name"
+  for try in 1 2 3 4 5; do
+    hdiutil create -srcfolder "$work/image" -volname "$(brand APP_NAME)" -fs HFS+ -format UDRW \
+      -ov "$work/copy.dmg" && break
+    [ "$try" -lt 5 ] || die "the disk image could not be made"
+    sleep "${RETRY_SECONDS:-10}"
+  done
+  hdiutil convert -format UDBZ -imagekey bzip2-level=9 -ov "$work/copy.dmg" -o "$out/$name"
   hdiutil verify "$out/$name"
   rm -rf "$work"
   (cd "$out" && shasum -a 256 "$name" > SHA256SUMS.txt && cat SHA256SUMS.txt)

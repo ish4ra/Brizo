@@ -66,11 +66,11 @@ jobs:
       - name: Turn the source into Brizo (patches, branding, defaults, mozconfig)
         run: engine/gecko/step.sh "$METRICS/timings.csv" prepare_source engine/gecko/prepare-source.sh "${{ steps.src.outputs.srcdir }}" linux-x64
 
-      - name: Set up sccache
+      - name: Give sccache access to GitHub's cache service
         uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9
         with:
           version: v0.21.0
-          # Its own report comes from a server that was started after ours had stopped: all zeros.
+          # Its own report comes after the server has stopped, and shows only zeros.
           disable_annotations: true
 
       - name: Configure (bootstraps pinned upstream toolchains)
@@ -106,10 +106,12 @@ jobs:
       - name: Record compiler cache statistics and stop sccache
         if: always()
         run: |
+          # Configure fetched this one. The server of one version may not understand another version.
+          SCCACHE="$MOZBUILD_STATE_PATH/sccache/sccache"
           # Ask before stopping: the numbers live in the server, and a new one starts at zero.
-          sccache --show-stats 2>&1 | tee "$METRICS/sccache-stats.txt" || true
-          sccache --show-stats --stats-format json > "$METRICS/sccache-stats.json" 2>/dev/null || true
-          sccache --stop-server >/dev/null 2>&1 || true
+          "$SCCACHE" --show-stats 2>&1 | tee "$METRICS/sccache-stats.txt" || true
+          "$SCCACHE" --show-stats --stats-format json > "$METRICS/sccache-stats.json" 2>/dev/null || true
+          "$SCCACHE" --stop-server >/dev/null 2>&1 || true
 
       - name: Package
         id: pkg

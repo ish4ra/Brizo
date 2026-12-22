@@ -18,8 +18,8 @@ A second reading of the raw job logs showed that some statements in this report 
 are corrected below, and marked "corrected".
 
 - **sccache did run on macOS #2 and Windows #1.** The report said "0 compile requests". That number
-  came from the report that `sccache-action` prints at the end of a job: the workflow had stopped the
-  sccache server before, so the action started a new one, with all counters at zero. The statistics
+  came from the report that `sccache-action` prints at the end of a job. By then the workflow had
+  stopped the sccache server, and without one, sccache reports only zeros. The statistics
   taken before the stop say 5,206 executed requests on macOS and 951 on Windows, all without a hit.
 - **Why macOS got nothing out of the cache:** the runs started with an empty cache folder, and the
   folder was kept only if a stage did *not* finish. The workflows now save it after every build.
