@@ -8,6 +8,8 @@ Name **Brizo**, product name **Brizo Browser**. Working tagline
 *Fast. Private. Lightweight. Open.* is **Proposed** (owner approval pending).
 Trademark clearance not done (see D-004).
 
+**Update 2026-12-22:** the working tagline is superseded by the official one in **D-022**.
+
 ## D-002 · 2026-11-24 · Accepted: Brand palette
 Primary: `#6FBCEB` rear sail, `#1684D1` front sail, `#174EA4` hull.
 Supporting: `#F4F8FC`, `#0B1220`, `#D8E5F3`, `#FFFFFF`, `#0F172A`. Fixed by owner.
@@ -22,7 +24,7 @@ Reference image origin and "Brizo" trademark status unknown. Until resolved,
 logo assets stay private (git-ignored `branding-private/` plus a private
 review page) and public visuals are source-independent.
 
-## D-005 · 2026-11-24 · Pending: Project licence
+## D-005 · 2026-11-24 · Resolved by D-021: Project licence
 Free and open source, but **no licence is chosen yet**. It will be selected after the
 engine decision so that it is compatible with upstream obligations
 (Chromium BSD-3-Clause and mixed licences; Brave/Firefox MPL-2.0; GPL components
@@ -45,7 +47,7 @@ Claude Code Cloud → branch → PR → GitHub Actions (free runners) → test b
 owner testing → release. No paid services without explicit owner approval.
 No merges or releases without owner approval.
 
-## D-009 · 2026-11-24 · Pending: Browser foundation
+## D-009 · 2026-11-24 · Resolved by D-020: Browser foundation
 Not selected. See TECHNICAL_RESEARCH_PLAN.md (Phase 1).
 
 **Update 2026-11-25 (Proposed, awaiting owner):** Task 002 research recommends a
@@ -139,3 +141,49 @@ Bounded investigation on live github.com (temporary probe file, commits `b5717b3
 - `<details>`/anchor previews duplicate banners (rejected under D-016).
 So the README keeps exactly one automatic, theme-aware hero, with reduced-motion fallbacks
 and no manual controls. The responsive-preview option can be adopted later on owner approval.
+
+## D-020 · 2026-12-22 · Accepted (owner decision, finalized 2026-12-12): Engine and architecture
+Resolves D-009. The conditions C1, C3 and C4 were met **in CI** by Task 003 (Linux #3, macOS #2,
+Windows #4: unbranded Firefox 161.0 compiled, packaged, launched and passed the gate). C2 (warm
+rebuild) is still unmeasured. No build has been tested on a physical device.
+- **Engine:** Gecko, tracking **Firefox Release**. A Brizo build is the verified official source
+  archive plus a small overlay: branding, default preferences, a policy file and an ordered patch
+  series. No upstream source is committed.
+- **Builds:** native per platform on free GitHub-hosted runners (macOS on macOS, Windows on
+  Windows, Linux on Linux). The cross-builds in the original proposal are not used.
+- **Phase 5, extensions:** Firefox WebExtensions run natively (Manifest V2 and V3, including
+  uBlock Origin). Extensions that exist only for Chrome go through a best-effort **`.crx`
+  Compatibility Bridge** with published limits. It is never described as universal.
+- **Phase 6, media:** a built-in "Download Anything" Media Grabber for **non-DRM** media, using
+  yt-dlp, FFmpeg and aria2 as separate programs. DRM-protected streams are detected and refused.
+- **Unchangeable:** Gecko's sandbox, Fission site isolation, certificate validation and extension
+  signature checks (`xpinstall.signatures.required = true`) stay at upstream strength.
+
+Third-party components and their licences: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
+## D-021 · 2026-12-22 · Accepted (owner decision, finalized 2026-12-12): Project licence is MPL-2.0
+Resolves D-005. Root `LICENSE` holds the unmodified Mozilla Public License 2.0 text
+(sha256 `fab3dd6b…863e85`, byte-identical to the copies in Mozilla's Firefox 161.0 source tree);
+`validate.mjs` pins it. Rationale: the same licence as the Gecko base, so code can move between
+Brizo patches and upstream files; file-level copyleft; GPL-compatible (LICENSE_AUDIT §2).
+- **Scope:** Brizo's own code and documentation. Third-party components keep their own licences.
+- **Not covered:** the name "Brizo" (MPL-2.0 §2.3 grants no trademark rights) and the provisional
+  sailboat mark in the README hero. Its provenance is unresolved (D-004, D-015), so this decision
+  makes no claim that the project can license it.
+
+## D-022 · 2026-12-22 · Accepted (owner decision, finalized 2026-12-12): Official tagline
+**`Fast · Private · Lightweight · Open`** (middle dots U+00B7, no trailing full stop; "Option B").
+Supersedes the working tagline in D-001. Single source: `TAGLINE` in `scripts/brand/lib.mjs`.
+`validate.mjs` fails if the README or the hero lacks it or still uses the old form. The sailboat's
+geometry and colours did not change, and `validate.mjs` now pins them too (D-002, D-015).
+
+## D-023 · 2026-12-22 · Accepted (owner decision, finalized 2026-12-12): Single-config app identity
+The application name, binary name, vendor, profile folder and macOS bundle identifier
+(`Brizo` / `io.github.ish4ra.brizo`) come from **one file**, `engine/gecko/brand.json`, so a rename
+before public release is a one-file change.
+- Builds with this identity are **owner-only test builds**: ad-hoc signed on macOS, unsigned on
+  Windows.
+- **Mandatory before any public release:** verify USPTO TSDR serial **98131038** (the reported
+  Class 9 "BRIZO" registration, D-014) and get an owner and legal decision on the name.
+- App icons are **neutral geometric placeholders** in the Brizo palette. The provisional sailboat
+  mark is not used in application bundles (CLAUDE.md §4, D-015).

@@ -5,42 +5,90 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-13 · Task 003 close-out (Step A) complete: all three platforms ACCEPTED in CI (Linux #3, macOS #2, Windows #4); PR #3 ready for owner review_
+_Last updated: 2026-12-22 · Task 004 (Brizo v0.1 Alpha) in progress on `claude/task-004-brizo-build-v0`_
 
 ## Active state
 
 ### Task
-**Task 003 close-out (Step A): complete; awaiting owner merge** on `claude/task-003-gecko-build` / PR
-[ish4ra/Brizo#3](https://github.com/ish4ra/Brizo/pull/3). Scope, approved by the owner on 2026-12-12:
-record the final retry results, fix the Windows package-collection bug, pin Gecko workflow actions
-by commit SHA, remove committed Python bytecode, and re-run **Windows only**.
-**Do not merge PR #3** (separate owner approval needed). **Do not start Step B** (Brizo-branded build v0)
-until the owner says so.
+**Task 004: Brizo v0.1 Alpha**, authorized by the owner on 2026-12-22 after PR #3 was merged. Goal: a
+Brizo-branded, privacy-first, dark-first Gecko build pipeline, plus standalone, CI-tested cores for
+Phase 5 (Chrome `.crx` Compatibility Bridge) and Phase 6 (Media Grabber).
 
-### Owner decisions finalized 2026-12-12 (formal DECISIONS.md entries are part of Step B)
-1. **Engine:** Gecko tracking Firefox Release, native per-platform builds on free GitHub-hosted
-   runners. Roadmap direction for Step B: Firefox WebExtensions natively (MV2 + MV3, uBlock Origin);
-   Phase 5 best-effort Chrome `.crx` compatibility bridge with honest limits; Phase 6 built-in
-   non-DRM media grabber (yt-dlp + FFmpeg + aria2).
-2. **PR #3:** close out on the existing branch (this task). Merge is a separate approval.
-3. **Licence:** MPL-2.0 (`LICENSE` file and D-021 in Step B; nothing applied yet).
-4. **Name:** "Brizo" for owner-only test builds, centralised in one config value (Step B). USPTO
-   TSDR serial 98131038 must be verified before any public release.
-5. **Sailboat motif: permanent owner decision.** D-015 stands permanently: the README hero
-   artwork stays and the sailboat remains the branding direction. This does **not** resolve
-   provenance or trademark (BRAND_PROVENANCE); experimental app bundles still follow CLAUDE.md §4
-   (no logo-derived files outside the D-015 whitelist).
-6. **Testing scope:** ad-hoc-signed macOS and unsigned Windows owner-only test builds accepted.
-7. **Tagline:** `Fast · Private · Lightweight · Open` (middle dots), applied in Step B.
+Rules for this task: work only on `claude/task-004-brizo-build-v0` (from `main` `c2a3a39`); never push
+`main`; open a **draft** PR and do not merge it; no release or tag; owner authorship with no AI co-author
+trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux yet).
+
+| Part | Content | Status |
+| --- | --- | --- |
+| 1 | MPL-2.0 licence, notices, tagline, D-020 to D-023, docs sync | **Done** |
+| 2 | `brand.json`, branding overlay, placeholder icons, patch pipeline, privacy and dark-first defaults | Next |
+| 3 | Dynamic package names, macOS signing and sccache fixes, extended smoke gate, workflow triggers | Pending |
+| 4 | `features/crx-bridge/` | Pending |
+| 5 | `features/media-grabber/` | Pending |
+| 6 | CI wiring, local verification, draft PR, macOS + Windows builds started | Pending |
+
+### Verification levels
+**CI-verified** = automated checks passed on a GitHub-hosted runner.
+**Physical-device tests so far: 0.** No platform is supported.
 
 ### Repository
 | Item | State |
 | --- | --- |
-| `main` | `d36c6d9` (PRs #1, #2, #4, #5, #6 merged). Untouched by Task 003 |
-| Experiment branch | `claude/task-003-gecko-build`, draft PR [ish4ra/Brizo#3](https://github.com/ish4ra/Brizo/pull/3), mergeable. **Do not merge without separate owner approval** |
-| Merged and finished branches (kept, do not delete) | `claude/great-gates-umqsa8` (PR #1), `claude/task-002-engine-feasibility` (PR #2), `claude/task-003-hero-correction` (PR #4), `claude/task-003-preview-links` (PR #5), `claude/task-003-theme-controls` (PR #6) |
+| `main` | `c2a3a39` (PR #3 merged 2026-12-22). Never push to it |
+| Task branch | `claude/task-004-brizo-build-v0` |
+| Merged and finished branches (kept, do not delete) | `claude/great-gates-umqsa8` (PR #1), `claude/task-002-engine-feasibility` (PR #2), `claude/task-003-gecko-build` (PR #3), `claude/task-003-hero-correction` (PR #4), `claude/task-003-preview-links` (PR #5), `claude/task-003-theme-controls` (PR #6) |
 
-### Build experiment status (Firefox 161.0, tag `FIREFOX_161_0_RELEASE`)
+### Upstream version
+Builds use the verified Firefox **161.0** source (sha256 `c649de11…296a5a`, identical in seven job logs of
+Task 003). Upstream git tags show newer releases (161.0.1 and 162.0 to 162.0.2). Their official SHA-256
+could not be checked from this session because `archive.mozilla.org` is not reachable from it.
+**Follow-up:** move to the newest Firefox Release once its official SHA-256 is verified. Until then test
+builds lack Mozilla's newer security fixes and are for testing only.
+
+### Continuation steps (exact)
+1. `git fetch origin && git checkout claude/task-004-brizo-build-v0 && git pull`.
+2. Continue with the first part above that is not **Done**. Commit each part separately, as the owner
+   identity (CLAUDE.md §5a), and update this file in the same commit.
+3. The accepted Task 003 test packages expire: Linux and macOS on 2026-12-25, Windows on 2027-01-11.
+   They are unbranded; Brizo v0.1 builds replace them for owner testing.
+
+### Branding (current)
+- The README hero is the owner-selected **V2 sailing hero** (D-015), a permanent owner decision. Only
+  `assets/readme/hero-{light,dark}.svg` and their static PNGs may contain the mark; `validate.mjs`
+  whitelists exactly those files and pins the boat's geometry and colours. Everything else (master,
+  exports, icons, reference) stays private in the git-ignored `branding-private/`.
+- Official tagline: **Fast · Private · Lightweight · Open** (D-022).
+- App icons in Brizo builds are neutral placeholders, not the sailboat (D-023).
+- Provenance and trademark are **unresolved** (BRAND_PROVENANCE, D-014). Nothing is cleared.
+- No manual appearance controls (D-019); exactly one automatic, theme-aware hero banner.
+- Private review pages: v1 brand https://claude.ai/artifact/DV8wzGrqYP72w57aH4X7Yr ·
+  hero https://claude.ai/artifact/YKYxLma6FJ5WpT6x1ucn75. Packages `brizo-brand-review-v1.zip`,
+  `brizo-hero-review-v2.zip`, `brizo-hero-review-v3-public-motif.zip` were delivered in the Claude
+  conversations; the owner keeps copies. To rebuild the private exports, restore
+  `source/brizo-mark.svg` into `branding-private/source/`. The public hero can be rebuilt without it
+  (`npm run build:hero`).
+
+### Open blockers
+1. No physical-device test on any platform.
+2. Name: "BRIZO" Class 9 registration reported (USPTO serial 98131038, not yet verified in TSDR).
+   Mandatory check before any public release (D-023). Logo provenance unknown.
+3. macOS staged fallback unproven: `macos-latest` hardware varies, and the stage-to-stage compiler
+   cache handoff has never been exercised.
+4. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) and `archive.mozilla.org` are
+   not reachable from Claude's sandbox; job logs and annotations are.
+
+### Owner decisions pending
+Merge of the Task 004 PR (after review and device tests) · trademark and provenance actions · whether to
+rewrite history to remove the historical Claude contributor entry (not recommended, needs explicit approval).
+
+## History (archived checkpoints — not current instructions)
+
+### Task 003 (complete; PR #3 merged into `main` as `c2a3a39` on 2026-12-22)
+Gecko build experiment on `claude/task-003-gecko-build`: unbranded Firefox 161.0 built from verified
+source on free runners. All three platforms were ACCEPTED in CI. The owner decisions finalized on
+2026-12-12 are now D-020 to D-023, plus the permanent sailboat decision recorded under D-015.
+
+#### Build experiment status (Firefox 161.0, tag `FIREFOX_161_0_RELEASE`)
 Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 **Verification levels:** CI-verified = automated checks passed on a GitHub-hosted runner.
 **Physical-device tests so far: 0.** No platform is supported.
@@ -56,7 +104,7 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 | **Windows x64 #3** | [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) | **NOT accepted** (commit `fed0676`, 1 h 38 m 53 s). `budget.sh` worked: compile 5392 s exit 0, package 138 s exit 0, real package 141,035,945 B selected correctly. Then the Collect step stopped: `unzip: command not found` (exit 127; Git Bash on image 20261207.335.1 has no `unzip`). Smoke skipped, security gate not run. **Fixed:** `engine/gecko/win_package.py` (Python stdlib) |
 | **Windows x64 #4** | [48991023569](https://github.com/ish4ra/Brizo/actions/runs/48991023569) | **ACCEPTED (CI-verified)** (commit `ecfdf03`, 2 h 42 m 58 s). Stage 1 finished: compile 8999 s, package 142 s, smoke 16 s; 10/10 checks incl. content sandbox level 9/9; security gate pass. Package 141,035,899 B, sha256 `d49ac1ff…c622bb5`, artifact 16631111345 (expires 2027-01-11) |
 
-### Step A work (2026-12-12)
+#### Step A work (2026-12-12)
 - Windows collect step: exact package name, mach cross-check, > 20 MiB, `firefox/firefox.exe`
   required, `dist-zips.txt` diagnostic; tested locally on four simulated layouts.
 - Gecko workflows: actions pinned to the commit SHAs GitHub resolved in runs 45637464100/458/606
@@ -69,7 +117,7 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 - Gecko builds start only via `engine/gecko/triggers/<platform>.txt` pushes on this branch (or
   `workflow_dispatch`), so these commits start no Linux or macOS build.
 
-### Windows re-runs
+#### Windows re-runs
 Each is triggered by appending a line to `engine/gecko/triggers/windows.txt` (Windows workflow only).
 - **#2** [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) (commit `d909535`): the pinned
   action SHAs resolved, but the compile never started (MSYS2 `timeout` fork failure on runner image
@@ -83,46 +131,6 @@ Each is triggered by appending a line to `engine/gecko/triggers/windows.txt` (Wi
 - Follow-ups found by #2 (not fixed): a non-budget compile failure still chains stages 2–3; stage
   jobs show green because Compile uses `continue-on-error` (only the `result` job shows failure).
 
-### Continuation steps (exact)
-1. `git fetch origin && git checkout claude/task-003-gecko-build && git pull`.
-2. Step A is complete: Linux #3, macOS #2 and Windows #4 are ACCEPTED in CI, and PR #3 is
-   marked ready for review. **Wait for the owner to merge PR #3.** Do not merge it yourself.
-3. After the merge, Step B starts on a new branch `claude/task-004-brizo-build-v0` from the
-   updated `main`, only when the owner says so.
-4. The accepted test packages expire: Linux and macOS on 2026-12-25, Windows on 2027-01-11.
-   Owner physical-device testing must download them before then (or they are rebuilt in Step B).
-5. Open items before Step B: sccache unused on macOS/Windows (stage handoff untested); C2 (warm
-   rebuild) unmeasured; Firefox 161.0 is probably superseded by a newer release (verify).
-6. Commit as the owner identity per CLAUDE.md §5a (no AI co-author trailer).
-
-### Branding (current, supersedes older notes below)
-- Public README hero = owner-selected **V2 sailing hero** (D-015), **confirmed permanent by the
-  owner on 2026-12-12**. Only `assets/readme/hero-{light,dark}.svg` and their static PNGs may
-  contain the mark; `validate.mjs` whitelists exactly those files. Everything else (master,
-  exports, icons, reference) stays private in git-ignored `branding-private/`.
-- Provenance and trademark are **unresolved** (BRAND_PROVENANCE, D-014). Nothing is cleared.
-- No manual appearance controls (D-019 removed the D-018 icon links); the hero is automatic
-  and theme-aware. Exactly one hero banner is shown on the page.
-- Private review pages: v1 brand https://claude.ai/artifact/DV8wzGrqYP72w57aH4X7Yr ·
-  hero https://claude.ai/artifact/YKYxLma6FJ5WpT6x1ucn75. Packages `brizo-brand-review-v1.zip`,
-  `brizo-hero-review-v2.zip`, `brizo-hero-review-v3-public-motif.zip` were delivered in the Claude
-  conversations; the owner keeps copies. To rebuild, restore `source/brizo-mark.svg` into
-  `branding-private/source/`.
-
-### Open blockers
-1. ~~Windows x64 launch unverified~~ Resolved in CI by Windows #4 (2026-12-12). No platform is device-verified.
-2. macOS staged fallback unproven (sccache not used); `macos-latest` hardware varies.
-3. No physical-device test on any platform.
-4. Logo provenance unknown; "BRIZO" Class 9 registration reported (unverified at USPTO).
-5. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) and the action
-   repositories' APIs are not reachable from Claude's sandbox; job logs and annotations are.
-
-### Owner decisions pending
-Merge PR #3 (ready for review; all three platforms ACCEPTED in CI) · start Step B · trademark and provenance actions ·
-whether to rewrite history to remove the historical Claude contributor entry (not recommended,
-needs explicit approval).
-
-## History (archived checkpoints — not current instructions)
 
 ### Task 003 timeline
 - Started from PR #1 `9f6c21f`, PR #2 `e9e29db`, `main` `b68262a`.

@@ -1,8 +1,9 @@
 # CLAUDE.md — Rules for AI coding sessions on Brizo
 
 Brizo is an early-stage, free and open-source desktop web browser project.
-Current phase: **Early Development — Architecture & Foundation.** There is no
-browser implementation yet. Read this file fully before doing anything.
+Current phase: **Early Development — Core browsing prototype (Phase 3).** The
+engine is Gecko, tracking Firefox Release (D-020). Brizo is a build-time overlay in
+`engine/gecko/`; there is no release. Read this file fully before doing anything.
 
 ## 1. Start of every session (mandatory)
 
@@ -105,11 +106,13 @@ Usage limits can end a session at any moment. Therefore:
 | Path | Purpose |
 | --- | --- |
 | `README.md` | Public project presentation |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md` | MPL-2.0 (D-021) and third-party licences |
 | `docs/` | Vision, requirements, roadmap, decisions, state, research plan, branding |
 | `assets/readme/` | Source-independent README artwork (generated; do not hand-edit) |
 | `scripts/brand/` | Reproducible asset generation & validation (Node ≥ 20) |
+| `engine/gecko/` | Gecko build pipeline: source pin, build config, smoke test, gate |
 | `branding-private/` | **Git-ignored.** Private logo master + exports |
-| `.github/workflows/` | Lightweight validation CI only (no browser builds yet) |
+| `.github/workflows/` | `validate.yml` on every push; `gecko-*.yml` are multi-hour browser builds that never start on ordinary commits |
 
 Common commands:
 
@@ -122,6 +125,8 @@ npm run validate       # SVG/PNG/link/palette checks
 
 ## 9. Scope guard
 
-Do not start browser-engine work, clone large upstream trees, or pick an engine
-until the owner approves the engine feasibility study
-(`docs/TECHNICAL_RESEARCH_PLAN.md`).
+The owner approved the engine on 2026-12-12 (D-020). Within that decision:
+
+- Do not switch engines or add a second one without owner approval.
+- Never commit upstream Firefox source. Fetch and verify it at build time.
+- Start multi-hour browser builds only when the owner's current task asks for them.

@@ -2,8 +2,14 @@
 
 ## Current status
 
-Brizo has **no released software**. There is no browser build to attack yet.
-The repository holds documentation and asset tooling only.
+Brizo has **no released software**. The repository holds a build pipeline for a
+Gecko-based browser, documentation and tooling. Builds made by the pipeline are
+short-lived test artifacts for the project owner. They have **no automatic
+updates** and can lag behind Mozilla's security releases, so they must not be
+used for everyday browsing.
+
+A vulnerability in Firefox itself should go to
+[Mozilla's security team](https://www.mozilla.org/security/), not to Brizo.
 
 ## Reporting a vulnerability
 
@@ -17,8 +23,9 @@ The project is maintained by volunteers, so response times are best-effort.
 
 ## Security principles for future development
 
-- Sandboxing, site isolation, certificate validation and update signature
-  verification are never disabled or weakened, including to save memory.
+- Sandboxing, site isolation, certificate validation, extension signature checks
+  and update signature verification are never disabled or weakened, including to
+  save memory.
 - Upstream engine security fixes must be tracked and shipped promptly.
 - Extensions run under an explicit, least-privilege permission model.
 - No secrets in the repository. CI uses GitHub's encrypted secrets only when

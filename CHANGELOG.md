@@ -6,6 +6,22 @@ releases yet, so there are no version numbers.
 
 ## [Unreleased]
 
+### Added — Task 004: governance
+- `LICENSE`: Mozilla Public License 2.0 (D-021), and `THIRD_PARTY_NOTICES.md`.
+- Decisions D-020 to D-023: Gecko architecture, licence, official tagline, single-config app identity.
+- `validate.mjs` pins the licence text, the official tagline, and the README sailboat's geometry and colours.
+
+### Changed — Task 004: governance
+- Official tagline **Fast · Private · Lightweight · Open** (D-022) in the README and its artwork.
+- Licence and phase badges and the roadmap graphic show the current state.
+- Requirements, roadmap and the other project documents now describe the Gecko base.
+
+### Added — Task 003: Gecko build experiment
+- `engine/gecko/` and the `gecko-*` workflows: verified-source builds of unbranded Firefox 161.0 on free
+  GitHub-hosted runners for Linux x64, macOS arm64 and Windows x64, with a headless smoke test and a
+  security gate. All three passed in CI (`docs/research/GECKO_BUILD_EXPERIMENT.md`).
+- Published sailing hero in the README (D-015).
+
 ### Added — Task 002 (part B): engine feasibility research
 - `docs/research/`: engine comparison, free-build feasibility, extension
   compatibility and test plan, content blocking, Media Grabber, performance

@@ -5,17 +5,18 @@ no system packages, no browser, no network after `npm ci`.
 
 ```bash
 npm ci
-npm run build:readme   # -> assets/readme/*.svg + static/*.png (public, source-independent)
+npm run build:readme   # -> assets/readme/*.svg + static/*.png (public; everything except the hero)
+npm run build:hero     # -> assets/readme/hero-{light,dark}.* (public hero with the provisional mark, D-015)
 npm run build:brand    # -> branding-private/exports/** (PRIVATE, needs the logo master)
-npm run validate       # checks SVG parsing, palette, PNG sizes/alpha, Markdown links
+npm run validate       # checks SVG parsing, palette, sailboat geometry, licence, tagline, PNG sizes/alpha, Markdown links
 ```
 
 | File | Purpose |
 | --- | --- |
-| `lib.mjs` | Palette, Inter text outlining, resvg rendering, ICO/ICNS/BMP encoders, PNG decoder |
-| `build-readme-assets.mjs` | Animated hero, divider, capability cards and roadmap (light/dark) |
+| `lib.mjs` | Palette, official tagline (D-022), Inter text outlining, resvg rendering, ICO/ICNS/BMP encoders, PNG decoder |
+| `build-readme-assets.mjs` | Divider, capability cards, roadmap and badges (light/dark); hero layout code |
 | `build-brand-assets.mjs` | Logo variants, lockups, PNG ladder (16–1024), Windows ICO, macOS ICNS + iconset, Linux hicolor, favicons, toolbar icons, GitHub social preview, NSIS/DMG installer art |
-| `build-private-hero.mjs` | PRIVATE animated sailing-logo hero → `branding-private/hero-<version>/` (needs the master) |
+| `build-private-hero.mjs` | Sailing-logo hero. `--public` rewrites the D-015 hero files and reuses the boat already published in them if the private master is absent. Without `--public` it writes a PRIVATE review build to `branding-private/hero-<version>/` (needs the master) |
 | `validate.mjs` | Repository validation used by CI |
 | `test-theme-toggle.cjs` | Behaviour test for `docs/website/theme-toggle-reference.html` (needs Playwright) |
 

@@ -1,7 +1,12 @@
 # Architecture Decision Proposal (ADR draft, needs owner approval)
 
-Date: 2026-11-25 · Status: **Proposed** · Decision owner: project owner
+Date: 2026-11-25 · Status: **Accepted by the owner** (2026-12-12, recorded as [D-020](../DECISIONS.md)) · Decision owner: project owner
 Evidence: [SOURCES.md](SOURCES.md) and the linked research documents.
+
+> **What changed since this draft.** C1, C3 and C4 were met in CI with **native** builds on each
+> platform instead of the Linux cross-builds described below. C2 is still unmeasured. The licence
+> is MPL-2.0 ([D-021](../DECISIONS.md)), and the Media Grabber plan includes aria2. The text below is the
+> original proposal.
 
 ## Decision requested
 

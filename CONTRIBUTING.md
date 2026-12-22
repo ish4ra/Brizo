@@ -1,11 +1,11 @@
 # Contributing to Brizo
 
-Thank you for your interest. Brizo is in **Phase 0 (Architecture & Foundation)**.
-There is no browser code yet, so the most valuable contributions right now are:
+Thank you for your interest. Brizo is in **Phase 3 (core browsing prototype)**:
+a Gecko-based build pipeline exists, and there is no public release. The most
+valuable contributions right now are:
 
 - Feedback on the [vision](docs/PROJECT_VISION.md), [requirements](docs/FEATURE_REQUIREMENTS.md) and [roadmap](docs/ROADMAP.md).
-- Evidence for the [engine feasibility study](docs/TECHNICAL_RESEARCH_PLAN.md):
-  build requirements, CI limits, licensing.
+- Reviews of the [build pipeline](engine/gecko/README.md): correctness, security, free-runner limits.
 - Documentation fixes.
 
 ## Before you start
@@ -29,10 +29,11 @@ There is no browser code yet, so the most valuable contributions right now are:
 
 ## Licence of contributions
 
-The project licence has **not been chosen yet** (see [DECISIONS.md](docs/DECISIONS.md), D-005).
-Until it is, please limit contributions to discussion and documentation, and
-expect to be asked to confirm that your contribution may be released under the
-licence eventually chosen.
+Brizo is licensed under the [Mozilla Public License 2.0](LICENSE) (D-021). By
+submitting a contribution you agree that it is released under MPL-2.0, and you
+confirm that you have the right to submit it. If you add third-party work,
+name its source and licence and update
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Security issues
 

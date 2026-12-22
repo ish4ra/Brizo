@@ -9,7 +9,7 @@ see [BRAND_PROVENANCE.md](BRAND_PROVENANCE.md) before using it anywhere public.
 | --- | --- |
 | Project name | **Brizo** |
 | Product name | **Brizo Browser** |
-| Working tagline | *Fast. Private. Lightweight. Open.* (pending owner approval) |
+| Official tagline | **Fast · Private · Lightweight · Open** (middle dots, no trailing full stop; [D-022](DECISIONS.md)) |
 | Personality | Serious, modern, calm, premium. Not a gaming, crypto or student-project look. |
 | Themes | Freedom & exploration · effortless browsing · privacy & protection · speed · independence · the open web |
 
@@ -134,13 +134,14 @@ Consequences:
 
 - Use proprietary assets or trade dress from Chrome, Firefox, Brave, Safari, Edge or others.
 - Add gradients or effects to the mark.
-- Publish the provisional logo while provenance is unresolved.
-- Present the tagline as final before owner approval.
+- Publish the provisional logo outside the README hero files while provenance is unresolved (D-015).
+- Write the tagline with full stops, or change its words or order (D-022).
 
 ## 7. Asset sources
 
 | What | Where |
 | --- | --- |
 | Generators | `scripts/brand/` (`build-brand-assets.mjs`, `build-readme-assets.mjs`) |
-| README artwork | `assets/readme/` (generated, public, source-independent) |
+| README artwork | `assets/readme/` (generated, public). Only the hero contains the provisional mark (D-015) |
+| Application icons | Neutral placeholders generated at build time by `engine/gecko/` (D-023). **Not** the sailboat mark |
 | Logo master & exports | `branding-private/` (**git-ignored**) + the owner's private review page |

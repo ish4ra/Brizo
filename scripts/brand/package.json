@@ -4,10 +4,11 @@
   "version": "0.1.0",
   "description": "Reproducible generation and validation of Brizo branding and README assets.",
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MPL-2.0",
   "engines": { "node": ">=20" },
   "scripts": {
     "build:readme": "node build-readme-assets.mjs",
+    "build:hero": "node build-private-hero.mjs --public",
     "build:brand": "node build-brand-assets.mjs",
     "validate": "node validate.mjs"
   },

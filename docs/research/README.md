@@ -2,6 +2,10 @@
 
 Date: 2026-11-25 · Branch: `claude/task-002-engine-feasibility`
 
+> **Outcome:** accepted by the owner as [D-020](../DECISIONS.md) after the free-runner builds in
+> [GECKO_BUILD_EXPERIMENT.md](GECKO_BUILD_EXPERIMENT.md). The rest of this page is the original
+> Task 002 summary.
+
 **Verdict: CONDITIONAL GO**. Gecko (Firefox Release) downstream patch set as
 the primary foundation, conditional on a free-runner build measurement.
 Fallbacks: a Chromium patch set (needs donated or paid compute) and a CEF prototype shell.

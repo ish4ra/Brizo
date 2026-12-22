@@ -15,7 +15,7 @@
 // Static PNG fallbacks (first frame) are rendered into assets/readme/static/.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PALETTE, REPO, renderPNG, textPath, write, fmt } from './lib.mjs';
+import { PALETTE, REPO, TAGLINE, renderPNG, textPath, write, fmt } from './lib.mjs';
 
 const OUT = path.join(REPO, 'assets/readme');
 
@@ -123,7 +123,7 @@ export function hero(theme, { boat } = {}) {
 <circle cx="120" cy="330" r="5" fill="${T.accent}" fill-opacity=".6"/>`;
 
   const title = text('Brizo', { x: W / 2, y: 196, size: 132, weight: 700, fill: T.text, anchor: 'middle', tracking: -3 }).el;
-  const tag = text('Fast. Private. Lightweight. Open.', { x: W / 2, y: 250, size: 30, weight: 500, fill: T.muted, anchor: 'middle' }).el;
+  const tag = text(TAGLINE, { x: W / 2, y: 250, size: 30, weight: 500, fill: T.muted, anchor: 'middle' }).el;
   const status = pill('EARLY DEVELOPMENT  ·  ARCHITECTURE & FOUNDATION', { x: W / 2, y: 280, theme, anchor: 'middle', size: 15 });
 
   return svgDoc(W, H, '', `<defs>${clip}</defs>
@@ -137,7 +137,7 @@ ${bands}
 ${title}
 ${tag}
 ${status}`, {
-    title: 'Brizo — Fast. Private. Lightweight. Open.',
+    title: `Brizo — ${TAGLINE}`,
     desc: 'Brizo browser banner: wordmark and tagline over gently moving ocean waves and wind lines. Status: early development, architecture and foundation.',
   });
 }
@@ -193,7 +193,7 @@ function sailingHero(theme, boat) {
 
   const cx = 770; // type block moved right of centre
   const title = text('Brizo', { x: cx, y: 196, size: 132, weight: 700, fill: T.text, anchor: 'middle', tracking: -3 }).el;
-  const tag = text('Fast. Private. Lightweight. Open.', { x: cx, y: 250, size: 30, weight: 500, fill: T.muted, anchor: 'middle' }).el;
+  const tag = text(TAGLINE, { x: cx, y: 250, size: 30, weight: 500, fill: T.muted, anchor: 'middle' }).el;
   const status = pill('EARLY DEVELOPMENT  ·  ARCHITECTURE & FOUNDATION', { x: cx, y: 280, theme, anchor: 'middle', size: 15 });
 
   const css = `${SAIL_CSS}.rock{transform-origin:${fmt(pivotX)}px ${fmt(pivotY)}px}`;
@@ -213,7 +213,7 @@ ${foam}
 ${title}
 ${tag}
 ${status}`, {
-    title: 'Brizo — Fast. Private. Lightweight. Open.',
+    title: `Brizo — ${TAGLINE}`,
     desc: 'Brizo browser banner: the Brizo sailboat sails across gently moving ocean waves beside the wordmark and tagline. Status: early development, architecture and foundation.',
   });
 }
@@ -306,6 +306,8 @@ function roadmap(theme) {
     ['Phase 6', 'Media', 'Grabber'],
     ['Phase 7', 'Public', 'beta'],
   ];
+  // Keep in step with the Status column in docs/ROADMAP.md.
+  const CURRENT = 3;
   const x0 = 90, x1 = W - 90, step = (x1 - x0) / (phases.length - 1);
   const yAt = (i) => 120 + Math.sin(i * 0.9) * 22;
   let d = `M${x0} ${fmt(yAt(0))}`;
@@ -314,9 +316,9 @@ function roadmap(theme) {
     d += ` C${fmt(xa + step / 2)} ${fmt(yAt(i - 1))} ${fmt(xb - step / 2)} ${fmt(yAt(i))} ${fmt(xb)} ${fmt(yAt(i))}`;
   }
   const nodes = phases.map(([p, a, b], i) => {
-    const x = x0 + i * step, y = yAt(i), cur = i === 0;
+    const x = x0 + i * step, y = yAt(i), cur = i === CURRENT, done = i < CURRENT;
     return `${cur ? `<circle class="pulse" cx="${x}" cy="${fmt(y)}" r="12" fill="none" stroke="${PALETTE.primary}" stroke-width="3"/>` : ''}
-<circle cx="${x}" cy="${fmt(y)}" r="${cur ? 12 : 9}" fill="${cur ? PALETTE.primary : T.card}" stroke="${cur ? PALETTE.primary : T.track}" stroke-width="3"/>
+<circle cx="${x}" cy="${fmt(y)}" r="${cur ? 12 : 9}" fill="${cur ? PALETTE.primary : done ? PALETTE.lightSail : T.card}" stroke="${cur || done ? PALETTE.primary : T.track}" stroke-width="3"/>
 ${text(p.toUpperCase(), { x, y: 200, size: 13, weight: 600, fill: cur ? T.accentText : T.muted, anchor: 'middle', tracking: 1.4 }).el}
 ${text(a, { x, y: 230, size: 19, weight: 700, fill: T.text, anchor: 'middle' }).el}
 ${text(b, { x, y: 256, size: 19, weight: 500, fill: T.muted, anchor: 'middle' }).el}`;
@@ -325,9 +327,9 @@ ${text(b, { x, y: 256, size: 19, weight: 500, fill: T.muted, anchor: 'middle' })
 <path d="${d}" fill="none" stroke="${T.track}" stroke-width="3" stroke-linecap="round"/>
 <path class="march" d="${d}" fill="none" stroke="${PALETTE.primary}" stroke-opacity=".5" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round"/>
 ${nodes}
-${text('You are here: Phase 0. Later phases are plans, not commitments, and may change after the feasibility study.', { x: W / 2, y: 304, size: 15, weight: 500, fill: T.muted, anchor: 'middle' }).el}`, {
+${text('You are here: Phase 3. Phases 0 to 2 are done. Later phases are plans, not commitments, and may change.', { x: W / 2, y: 304, size: 15, weight: 500, fill: T.muted, anchor: 'middle' }).el}`, {
     title: 'Brizo technical roadmap',
-    desc: 'Planned phases 0 to 7: foundation, engine feasibility, free CI build pipeline, core browsing prototype, privacy engine, extension ecosystem, media grabber, public beta. Current: phase 0.',
+    desc: 'Planned phases 0 to 7: foundation, engine feasibility, free CI build pipeline, core browsing prototype, privacy engine, extension ecosystem, media grabber, public beta. Phases 0 to 2 are done. Current: phase 3, core browsing prototype.',
   });
 }
 
@@ -336,8 +338,8 @@ ${text('You are here: Phase 0. Later phases are plans, not commitments, and may 
 // --------------------------------------------------------------------------
 const BADGES = {
   status: ['status', 'early development', PALETTE.primary, PALETTE.white],
-  phase: ['phase', '0 · foundation', PALETTE.deepOcean, PALETTE.white],
-  licence: ['licence', 'pending decision', PALETTE.lightSail, PALETTE.text],
+  phase: ['phase', '3 · browser prototype', PALETTE.deepOcean, PALETTE.white],
+  licence: ['licence', 'MPL-2.0', PALETTE.lightSail, PALETTE.text],
   targets: ['targets', 'Windows · macOS · Linux (planned)', '#475569', PALETTE.white],
 };
 function badge([label, value, bg, fg]) {
