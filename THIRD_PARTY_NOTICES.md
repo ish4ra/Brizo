@@ -44,10 +44,10 @@ uBlock Origin is not affiliated with Brizo.
 
 ## 3. Planned external tools (Media Grabber, Phase 6)
 
-These programs are **not** bundled, downloaded or installed today. The Media
-Grabber is in development and will run them as separate programs. If Brizo ships any
-of them later, each one will be a separate executable with its licence text and a
-source offer.
+These programs are **not** bundled, downloaded or installed today. The core of the
+[Media Grabber](features/media-grabber/) runs them as separate programs if they are
+installed already. If Brizo ships any of them later, each one will be a separate
+executable with its licence text and a source offer.
 
 | Tool | Licence | Planned use |
 | --- | --- | --- |

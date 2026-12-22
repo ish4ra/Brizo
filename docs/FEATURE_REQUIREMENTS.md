@@ -6,6 +6,7 @@ requirement needs, so every table has a status:
 | Status | Meaning |
 | --- | --- |
 | **Gecko** | The Firefox base already provides it. Brizo adds no code of its own |
+| **Core done** | Standalone code with tests exists. The browser doesn't use it yet |
 | **In progress** | Being built now (Task 004). Not finished |
 | **Planned** | Agreed goal, not started |
 | **Research** | Feasibility unknown |
@@ -29,7 +30,7 @@ section assumed a Chromium base, with the priorities the other way round.)
 | EXT-4 | Chrome Web Store integration | P2 | Research | Only where store terms permit. The bridge works on a `.crx` file the user already has |
 | EXT-5 | Mozilla Add-ons (AMO) integration | P0 | Gecko | Terms for third-party browsers must be read before a public release |
 | EXT-6 | Local CRX / XPI install | P2 | XPI: Gecko · CRX: Research | XPI files must be signed. A converted CRX isn't signed by Mozilla, so it needs a Brizo-controlled installer. Signature checks are never turned off |
-| EXT-7 | Manifest V2 / V3 compatibility analysis | P1 | In progress | The bridge core reports what is missing or different, with a score. Not visible in the browser yet |
+| EXT-7 | Manifest V2 / V3 compatibility analysis | P1 | Core done | The bridge core reports what is missing or different, with a score. Not visible in the browser yet |
 | EXT-8 | Secure, transparent permission prompts | P0 | Gecko · bridge: Planned | No silent permission escalation. AMO is checked first, so a real Firefox edition always wins over a conversion |
 
 Acceptance: compatibility is measured against a published test list of real
@@ -71,18 +72,19 @@ Later building block to evaluate: Brave `adblock-rust` (MPL-2.0) as an optional 
 
 ## C. Integrated Media Grabber, "Download Anything" (Phase 6)
 
-The standalone core is **in progress** and is not connected to the browser.
+The [standalone core](../features/media-grabber/) exists with tests. It is **not connected to the browser**,
+so none of these requirements is met yet.
 
 | ID | Requirement | Priority | Status | Notes |
 | --- | --- | --- | --- | --- |
-| MED-1 | Detect video / audio / image resources on a page | P1 | In progress (classifier) | From response types and URLs. The browser side that observes requests is Planned |
-| MED-2 | Direct file download | P1 | In progress | aria2 |
-| MED-3 | HLS & DASH download for authorised, non-DRM media | P1 | In progress | FFmpeg. **DRM-protected manifests are refused** |
-| MED-4 | Quality selection; audio-only extraction | P1 | In progress | yt-dlp, FFmpeg |
+| MED-1 | Detect video / audio / image resources on a page | P1 | Core done | From response types, addresses and contents. The browser side that observes requests is Planned |
+| MED-2 | Direct file download | P1 | Core done | aria2 |
+| MED-3 | HLS & DASH download for authorised, non-DRM media | P1 | Core done | aria2 loads the pieces, FFmpeg joins them. **DRM is refused**; [what counts as DRM](../features/media-grabber/README.md#what-counts-as-drm). Live streams: Planned |
+| MED-4 | Quality selection; audio-only extraction | P1 | Core done | From the manifests, or with yt-dlp for pages |
 | MED-5 | Bulk image download | P2 | Planned | |
-| MED-6 | Queue with pause / resume / retry | P1 | In progress | |
-| MED-7 | Parallel segmented downloads where servers allow | P2 | In progress | aria2 |
-| MED-8 | Audio + video merge; optional local conversion | P2 | In progress (merge only) | FFmpeg |
+| MED-6 | Queue with pause / resume / retry | P1 | Core done | Not across a restart of the browser |
+| MED-7 | Parallel segmented downloads where servers allow | P2 | Core done | aria2, 4 connections for a large file |
+| MED-8 | Audio + video merge; optional local conversion | P2 | Core done (merge only) | FFmpeg. Conversion: Planned |
 
 Hard rule: **no DRM circumvention, no bypassing access controls.** Only non-DRM media
 that the user is entitled to save.

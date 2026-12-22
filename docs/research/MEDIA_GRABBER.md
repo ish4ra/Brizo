@@ -4,6 +4,14 @@ Verified 2026-11-25. Labels and IDs: [SOURCES.md](SOURCES.md).
 **Hard rule:** no DRM circumvention, no paywall bypass, no access-control evasion.
 Encrypted Media Extensions (EME) streams are detected and labelled "protected"; they are never downloaded.
 
+> **Update 2026-12-22 (Task 004).** [`features/media-grabber/`](../../features/media-grabber/) now contains the
+> core. It differs from this proposal in three points:
+> - **aria2 is used** (D-020). It loads direct files and the pieces of HLS and DASH streams.
+> - **FFmpeg must not load anything itself.** A test showed that FFmpeg 6.1.1 accepts false certificates, also for
+>   the pieces of a playlist with `-tls_verify 1`. It only gets local files.
+> - **No page context:** the core gets no cookies, so it can't save what needs a signed-in user. Loading through
+>   the browser, as proposed below, remains the goal for that.
+
 ## 1. Components
 
 ```mermaid

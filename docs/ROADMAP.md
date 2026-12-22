@@ -14,7 +14,7 @@
 | 3 | Core browsing prototype | Branded browser: tabs, navigation, bookmarks, history, themes, updates design | Owner can browse daily-test sites on macOS arm64 | **In progress** (Task 004, v0.1 alpha): branding overlay, own profile, dark-first and privacy defaults |
 | 4 | Privacy engine | Default network and cosmetic blocking, per-site controls | Passes a documented blocking test set | Planned. v0.1 starts with Gecko's Strict tracking protection and uBlock Origin |
 | 5 | Extension ecosystem | Firefox add-ons natively, plus a best-effort Chrome `.crx` Compatibility Bridge | Published compatibility matrix of tested extensions | Planned. The [bridge core](../features/crx-bridge/) exists with tests (Task 004), **not connected to the browser** |
-| 6 | Media Grabber, "Download Anything" | Detection, queue, HLS/DASH (non-DRM), merge | Documented test matrix | Planned. Standalone core in progress (Task 004), **not connected to the browser** |
+| 6 | Media Grabber, "Download Anything" | Detection, queue, HLS/DASH (non-DRM), merge | Documented test matrix | Planned. The [core](../features/media-grabber/) exists with tests (Task 004), **not connected to the browser** |
 | 7 | Public beta | Windows x64 and Linux x64 builds, signed updates, security review | Owner approval for a public pre-release; name check done ([D-023](DECISIONS.md)) | Planned |
 
 Platform order: macOS Apple Silicon → Windows x64 → Linux x64 → remaining targets.

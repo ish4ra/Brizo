@@ -6,13 +6,18 @@ releases yet, so there are no version numbers.
 
 ## [Unreleased]
 
+### Added — Task 004: Media Grabber, standalone core
+- `features/media-grabber/` recognises what a tab loads (videos, sounds, HLS and DASH streams, images, archives),
+  refuses DRM, and saves the rest with aria2, FFmpeg and yt-dlp in a queue with pause, resume and retry. It
+  speaks Firefox's native messaging protocol. Not connected to the browser, and the programs aren't bundled.
+
 ### Added — Task 004: Chrome extension bridge, standalone core
 - `features/crx-bridge/` checks a Chrome extension package (`.crx`) with its signatures, converts its manifest
   for Gecko and reports what won't work. Not connected to the browser: the result can't be installed in Brizo yet.
 
 ### Added — Task 004: packaging, signing and checks (not built in CI yet)
 - The macOS app is signed as a whole, with the hardened runtime and without debugging rights, before it
-  goes on the disk image. macOS no longer has a reason to call it damaged. It is still not notarised.
+  goes on the disk image, and the image keeps that signature valid. It is still not notarised.
 - The acceptance gate now requires Brizo's name, its own profile folder, active policies, default
   settings, site isolation and enforced add-on signatures. A check that never ran counts as failed.
 - A rehearsal of the macOS and Windows builds without the compile, with Mozilla's Firefox as a stand-in.

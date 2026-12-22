@@ -112,6 +112,7 @@ Usage limits can end a session at any moment. Therefore:
 | `scripts/brand/` | Reproducible asset generation & validation (Node ≥ 20) |
 | `engine/gecko/` | Gecko build pipeline: `brand.json` (all names), `VERSION` (Firefox pin), branding, patches, default settings, smoke test, gate |
 | `features/crx-bridge/` | Phase 5 core: checks and converts Chrome extension packages. Standalone, not connected to the browser |
+| `features/media-grabber/` | Phase 6 core: finds and saves media without DRM. Standalone, not connected to the browser |
 | `branding-private/` | **Git-ignored.** Private logo master + exports |
 | `.github/workflows/` | `validate.yml` on every push; `gecko-*.yml` are multi-hour browser builds, started by hand only |
 
@@ -124,6 +125,7 @@ npm run build:brand    # regenerate branding-private/exports (needs private mast
 npm run validate       # SVG/PNG/link/palette checks
 cd ../.. && python3 -B -m unittest discover -s engine/gecko/tests   # build scripts, offline
 python3 -B -m unittest discover -s features/crx-bridge/tests          # extension bridge, offline
+python3 -B -m unittest discover -s features/media-grabber/tests       # Media Grabber, offline
 ```
 
 ## 9. Scope guard
