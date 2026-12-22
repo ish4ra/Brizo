@@ -1,4 +1,6 @@
 """The decisions of smoke_test.py, without a browser."""
+import contextlib
+import io
 import json
 import os
 import plistlib
@@ -6,6 +8,7 @@ import shutil
 import struct
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 
 import mock_firefox as mock
@@ -14,6 +17,10 @@ import smoke_test as smoke
 
 NAMES = brand.load()
 BRIZO, FIREFOX = smoke.expected_identity(NAMES, False), smoke.expected_identity(NAMES, True)
+
+
+def mock_all(**replacements):
+    return unittest.mock.patch.multiple(smoke, **replacements)
 
 
 def says(name, vendor):
@@ -181,6 +188,60 @@ class Profiles(unittest.TestCase):
         self.assertIsNone(smoke.installed_addon(self.root, smoke.UBLOCK))
         mock.write(self.root, "extensions.json", json.dumps({"addons": [{"id": "x"}, {"id": smoke.UBLOCK, "active": True}]}))
         self.assertIs(smoke.installed_addon(self.root, smoke.UBLOCK)["active"], True)
+
+
+class ProfileFolder(unittest.TestCase):
+    """The whole test, with a browser that is only played. Like the real one it creates the folder for
+    profiles whenever it starts, even if it was told to use a profile somewhere else."""
+
+    def run_test(self, system, stand_in=False, touch=None):
+        home, out = tempfile.mkdtemp(), tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home)
+        self.addCleanup(shutil.rmtree, out)
+        env = {"HOME": home, "USERPROFILE": home, "APPDATA": os.path.join(home, "Roaming"),
+               "LOCALAPPDATA": os.path.join(home, "Local")}
+        self.root, foreign = smoke.profile_roots(NAMES, system, home, env)
+        self.foreign = foreign[-1]
+        if stand_in:
+            self.root, self.foreign = self.foreign, self.root
+        mock.write(self.foreign, "profiles.ini", "in use")
+        if touch:
+            mock.write(getattr(self, touch), "profiles.ini", "in use")
+
+        def automated_session(program, report):
+            mock.write(self.root, "Crash Reports/events/x", "")
+            if touch == "foreign":
+                mock.write(self.foreign, "profiles.ini", "changed")
+            return True
+
+        def first_start(program, root, env, report, has_policies):
+            mock.write(root, "Profiles/a.default-release/extensions.json", "{}")
+            return os.path.join(root, "Profiles", "a.default-release")
+
+        def second_start(program, args, profile, env, report):
+            return {"profile": profile, "profile_root": self.root}
+
+        with mock_all(SYSTEM=system, automated_session=automated_session, first_start=first_start,
+                      second_start=second_start, package_checks=lambda *_: None), \
+                unittest.mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
+            smoke.main([*(["--stand-in"] if stand_in else []), os.path.join(home, "app", "brizo"), out])
+        results = smoke.read_json(os.path.join(out, "smoke.json"))
+        return next(result["status"] for result in results if result["check"] == "profile_location")
+
+    def test_a_folder_that_the_test_itself_created_counts_as_new(self):
+        for system in ("windows", "macos"):
+            for stand_in in (False, True):
+                with self.subTest(system=system, stand_in=stand_in):
+                    self.assertEqual(self.run_test(system, stand_in), "pass")
+                    self.assertFalse(os.path.exists(self.root), "the test has to clean up")
+                    self.assertTrue(os.path.exists(self.foreign))
+
+    def test_a_folder_that_somebody_uses_is_left_alone(self):
+        self.assertEqual(self.run_test("windows", touch="root"), "not-verified")
+        self.assertTrue(os.path.exists(os.path.join(self.root, "profiles.ini")))
+
+    def test_a_change_to_firefox_in_the_first_session_is_noticed(self):
+        self.assertEqual(self.run_test("macos", touch="foreign"), "fail")
 
 
 if __name__ == "__main__":

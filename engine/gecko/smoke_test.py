@@ -691,22 +691,43 @@ def same_path(a, b):
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
-def user_session(program, names, stand_in, report):
-    env = {k: v for k, v in os.environ.items() if not (SYSTEM == "linux" and k.startswith("XDG_"))}
-    home = tempfile.mkdtemp(prefix="brizo-home-") if SYSTEM == "linux" else os.path.expanduser("~")
-    if SYSTEM == "linux":
-        env["HOME"] = home
-    root, foreign = profile_roots(names, SYSTEM, home, env)
-    if stand_in:
-        root, foreign = foreign[-1], [root]
-    has_policies = os.path.exists(os.path.join(resource_dir(program), "distribution", "policies.json"))
+class UserFolders:
+    """Where a normal start keeps its files, and what was there before this test.
 
-    # Never touch a profile that somebody uses.
-    fresh = not os.path.exists(root)
-    created = [p for p in (root, cache_root(root, SYSTEM, home, env)) if fresh and not os.path.exists(p)]
-    before, profile, args = {folder: snapshot(folder) for folder in foreign}, None, []
+    Make it before the first browser starts: on Windows and macOS, every start creates the folder
+    for profiles, even one that uses a profile somewhere else.
+    """
+
+    def __init__(self, names, stand_in):
+        self.env = {k: v for k, v in os.environ.items() if not (SYSTEM == "linux" and k.startswith("XDG_"))}
+        self.home = tempfile.mkdtemp(prefix="brizo-home-") if SYSTEM == "linux" else os.path.expanduser("~")
+        if SYSTEM == "linux":
+            self.env["HOME"] = self.home
+        self.root, self.foreign = profile_roots(names, SYSTEM, self.home, self.env)
+        if stand_in:
+            self.root, self.foreign = self.foreign[-1], [self.root]
+        # Never touch a profile that somebody uses.
+        self.fresh = not os.path.exists(self.root)
+        self.created = [p for p in (self.root, cache_root(self.root, SYSTEM, self.home, self.env))
+                        if self.fresh and not os.path.exists(p)]
+        self.before = {folder: snapshot(folder) for folder in self.foreign}
+
+    def changed(self):
+        """Folders of the other browser that this test must not have changed, but has."""
+        return [folder for folder in self.foreign if snapshot(folder) != self.before[folder]]
+
+    def remove(self):
+        """Remove what the test created, and nothing else."""
+        for folder in self.created + ([self.home] if SYSTEM == "linux" else []):
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def user_session(program, names, stand_in, folders, report):
+    root, env = folders.root, folders.env
+    has_policies = os.path.exists(os.path.join(resource_dir(program), "distribution", "policies.json"))
+    profile, args = None, []
     try:
-        if fresh:
+        if folders.fresh:
             profile = first_start(program, root, env, report, has_policies)
         if profile is None:
             profile = tempfile.mkdtemp(prefix="brizo-profile-")
@@ -714,7 +735,7 @@ def user_session(program, names, stand_in, report):
         info = second_start(program, args, profile, env, report)
         report.save("identity.json", info)
 
-        if not fresh:
+        if not folders.fresh:
             report.record("profile_location", "not-verified", f"{root} already exists on this computer and was left alone")
         else:
             problems = []
@@ -724,8 +745,8 @@ def user_session(program, names, stand_in, report):
                 problems.append(f"the second start used {info['profile']}, not {profile}")
             if not same_path(info["profile_root"], root):
                 problems.append(f"the browser keeps its profiles in {info['profile_root']}, not {root}")
-            problems += [f"{folder} was changed" for folder in foreign if snapshot(folder) != before[folder]]
-            report.judge("profile_location", problems, f"{info['profile']}; untouched: {', '.join(foreign)}")
+            problems += [f"{folder} was changed" for folder in folders.changed()]
+            report.judge("profile_location", problems, f"{info['profile']}; untouched: {', '.join(folders.foreign)}")
         identity = expected_identity(names, stand_in)
         report.judge("brand_name", check_brand(info, identity),
                      ", ".join(f"{k}={info[k]!r}" for k in ("name", "vendor", "full_name", "about_title", "window_title")))
@@ -745,11 +766,8 @@ def user_session(program, names, stand_in, report):
                      [] if info["signatures"] == {"preference": True, "enforced": True} else [f"{info['signatures']}"],
                      "xpinstall.signatures.required is true, and the browser enforces it")
     finally:
-        # Remove what this test created, and nothing else.
         if args:
             shutil.rmtree(args[-1], ignore_errors=True)
-        for folder in created + ([home] if SYSTEM == "linux" else []):
-            shutil.rmtree(folder, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------------- package files
@@ -791,14 +809,16 @@ def main(argv=None):
     program, names, report = os.path.abspath(options.program), brand.load(), Report(options.out)
     if options.stand_in:
         print("NOTE: this is Mozilla's Firefox standing in for Brizo. The results say nothing about Brizo itself.\n")
+    folders = UserFolders(names, options.stand_in)
     try:
         if automated_session(program, report):
             try:
-                user_session(program, names, options.stand_in, report)
+                user_session(program, names, options.stand_in, folders, report)
             except Exception as e:  # noqa: BLE001
                 report.record("user_session", "fail", f"{type(e).__name__}: {e}")
             package_checks(program, names, options.stand_in, report)
     finally:
+        folders.remove()
         report.save("smoke.json", report.results)
     fails = [r for r in report.results if r["status"] == "fail"]
     print(f"\n{len(report.results)} checks: {len(fails)} failed, "
