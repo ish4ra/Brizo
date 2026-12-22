@@ -5,8 +5,9 @@ stored here: every build downloads it, verifies it, and applies Brizo's changes 
 
 It began as the Task 003 experiment, which built unmodified Firefox 161.0 on free
 GitHub-hosted runners ([results](../../docs/research/GECKO_BUILD_EXPERIMENT.md)).
-**No Brizo-branded build has passed CI or been tested on a device yet.** Builds are for the
-owner's own testing. They are not releases.
+**No Brizo build has been tested on a device yet.** Which ones passed in CI is recorded in
+[DEVELOPMENT_STATE](../../docs/DEVELOPMENT_STATE.md). Builds are for the owner's own testing. They
+are not releases.
 
 ## Names and versions: two files
 

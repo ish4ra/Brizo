@@ -5,7 +5,7 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-22 · Task 004 (Brizo v0.1 Alpha): all code pushed, draft PR open, first Brizo builds started_
+_Last updated: 2026-12-22 · Task 004 (Brizo v0.1 Alpha): first Brizo builds refused because of one setting, fixed, second builds next_
 
 ## Active state
 
@@ -22,10 +22,14 @@ trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux 
 | --- | --- | --- |
 | 1 | MPL-2.0 licence, notices, tagline, D-020 to D-023, docs sync | **Done** |
 | 2 | `brand.json`, branding overlay, placeholder icons, patch pipeline, privacy and dark-first defaults | **Done** (the first builds with it are part 6) |
-| 3 | Dynamic package names, macOS signing and sccache fixes, extended smoke gate, workflow triggers | **Done**, except for the proof on macOS. Windows rehearsal passed: [51085270116](https://github.com/ish4ra/Brizo/actions/runs/51085270116), gate accepted, 18 of 20 checks passed, 2 not verified. macOS rehearsal [51085265162](https://github.com/ish4ra/Brizo/actions/runs/51085265162) failed: the disk image broke the app's signature. Fixed; [51131693499](https://github.com/ish4ra/Brizo/actions/runs/51131693499) has to show that it works |
+| 3 | Dynamic package names, macOS signing and sccache fixes, extended smoke gate, workflow triggers | **Done.** Rehearsals passed: [Windows 51085270116](https://github.com/ish4ra/Brizo/actions/runs/51085270116) and [macOS 51131693499](https://github.com/ish4ra/Brizo/actions/runs/51131693499) (an earlier one had found that the disk image broke the app's signature) |
 | 4 | `features/crx-bridge/` | **Done**: package check, manifest converter, report, AMO lookup hook, command line, tests, [README](../features/crx-bridge/README.md). Not connected to the browser |
 | 5 | `features/media-grabber/` | **Done**: stream list per tab, DRM check, manifests, queue, program runner, native messaging host, tests, [README](../features/media-grabber/README.md). Tried by hand with the real aria2, FFmpeg and yt-dlp on Linux. Not connected to the browser |
-| 6 | CI wiring, local verification, draft PR, macOS + Windows builds started | **Done.** `Validate` runs all 357 offline tests. Draft [PR #7](https://github.com/ish4ra/Brizo/pull/7). Builds of `af75ac3`: [Windows x64 51132204090](https://github.com/ish4ra/Brizo/actions/runs/51132204090), [macOS arm64 51132445674](https://github.com/ish4ra/Brizo/actions/runs/51132445674). **Results not known yet** |
+| 6 | CI wiring, local verification, draft PR, macOS + Windows builds started | **Done**, draft [PR #7](https://github.com/ish4ra/Brizo/pull/7). First builds (`af75ac3`): [Windows x64 51132204090](https://github.com/ish4ra/Brizo/actions/runs/51132204090) and [macOS arm64 51132445674](https://github.com/ish4ra/Brizo/actions/runs/51132445674) compiled in under 2 hours each and passed 19 of 20 checks. **The gate refused both**: Firefox recorded extended telemetry in memory (nothing was sent). Cause, fix and numbers: [GECKO_BUILD_EXPERIMENT](research/GECKO_BUILD_EXPERIMENT.md#task-004-the-first-brizo-builds-2026-12-22) |
+| 6b | Second builds: release channel, developer settings off, working compiler cache on Windows, Firefox 161.0.1 | **Fixed and tested offline.** Rehearsals and builds: see below |
+
+### Second builds
+Not started yet. Order: push, wait for `Validate`, rehearse on both platforms, then start both real builds.
 
 ### Verification levels
 **CI-verified** = automated checks passed on a GitHub-hosted runner.
@@ -39,30 +43,28 @@ trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux 
 | Merged and finished branches (kept, do not delete) | `claude/great-gates-umqsa8` (PR #1), `claude/task-002-engine-feasibility` (PR #2), `claude/task-003-gecko-build` (PR #3), `claude/task-003-hero-correction` (PR #4), `claude/task-003-preview-links` (PR #5), `claude/task-003-theme-controls` (PR #6) |
 
 ### Upstream version
-Builds use the verified Firefox **161.0** source (sha256 `c649de11…296a5a`, identical in seven job logs of
-Task 003). Newer releases exist, so test builds lack Mozilla's newer security fixes and are for testing only.
-**Follow-up:** move to a newer Firefox Release. Checked on 2026-12-22 with the source of both tags, without a
-compile: Brizo's patches, branding, policies and settings fit without a change, on all three platforms.
+Builds use the Firefox **161.0.1** source (sha256 `6b87d451…947967`). On 2026-12-22 Mozilla's signature on the
+list of hashes, the hash of the archive and the pinned value in `engine/gecko/VERSION` were checked against
+each other. Every build repeats that. Test builds lack the security fixes of Firefox 162, so they are for
+testing only.
 
-| Release | What is missing |
-| --- | --- |
-| 161.0.1 | Mozilla's official SHA-256 (`archive.mozilla.org` is not reachable from Claude's sandbox) |
-| 162.0.2 (newest) | The same, and the macOS SDK 27.2. GitHub's `macos-latest` has nothing newer than Xcode 26.6 (SDK 26.5): [probe of 2026-12-22](https://github.com/ish4ra/Brizo/actions/runs/51133482645). Start `runner-probe.yml` to look again |
-
-Steps: set `engine/gecko/VERSION` from the GPG-signed `SHA256SUMS`, run
-`features/crx-bridge/update_gecko_api.py`, then rehearse and build.
+**Follow-up: Firefox 162.** Its hash is verified as well (162.0.2: `179f6e20…fd33e9`), and Brizo's patches,
+branding, policies and settings fit without a change. It needs the macOS SDK 27.2, though. GitHub's
+`macos-latest` has nothing newer than Xcode 26.6 (SDK 26.5):
+[probe of 2026-12-22](https://github.com/ish4ra/Brizo/actions/runs/51133482645). Start `runner-probe.yml` to look
+again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_api.py`, rehearse and build.
 
 ### Continuation steps (exact)
 1. `git fetch origin && git checkout claude/task-004-brizo-build-v0 && git pull`.
-2. Look at the two builds and the macOS rehearsal linked above. If a macOS job ended with "not acquired by
-   Runner", GitHub had no free machine: use **Re-run failed jobs**, which goes on at that stage. That works
-   for about 3 days.
-3. For every finished build, record compile time, checks, package size and SHA-256 in
+2. Look at the two second builds linked above. If a macOS job ended with "not acquired by Runner", GitHub had
+   no free machine: use **Re-run failed jobs**, which goes on at that stage. That works for about 3 days.
+3. For every finished build, record compile time, checks, package size, SHA-256 and the compiler cache in
    `docs/research/GECKO_BUILD_EXPERIMENT.md`, and the result here and in PR #7. Fix problems with new commits,
    as the owner identity (CLAUDE.md §5a). Try changed packaging with a rehearsal first.
 4. Accepted builds go to the owner with the [test checklist](OWNER_TEST_CHECKLIST.md). No merge before that.
-5. The accepted Task 003 test packages expire: Linux and macOS on 2026-12-25, Windows on 2027-01-11.
-   They are unbranded; Brizo v0.1 builds replace them for owner testing.
+5. Don't give the owner the packages of the first builds. They can be downloaded, but they have the developer
+   settings. The accepted, unbranded packages of Task 003 expire: Linux and macOS on 2026-12-25, Windows on
+   2027-01-11.
 
 ### Branding (current)
 - The README hero is the owner-selected **V2 sailing hero** (D-015), a permanent owner decision. Only
@@ -86,9 +88,10 @@ Steps: set `engine/gecko/VERSION` from the GPG-signed `SHA256SUMS`, run
    Mandatory check before any public release (D-023). Logo provenance unknown.
 3. macOS runners: the hardware of `macos-latest` varies, and sometimes GitHub has no free machine, which
    ends a job after 15 minutes. Handing the compiler cache from stage to stage worked in rehearsals, but no
-   real build has needed it yet.
-4. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) and `archive.mozilla.org` are
-   not reachable from Claude's sandbox; job logs and annotations are.
+   real build has needed it yet: all of them finished in the first stage.
+4. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) are not reachable from Claude's
+   sandbox; job logs and annotations are. `archive.mozilla.org` is reachable since 2026-12-22 (allowed by the
+   owner), so new Firefox hashes can be verified there.
 
 ### Owner decisions pending
 Merge of PR #7 (after review and device tests) · whether HLS `AES-128` with a key that anybody can load stays

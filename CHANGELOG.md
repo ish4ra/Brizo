@@ -6,6 +6,19 @@ releases yet, so there are no version numbers.
 
 ## [Unreleased]
 
+### Fixed — Task 004: what the first Brizo builds showed
+- The first builds collected extended telemetry in memory, because Firefox took them for the private build of a
+  Firefox developer. Nothing was sent, and the acceptance gate refused both builds. Brizo now uses the
+  `release` channel.
+- Other developer settings are off as well: remote debugging, output to the terminal, and the "Restart
+  (Developer)" command with its shortcut. The smoke test checks for them.
+- Windows: the compiler cache skipped 4,406 compiles per build because of how Firefox writes three flags. A
+  patch changes that. It works in a local test; a Windows build has yet to show it.
+
+### Changed — Task 004: Firefox 161.0.1
+- Builds use Firefox 161.0.1 instead of 161.0. The hash comes from Mozilla's signed list.
+- The source folder has the same name for every Firefox version, so the compiler cache survives updates.
+
 ### Added — Task 004: tests on every push, and a test checklist
 - `Validate` runs the offline tests of the build scripts, the extension bridge and the Media Grabber.
 - `docs/OWNER_TEST_CHECKLIST.md`: what the owner tests on an M1 Mac and a Windows PC. No device was tested yet.
@@ -20,7 +33,7 @@ releases yet, so there are no version numbers.
 - `features/crx-bridge/` checks a Chrome extension package (`.crx`) with its signatures, converts its manifest
   for Gecko and reports what won't work. Not connected to the browser: the result can't be installed in Brizo yet.
 
-### Added — Task 004: packaging, signing and checks (not built in CI yet)
+### Added — Task 004: packaging, signing and checks
 - The macOS app is signed as a whole, with the hardened runtime and without debugging rights, before it
   goes on the disk image, and the image keeps that signature valid. It is still not notarised.
 - The acceptance gate now requires Brizo's name, its own profile folder, active policies, default
@@ -39,7 +52,7 @@ releases yet, so there are no version numbers.
 - `docs/research/GECKO_BUILD_EXPERIMENT.md` said that the compiler cache was not used on macOS and Windows.
   It was; the report now has a list of corrections.
 
-### Added — Task 004: Brizo identity and defaults (not built in CI yet)
+### Added — Task 004: Brizo identity and defaults
 - `engine/gecko/brand.json` and `VERSION`: one place for every name, and for the Firefox version with
   its verified hash.
 - Branding overlay with generated placeholder icons, and a patch pipeline, run on every platform

@@ -1,7 +1,7 @@
-# Gecko Build Experiment: Measured Results (Task 003)
+# Gecko Build Experiment: Measured Results (Tasks 003 and 004)
 
 Firefox **161.0** (`FIREFOX_161_0_RELEASE`), unmodified and unbranded, on standard free
-GitHub-hosted runners. Method: [`engine/gecko/README.md`](../../engine/gecko/README.md).
+GitHub-hosted runners. The first two builds of **Brizo** itself are [at the end](#task-004-the-first-brizo-builds-2026-12-22). Method: [`engine/gecko/README.md`](../../engine/gecko/README.md).
 Every number below comes from the cited job log (attempts 1–2 checked on 2026-11-25; the
 final retries Linux #3, macOS #2 and Windows #1 checked on 2026-12-12 from their job logs and
 run annotations via the GitHub API).
@@ -24,7 +24,8 @@ are corrected below, and marked "corrected".
 - **Why macOS got nothing out of the cache:** the runs started with an empty cache folder, and the
   folder was kept only if a stage did *not* finish. The workflows now save it after every build.
 - **Windows sends only 951 of roughly 5,000 compiles through sccache**, in #1, #3 and #4 alike. The
-  cause is still unknown; the earlier logs left out sccache's list of reasons.
+  earlier logs left out sccache's list of reasons. The first Brizo build logged it; see
+  [the cause](#the-compiler-cache).
 - **"code has no resources but signature indicates they must be present"** was printed by `spctl`
   (Gatekeeper), not by `codesign`. The app as a whole had never been signed, only its programs.
 - **The action versions could be checked after all**, against the official repositories' tags:
@@ -328,3 +329,49 @@ per-process check of Windows sandbox tokens or integrity levels was made. Compil
   that produced the results above. The exact versions were checked later (see Corrections).
 - Committed Python bytecode (`engine/gecko/__pycache__/*.pyc`) removed; `__pycache__/` and
   `*.pyc` are now git-ignored.
+
+## Task 004: the first Brizo builds (2026-12-22)
+
+Commit `af75ac3`, Firefox 161.0 with Brizo's patches, branding and defaults. Both builds compiled, were
+packaged and started, and both were **refused by the acceptance gate**, for the same single reason.
+
+| | Windows x64 [51132204090](https://github.com/ish4ra/Brizo/actions/runs/51132204090) | macOS arm64 [51132445674](https://github.com/ish4ra/Brizo/actions/runs/51132445674) |
+| --- | --- | --- |
+| Fetch and verify / configure | 146 s / 216 s | 146 s / 114 s |
+| **Compile** (stage 1, exit 0) | **6154 s** (1 h 43 m) | **6258 s** (1 h 44 m) |
+| Package / smoke test | 158 s / 45 s | 41 s + 58 s for signing and disk image / 38 s |
+| Memory: total, peak, swap | 15.99, 9.51, 2.85 GiB | 7.0, 5.81, 0.83 GiB |
+| Compiler cache | 840 requests, 0 hits, 830 misses. 4,570 calls not cacheable | 4,961 requests, 85 hits, 4,854 misses. 268 calls not cacheable |
+| Package | `brizo-0.1.0-alpha-gecko161.0-windows-x64.zip`, 136,885,030 B, sha256 `c0cc62894507b7918f7eb62e265070187c3c9c5b9e4394650c52237b4e5dbb22` | `brizo-0.1.0-alpha-gecko161.0-macos-arm64.dmg`, 100,468,666 B, sha256 `feac8e4dd98e618391fa013ab054aa1d05c91e799eb7fcebe67412c87b97a2d0` |
+| Signature | none | whole app, ad hoc, valid: 21 programs and libraries, all with the hardened runtime |
+| Checks | 19 of 20 passed | 19 of 20 passed |
+| Security gate | **pass** (content sandbox level 9) | **pass** (content sandbox level 3) |
+| uBlock Origin | version 1.78.0, installed itself and active | the same |
+| Acceptance gate | **NOT accepted** | **NOT accepted** |
+
+The macOS build ran on a machine with 7 GiB of memory, like macOS #1, which had not finished within 290
+minutes. GitHub had no free macOS machine at first, so this was the second attempt.
+
+### Why the gate refused them
+
+`default_settings`: `toolkit.telemetry.enabled is True, not False`. Nobody had asked for that. Firefox sets
+this preference itself at every start, and locks it: on for test versions, and also on for builds that a
+Firefox developer makes on their own computer. It recognises those by the update channel, which is
+`default` unless a build says otherwise. Mozilla's own Firefox, which stands in for Brizo in rehearsals, has
+the channel `release`, so no rehearsal could show it.
+
+**No data was sent.** Firefox only sends telemetry from Mozilla's official builds, the upload setting was off
+and locked, and the newer part of the telemetry code is compiled without its upload function. The browser
+would have recorded extended measurements in its own memory, though, which is not what Brizo promises.
+
+**Fixed:** `--enable-update-channel=release`. The search for other traces of a developer's build found three
+more, also fixed: remote debugging and output to the terminal were on by default, and the File menu had a
+"Restart (Developer)" command. The smoke test now checks the channel and the menu as well.
+
+### The compiler cache
+
+sccache listed 4,406 calls on Windows as "multiple input files". Firefox's configure passes the folders of
+Visual Studio and the Windows SDK as separate words (`-vctoolsdir <folder>`). sccache 0.21.0 doesn't know
+these flags and takes each folder for one more source file. Reproduced on Linux with `clang-cl` 18: separate
+words are never cached, joined ones (`-vctoolsdir<folder>`) are, and the machine code is identical. Patch 0005
+joins them. Firefox's own configure tests still pass with it, once they are told about the new spelling.
