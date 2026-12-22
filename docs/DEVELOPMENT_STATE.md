@@ -40,10 +40,17 @@ trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux 
 
 ### Upstream version
 Builds use the verified Firefox **161.0** source (sha256 `c649de11…296a5a`, identical in seven job logs of
-Task 003). Upstream git tags show newer releases (161.0.1 and 162.0 to 162.0.2). Their official SHA-256
-could not be checked from this session because `archive.mozilla.org` is not reachable from it.
-**Follow-up:** move to the newest Firefox Release once its official SHA-256 is verified. Until then test
-builds lack Mozilla's newer security fixes and are for testing only.
+Task 003). Newer releases exist, so test builds lack Mozilla's newer security fixes and are for testing only.
+**Follow-up:** move to a newer Firefox Release. Checked on 2026-12-22 with the source of both tags, without a
+compile: Brizo's patches, branding, policies and settings fit without a change, on all three platforms.
+
+| Release | What is missing |
+| --- | --- |
+| 161.0.1 | Mozilla's official SHA-256 (`archive.mozilla.org` is not reachable from Claude's sandbox) |
+| 162.0.2 (newest) | The same, and the macOS SDK 27.2. GitHub's `macos-latest` had nothing newer than Xcode 26.6 (SDK 26.5) on 2026-11-25; `runner-probe.yml` shows the current state |
+
+Steps: set `engine/gecko/VERSION` from the GPG-signed `SHA256SUMS`, run
+`features/crx-bridge/update_gecko_api.py`, then rehearse and build.
 
 ### Continuation steps (exact)
 1. `git fetch origin && git checkout claude/task-004-brizo-build-v0 && git pull`.
