@@ -1,0 +1,187 @@
+"""The decisions of smoke_test.py, without a browser."""
+import json
+import os
+import plistlib
+import shutil
+import struct
+import tempfile
+import unittest
+import zipfile
+
+import mock_firefox as mock
+import brand
+import smoke_test as smoke
+
+NAMES = brand.load()
+BRIZO, FIREFOX = smoke.expected_identity(NAMES, False), smoke.expected_identity(NAMES, True)
+
+
+def says(name, vendor):
+    return {"name": name, "vendor": vendor, "short_name": name, "full_name": name,
+            "about_title": f"About {name}", "window_title": name}
+
+
+class Identity(unittest.TestCase):
+    def test_brand(self):
+        good = says("Brizo", "Brizo")
+        self.assertEqual(smoke.check_brand(good, BRIZO), [])
+        for key, value in {"name": "Firefox", "vendor": "Mozilla", "short_name": "Nightly", "full_name": "Mozilla Firefox",
+                           "about_title": "About Nightly", "window_title": "Brizo — Mozilla Firefox"}.items():
+            self.assertTrue(smoke.check_brand({**good, key: value}, BRIZO), key)
+        self.assertTrue(smoke.check_brand({**good, "about_title": None}, BRIZO))
+        self.assertTrue(smoke.check_brand(says("Firefox", "Mozilla"), BRIZO), "Firefox must not pass as Brizo")
+
+    def test_the_stand_in_has_to_be_firefox(self):
+        self.assertEqual(smoke.check_brand(says("Firefox", "Mozilla"), FIREFOX), [])
+        self.assertTrue(smoke.check_brand(says("Brizo", "Brizo"), FIREFOX))
+
+    def test_user_agent(self):
+        good = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0"
+        self.assertEqual(smoke.check_user_agent(good, NAMES), [])
+        for bad in (good + " Brizo/0.1", good.replace("Firefox/", "Brizo/"), good.replace("Firefox/161.0", "Firefox/160.0")):
+            self.assertTrue(smoke.check_user_agent(bad, NAMES), bad)
+
+    def test_profile_folders(self):
+        root, foreign = smoke.profile_roots(NAMES, "macos", "/Users/x", {})
+        self.assertEqual(root, "/Users/x/Library/Application Support/Brizo")
+        self.assertEqual(foreign, ["/Users/x/Library/Application Support/Firefox"])
+        root, foreign = smoke.profile_roots(NAMES, "linux", "/home/x", {})
+        self.assertEqual(root, "/home/x/.config/brizo/brizo")
+        self.assertIn("/home/x/.mozilla/firefox", foreign)
+        env = {"APPDATA": os.path.join("C:", "Roaming"), "LOCALAPPDATA": os.path.join("C:", "Local")}
+        root, foreign = smoke.profile_roots(NAMES, "windows", "", env)
+        self.assertEqual(root, os.path.join("C:", "Roaming", "Brizo", "Brizo"))
+        self.assertEqual(foreign, [os.path.join("C:", "Roaming", "Mozilla", "Firefox")])
+        self.assertEqual(smoke.cache_root(root, "windows", "", env), os.path.join("C:", "Local", "Brizo", "Brizo"))
+        self.assertEqual(smoke.cache_root("/Users/x/Library/Application Support/Brizo", "macos", "/Users/x", {}),
+                         "/Users/x/Library/Caches/Brizo")
+
+
+class Settings(unittest.TestCase):
+    def setUp(self):
+        self.wanted = smoke.brizo_policies()["policies"]
+        self.info = {"status": 1, "active": dict(self.wanted), "updates_allowed": False,
+                     "upload": {"value": False, "locked": True}}
+
+    def test_policies(self):
+        self.assertEqual(smoke.check_policies(self.info, self.wanted), [])
+        for name in ("DisableTelemetry", "DisableAppUpdate"):
+            self.assertTrue(self.wanted[name])
+            active = {k: v for k, v in self.wanted.items() if k != name}
+            self.assertIn(f"{name} is not active", smoke.check_policies({**self.info, "active": active}, self.wanted))
+            self.assertTrue(smoke.check_policies({**self.info, "active": {**active, name: False}}, self.wanted))
+        for change in ({"status": 0}, {"status": 2}, {"updates_allowed": True}, {"active": {}},
+                       {"upload": {"value": True, "locked": True}}, {"upload": {"value": False, "locked": False}}):
+            self.assertTrue(smoke.check_policies({**self.info, **change}, self.wanted), change)
+
+    def test_the_policy_that_firefox_dropped_is_the_only_exception(self):
+        active = {k: v for k, v in self.wanted.items() if k != "DisablePocket"}
+        self.assertEqual(smoke.check_policies({**self.info, "active": active}, self.wanted), [])
+        self.assertEqual(smoke.POLICIES_WITHOUT_EFFECT, {"DisablePocket"})
+
+    def test_default_settings(self):
+        wanted = smoke.brizo_defaults()
+        self.assertGreater(len(wanted), 30)
+        self.assertIs(wanted["privacy.globalprivacycontrol.enabled"], True)
+        good = (dict(wanted), wanted, "strict", [smoke.DARK_THEME])
+        self.assertEqual(smoke.check_settings(*good), [])
+        for i, bad in ((0, {**wanted, "privacy.globalprivacycontrol.enabled": False}), (0, {}),
+                       (0, {**wanted, "privacy.globalprivacycontrol.enabled": 1}), (2, "standard"), (2, None), (3, []),
+                       (3, ["default-theme@mozilla.org"])):
+            values = list(good)
+            values[i] = bad
+            self.assertTrue(smoke.check_settings(*values), bad)
+
+    def test_ublock_origin(self):
+        self.assertEqual(smoke.check_ublock(None)[0], "not-verified")
+        good = {"version": "1.68.0", "active": True, "signedState": 2}
+        self.assertEqual(smoke.check_ublock(good)[0], "pass")
+        for change in ({"signedState": 0}, {"signedState": -1}, {"active": False}):
+            self.assertEqual(smoke.check_ublock({**good, **change})[0], "fail")
+
+
+def version_block(**strings):
+    """The way Windows stores version strings: length, value length, type, key, filler, value."""
+    data = b"\x10junk"
+    for key, value in strings.items():
+        name = (key + "\0").encode("utf-16-le")
+        name += b"\0" * (-(6 + len(name)) % 4)
+        text = (value + "\0").encode("utf-16-le")
+        data += struct.pack("<HHH", 6 + len(name) + len(text), len(value) + 1, 1) + name + text + b"\0" * (-len(text) % 4)
+    return data
+
+
+class PackageFiles(unittest.TestCase):
+    INI = "[App]\nVendor=Brizo\nName=Brizo\nRemotingName=brizo\nVersion=161.0\n"
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def test_windows(self):
+        program = os.path.join(self.root, "brizo", "brizo.exe")
+        mock.write(self.root, "brizo/application.ini", self.INI)
+        good = {"CompanyName": "Brizo", "FileDescription": "Brizo", "ProductName": "Brizo"}
+        mock.write(self.root, "brizo/brizo.exe", version_block(**good))
+        problems, seen = smoke.package_identity(program, NAMES)
+        self.assertEqual(problems, [])
+        self.assertEqual(seen["CompanyName"], "Brizo")
+        mock.write(self.root, "brizo/brizo.exe", version_block(**{**good, "CompanyName": "Mozilla Corporation"}))
+        self.assertEqual(smoke.package_identity(program, NAMES)[0], ["CompanyName is 'Mozilla Corporation', not 'Brizo'"])
+        mock.write(self.root, "brizo/brizo.exe", b"MZ")
+        self.assertEqual(len(smoke.package_identity(program, NAMES)[0]), 3)
+
+    def test_macos(self):
+        plist = {"CFBundleName": "Brizo", "CFBundleExecutable": "brizo", "CFBundleIdentifier": "io.github.ish4ra.brizo"}
+        program = os.path.join(self.root, "Brizo.app/Contents/MacOS/brizo")
+        mock.write(self.root, "Brizo.app/Contents/MacOS/brizo", b"x")
+        mock.write(self.root, "Brizo.app/Contents/Resources/application.ini", self.INI)
+        mock.write(self.root, "Brizo.app/Contents/Info.plist", plistlib.dumps(plist))
+        self.assertEqual(smoke.package_identity(program, NAMES)[0], [])
+        mock.write(self.root, "Brizo.app/Contents/Info.plist", plistlib.dumps({**plist, "CFBundleIdentifier": "org.mozilla.firefox"}))
+        self.assertIn("org.mozilla.firefox", smoke.package_identity(program, NAMES)[0][0])
+
+    def test_names_in_application_ini(self):
+        program = os.path.join(self.root, "app", "brizo")
+        mock.write(self.root, "app/brizo", b"x")
+        for key, value in {"Vendor": "Mozilla", "Name": "Firefox", "RemotingName": "firefox", "Version": "160.0"}.items():
+            text = "".join(f"{key}={value}\n" if line.startswith(key + "=") else line + "\n" for line in self.INI.splitlines())
+            mock.write(self.root, "app/application.ini", text)
+            self.assertEqual(len(smoke.package_identity(program, NAMES)[0]), 1, key)
+
+    def test_built_in_pages(self):
+        with zipfile.ZipFile(os.path.join(self.root, "omni.ja"), "w") as z:
+            z.writestr("chrome/browser/content/browser/preferences/preferences.xhtml", "x")
+        self.assertEqual(len(smoke.omni_entries(os.path.join(self.root, "brizo"))), 1)
+
+
+class Profiles(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def test_a_changed_firefox_profile_is_noticed(self):
+        folder = os.path.join(self.root, "Firefox")
+        self.assertIsNone(smoke.snapshot(folder))
+        mock.write(folder, "Profiles/a/prefs.js", "one")
+        before = smoke.snapshot(folder)
+        self.assertEqual(smoke.snapshot(folder), before)
+        mock.write(folder, "Profiles/a/prefs.js", "other")
+        self.assertNotEqual(smoke.snapshot(folder), before)
+
+    def test_used_profiles(self):
+        self.assertEqual(smoke.used_profiles(self.root), [])
+        mock.write(self.root, "Profiles/a.default/times.json", "{}")  # created, but never used
+        mock.write(self.root, "Profiles/b.default-release/extensions.json", "{}")
+        self.assertEqual([os.path.basename(p) for p in smoke.used_profiles(self.root)], ["b.default-release"])
+
+    def test_installed_addon(self):
+        self.assertIsNone(smoke.installed_addon(self.root, smoke.UBLOCK))
+        mock.write(self.root, "extensions.json", '{"addons": [')  # being written
+        self.assertIsNone(smoke.installed_addon(self.root, smoke.UBLOCK))
+        mock.write(self.root, "extensions.json", json.dumps({"addons": [{"id": "x"}, {"id": smoke.UBLOCK, "active": True}]}))
+        self.assertIs(smoke.installed_addon(self.root, smoke.UBLOCK)["active"], True)
+
+
+if __name__ == "__main__":
+    unittest.main()

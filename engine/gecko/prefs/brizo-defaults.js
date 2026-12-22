@@ -47,6 +47,9 @@ pref("browser.contentblocking.report.show_mobile_app", false);
 pref("browser.contentblocking.report.hide_vpn_banner", true);
 pref("browser.contentblocking.report.lockwise.enabled", false);
 
+// Windows: Firefox offers its old logos and its mascot as app icons in Settings.
+pref("browser.shell.customIcon.enabled", false);
+
 // First start: no welcome tour and no question about the default browser.
 pref("browser.aboutwelcome.enabled", false);
 pref("browser.shell.checkDefaultBrowser", false);

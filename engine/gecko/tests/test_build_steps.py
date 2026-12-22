@@ -1,0 +1,235 @@
+"""The shell scripts between the compile and the finished package, with stand-ins for the tools
+that exist only on a Mac or only on the network. TEST_BASH selects another bash (macOS has 3.2)."""
+import hashlib
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+
+import mock_firefox as mock
+import brand
+
+NAMES = brand.load()
+BASH = os.environ.get("TEST_BASH", "bash")
+VERSION = NAMES["FIREFOX_VERSION"]
+
+# "MACHO" marks a program or library; a line "plain" in it means "signed without the hardened runtime".
+TOOLS = {
+    "ditto": 'while [ $# -gt 2 ]; do shift; done\nmkdir -p "$(dirname "$2")"\ncp -R "$1" "$2"',
+    "lipo": 'echo "${ARCHS:-arm64}"',
+    "file": 'for last; do :; done\nif head -c 5 "$last" | grep -q MACHO; then echo "Mach-O 64-bit executable arm64"; else echo "ASCII text"; fi',
+    "codesign": 'for last; do :; done\ncase "$*" in\n'
+                '  *--verify*) [ -f "$last/Contents/_CodeSignature/CodeResources" ] ;;\n'
+                '  *--entitlements*) echo "<plist>${ENTITLEMENTS:-}</plist>" ;;\n'
+                '  *) if grep -q plain "$last" 2>/dev/null; then flags=adhoc; else flags=adhoc,runtime; fi\n'
+                '     echo "CodeDirectory v=20500 flags=0x10002($flags)" >&2 ;;\nesac',
+    "spctl": 'echo "${GATEKEEPER:-rejected: no usable signature}" >&2; exit 3',
+    "plutil": 'echo "$*" >> "$TOOL_LOG"',
+    "shasum": 'shift 2\nsha256sum "$@"',
+    # A "disk image" is a file with the name of a folder.
+    "hdiutil": 'verb="$1"; for last; do :; done\n'
+               'while [ $# -gt 0 ]; do case "$1" in -ov) from="$2" ;; -o | -mountpoint) to="$2" ;; esac; shift; done\ncase "$verb" in\n'
+               '  makehybrid) copy="$(mktemp -d)"; cp -R "$from/." "$copy"; echo "$copy" > "$to" ;;\n'
+               '  convert) cp "$from" "$to" ;;\n'
+               '  verify) [ -d "$(cat "$last")" ] ;;\n'
+               '  attach) cp -R "$(cat "$last")/." "$to" ;;\n'
+               '  detach) rm -rf "$last" ;;\n  *) exit 9 ;;\nesac',
+    "7z": 'case "$1" in\n'
+          '  x) for a; do case "$a" in -o*) to="${a#-o}" ;; esac; done; mkdir -p "$to"; tar -xf "$6" -C "$to" ;;\n'
+          '  a) tar -cf "$5" "$6" ;;\nesac',
+    "curl": 'while [ $# -gt 1 ]; do [ "$1" = -o ] && out="$2"; shift; done\necho "$1" >> "$TOOL_LOG"\ncp "$SERVER/$(basename "$1")" "$out"',
+    "gpg": 'case "$*" in *--verify*) grep -q good "$3" ;; esac',
+}
+# What `mach macos-sign` does: seal every file below Resources.
+MACH = '''#!/bin/sh
+echo "$*" >> "$TOOL_LOG"
+for last; do :; done
+[ -z "$SIGNING_FAILS" ] || { echo "signing went wrong"; exit 1; }
+mkdir -p "$last/Contents/_CodeSignature"
+(cd "$last/Contents" && find Resources -type f | grep -v "${UNSEALED:-nothing}" | sed 's|.*|<key>&</key>|') > "$last/Contents/_CodeSignature/CodeResources"
+'''
+
+
+class Steps(unittest.TestCase):
+    def setUp(self):
+        self.root = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        for name, script in TOOLS.items():
+            self.program("bin/" + name, "#!/bin/sh\n" + script + "\n")
+
+    def program(self, name, text):
+        mock.write(self.root, name, text)
+        os.chmod(self.path(name), 0o755)
+
+    def path(self, *parts):
+        return os.path.join(self.root, *parts)
+
+    def read(self, *parts):
+        with open(self.path(*parts), encoding="utf-8") as f:
+            return f.read()
+
+    def run_script(self, name, *args, **env):
+        env = {**os.environ, "PATH": self.path("bin") + os.pathsep + os.environ["PATH"], "TOOL_LOG": self.path("log"),
+               "GITHUB_OUTPUT": self.path("output"), "TMPDIR": self.root, **env}
+        result = subprocess.run([BASH, os.path.join(mock.GECKO, name), *args], capture_output=True, text=True, env=env, timeout=60)
+        return result.returncode, result.stdout + result.stderr
+
+
+class MacPackage(Steps):
+    def setUp(self):
+        super().setUp()
+        self.program("source/mach", MACH)
+        app = "dist/brizo/Brizo.app/Contents/"
+        self.program(app + "MacOS/brizo", "MACHO program")
+        mock.write(self.root, app + "MacOS/XUL", "MACHO library")
+        mock.write(self.root, app + "Resources/omni.ja", "text")
+        mock.write(self.root, app + "Resources/distribution/policies.json", "{}")
+
+    def build(self, **env):
+        return self.run_script("mac_package.sh", "build", self.path("source"), self.path("dist"), self.path("out"), self.path("metrics"), **env)
+
+    def extract(self, **env):
+        image = self.path("out", NAMES["ARTIFACT_NAME"] + "-macos-arm64.dmg")
+        return self.run_script("mac_package.sh", "extract", image, self.path("app"), self.path("metrics"), **env)
+
+    def test_build_then_extract(self):
+        code, text = self.build()
+        self.assertEqual(code, 0, text)
+        image = "brizo-0.1.0-alpha-gecko161.0-macos-arm64.dmg"
+        self.assertEqual(self.read("output"), f"pkg={self.path('out', image)}\n")
+        with open(self.path("out", image), "rb") as f:
+            self.assertEqual(self.read("out", "SHA256SUMS.txt").split(), [hashlib.sha256(f.read()).hexdigest(), image])
+        self.assertRegex(self.read("log"), r"^--no-interactive macos-sign --verbose --channel release --app-path .*/Brizo\.app\n$")
+        self.assertFalse(os.path.exists(self.path("dist/brizo/Brizo.app/Contents/_CodeSignature")), "the build's own copy stays as it is")
+        self.assertIn("2 programs and libraries", text)
+        code, text = self.extract()
+        self.assertEqual(code, 0, text)
+        self.assertTrue(os.path.isfile(self.path("app/Brizo.app/Contents/Resources/distribution/policies.json")))
+        self.assertIn("rejected", self.read("metrics", "gatekeeper-assessment.txt"))
+
+    def refused(self, message, step=None, **env):
+        code, text = (step or self.build)(**env)
+        self.assertNotEqual(code, 0, text)
+        self.assertIn(message, text)
+
+    def test_problems_stop_the_build(self):
+        for message, env in {"signing failed": {"SIGNING_FAILS": "1"},
+                             "does not cover Contents/Resources/distribution/policies.json": {"UNSEALED": "policies"},
+                             "signed with debugging rights": {"ENTITLEMENTS": "<key>com.apple.security.get-task-allow</key>"},
+                             "not an Apple Silicon program": {"ARCHS": "x86_64"}}.items():
+            with self.subTest(message):
+                self.refused(message, **env)
+        self.assertFalse(os.path.exists(self.path("out", "SHA256SUMS.txt")))
+
+    def test_every_library_needs_the_hardened_runtime(self):
+        mock.write(self.root, "dist/brizo/Brizo.app/Contents/MacOS/libnss3.dylib", "MACHO plain")
+        self.refused("Contents/MacOS/libnss3.dylib is signed without the hardened runtime")
+
+    def test_missing_files_stop_the_build(self):
+        os.remove(self.path("dist/brizo/Brizo.app/Contents/Resources/distribution/policies.json"))
+        self.refused("has no Contents/Resources/distribution/policies.json")
+        shutil.rmtree(self.path("dist/brizo"))
+        self.refused("mach package did not leave an app")
+
+    def test_the_old_gatekeeper_message_is_an_error(self):
+        self.assertEqual(self.build()[0], 0)
+        self.refused("still sees a broken bundle", self.extract,
+                     GATEKEEPER="code has no resources but signature indicates they must be present")
+
+    def test_usage(self):
+        code, text = self.run_script("mac_package.sh", "build")
+        self.assertEqual(code, 2)
+        self.assertIn("mac_package.sh extract <disk-image>", text)
+
+
+class StandIn(Steps):
+    """The rehearsal: Mozilla's Firefox in the place of the finished Brizo."""
+
+    def test_macos(self):
+        for name, text in {"MacOS/firefox": "MACHO", "Info.plist": "x", "CodeResources": "ticket", "embedded.provisionprofile": "x",
+                           "_CodeSignature/CodeResources": "x"}.items():
+            mock.write(self.root, "image/Firefox.app/Contents/" + name, text)
+        mock.write(self.root, "official/firefox.dmg", self.path("image"))
+        code, text = self.run_script("stand-in.sh", "macos-arm64", self.path("official"), self.path("dist"), self.path("package.log"))
+        self.assertEqual(code, 0, text)
+        app = self.path("dist/brizo/Brizo.app/Contents")
+        self.assertEqual(sorted(os.listdir(app)), ["Info.plist", "MacOS", "Resources", "_CodeSignature"])
+        self.assertEqual(os.listdir(os.path.join(app, "MacOS")), ["brizo"])
+        self.assertTrue(os.path.isfile(os.path.join(app, "Resources/distribution/policies.json")))
+        self.assertIn("-replace CFBundleIdentifier -string io.github.ish4ra.brizo", self.read("log"))
+
+    def test_windows(self):
+        mock.write(self.root, "setup/core/firefox.exe", "MZ")
+        os.makedirs(self.path("official"))
+        subprocess.run(["tar", "-cf", self.path("official/firefox-setup.exe"), "-C", self.path("setup"), "."], check=True)
+        code, text = self.run_script("stand-in.sh", "windows-x64", self.path("official"), self.path("dist"), self.path("package.log"))
+        self.assertEqual(code, 0, text)
+        self.assertEqual(sorted(os.listdir(self.path("dist/brizo"))), ["brizo.exe", "distribution"])
+        self.assertTrue(os.path.isfile(self.path("dist", NAMES["MACH_PACKAGE_WINDOWS"])))
+        self.assertIn(f"Created package: {self.path('dist')}/{NAMES['MACH_PACKAGE_WINDOWS']}", self.read("package.log"))
+
+    def test_not_for_linux(self):
+        self.assertEqual(self.run_script("stand-in.sh", "linux-x64", "a", self.path("b"), "c")[0], 2)
+
+
+class OfficialFirefox(Steps):
+    """fetch-official-binary.sh with pretended downloads."""
+    FILES = {"macos-arm64": ("mac/en-US/Firefox {}.dmg", "firefox.dmg"),
+             "windows-x64": ("win64/en-US/Firefox Setup {}.exe", "firefox-setup.exe")}
+
+    def fetch(self, platform, data=b"browser", signature="good", signed=None):
+        listed, saved = self.FILES[platform]
+        listed = listed.format(VERSION)
+        mock.write(self.root, "server/KEY", "key")
+        mock.write(self.root, "server/SHA256SUMS.asc", signature)
+        mock.write(self.root, "server/SHA256SUMS", f"{'0' * 64}  {listed}.asc\n{signed or hashlib.sha256(b'browser').hexdigest()}  {listed}\n")
+        mock.write(self.root, "server/" + os.path.basename(listed).replace(" ", "%20"), data)
+        dest = tempfile.mkdtemp(dir=self.root)
+        code, text = self.run_script("fetch-official-binary.sh", VERSION, dest, platform, SERVER=self.path("server"))
+        return code, text, os.path.isfile(os.path.join(dest, saved))
+
+    def test_download(self):
+        for platform in self.FILES:
+            self.assertEqual(self.fetch(platform)[::2], (0, True), platform)
+        for url in self.read("log").splitlines():
+            self.assertTrue(url.startswith(f"https://archive.mozilla.org/pub/firefox/releases/{VERSION}/"), url)
+
+    def test_changed_or_unsigned_files_are_refused(self):
+        for bad in ({"data": b"other"}, {"signature": "forged"}, {"signed": "1" * 64}):
+            code, text, saved = self.fetch("macos-arm64", **bad)
+            self.assertNotEqual(code, 0, text)
+            self.assertFalse(saved)
+
+
+class Budget(Steps):
+    def test_the_command_decides_the_exit_code(self):
+        start = time.time()
+        self.assertEqual(self.run_script("budget.sh", "20", "sh", "-c", "echo hello; exit 7"), (7, "hello\n"))
+        self.assertEqual(self.run_script("budget.sh", "20", "true")[0], 0)
+        self.assertLess(time.time() - start, 10, "the timer has to end together with the command")
+
+    def test_the_whole_process_tree_is_stopped(self):
+        beat = 'trap "{}" TERM; while :; do date >> "{}"; sleep 0.1; done &\n'
+        tree = beat.format("exit", self.path("obedient")) + beat.format("", self.path("stubborn")) + "wait"
+        start = time.time()
+        code, text = self.run_script("budget.sh", "1", BASH, "-c", tree, BUDGET_GRACE="1")
+        self.assertEqual(code, 124, text)
+        self.assertLess(time.time() - start, 10)
+        time.sleep(0.3)
+        sizes = [os.path.getsize(self.path(n)) for n in ("obedient", "stubborn")]
+        time.sleep(0.5)
+        self.assertEqual([os.path.getsize(self.path(n)) for n in ("obedient", "stubborn")], sizes, "something is still running")
+
+    def test_state_for_the_next_stage(self):
+        csv = self.path("timings.csv")
+        for command, state in ((["true"], "done"), (["sh", "-c", "exit 124"], "continue"), (["false"], "failed")):
+            self.run_script("step.sh", csv, "compile", *command)
+            self.run_script("step.sh", csv, "smoke_test", "false")
+            self.assertEqual(self.run_script("compile-state.sh", csv), (0, f"state={state}\n"))
+        self.assertEqual(self.run_script("compile-state.sh", self.path("nothing.csv")), (0, "state=failed\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

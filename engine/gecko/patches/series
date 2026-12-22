@@ -3,3 +3,5 @@
 # all, nothing is patched. Names, icons, preferences and policies do not need a patch: see
 # apply-branding.py. Every patch must say why it exists, and none may weaken a security feature.
 0001-default-to-strict-tracking-protection.patch
+0002-windows-installer-sends-no-telemetry.patch
+0003-macos-test-signing-without-debugging-rights.patch

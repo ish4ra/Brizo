@@ -6,6 +6,25 @@ releases yet, so there are no version numbers.
 
 ## [Unreleased]
 
+### Added — Task 004: packaging, signing and checks (not built in CI yet)
+- The macOS app is signed as a whole, with the hardened runtime and without debugging rights, before it
+  goes on the disk image. macOS no longer has a reason to call it damaged. It is still not notarised.
+- The acceptance gate now requires Brizo's name, its own profile folder, active policies, default
+  settings, site isolation and enforced add-on signatures. A check that never ran counts as failed.
+- A rehearsal of the macOS and Windows builds without the compile, with Mozilla's Firefox as a stand-in.
+- Patches: Firefox's Windows installer and uninstaller no longer report to Mozilla.
+
+### Changed — Task 004: build workflows
+- Browser builds start by hand only. The trigger files of Task 003 are gone.
+- Package, app and program names come from `brand.json` everywhere.
+- The compiler cache of macOS and Windows builds is kept for the next build. A compile error stops the
+  build at once instead of starting the next stage.
+- Every GitHub action is pinned to a commit, with its exact version.
+
+### Fixed — Task 004
+- `docs/research/GECKO_BUILD_EXPERIMENT.md` said that the compiler cache was not used on macOS and Windows.
+  It was; the report now has a list of corrections.
+
 ### Added — Task 004: Brizo identity and defaults (not built in CI yet)
 - `engine/gecko/brand.json` and `VERSION`: one place for every name, and for the Firefox version with
   its verified hash.

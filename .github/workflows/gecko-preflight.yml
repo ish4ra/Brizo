@@ -1,17 +1,16 @@
-# Task 003: preflight checks for the Gecko experiment (no browser compilation).
+# Checks of the runners themselves, without Brizo and without a compile. Started by hand only.
 #  1. Artifact upload/download round-trip with canonical RUNNER_TEMP paths
 #     (the Linux #2 failure was a '..' path), on all three OSes, plus a 2 GiB
 #     payload on macOS to time the staged-build compiler-cache handoff.
-#  2. Sandbox baseline: OFFICIAL Mozilla Firefox 161.0 for Linux, smoke test v2,
+#  2. Sandbox baseline: OFFICIAL Mozilla Firefox for Linux in the version that Brizo uses, tested
 #     without and with an Ubuntu-style AppArmor userns profile.
 #  3. Actions cache inventory (read-only token).
-# Free standard runners only. Starts only when engine/gecko/triggers/preflight.txt changes.
+# Free standard runners only. To try the build steps themselves, start a macOS or Windows build
+# with "rehearsal" switched on.
 name: Gecko preflight (no compile)
 
 on:
-  push:
-    branches: ["claude/task-003-gecko-build"]
-    paths: ["engine/gecko/triggers/preflight.txt"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -40,19 +39,19 @@ jobs:
             (cd "$RUNNER_TEMP/cache" && shasum -a 256 part* > "$RUNNER_TEMP/cache-sums.txt")
             echo "UPLOAD_START=$(date +%s)" >> "$GITHUB_ENV"
           fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: preflight-metrics-${{ matrix.os }}
           path: ${{ runner.temp }}/metrics
           retention-days: 3
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: preflight-package-${{ matrix.os }}
           path: ${{ runner.temp }}/out
           retention-days: 3
           compression-level: 0
       - if: runner.os == 'macOS'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: preflight-cache-2gib
           path: ${{ runner.temp }}/cache
@@ -61,7 +60,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: echo "2 GiB upload took $(( $(date +%s) - UPLOAD_START )) s"; cp "$RUNNER_TEMP/cache-sums.txt" "$RUNNER_TEMP/out/" || true
       - if: runner.os == 'macOS'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: preflight-cache-sums
           path: ${{ runner.temp }}/cache-sums.txt
@@ -72,7 +71,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: ${{ runner.temp }}/dl
       - name: Verify checksums and time the 2 GiB handoff
@@ -88,8 +87,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Fetch and verify official Firefox
@@ -97,18 +96,18 @@ jobs:
           engine/gecko/fetch-official-binary.sh "$(python -B engine/gecko/brand.py get FIREFOX_VERSION)" "$RUNNER_TEMP/official"
           pip install --quiet "websockets==15.0.1"
           engine/gecko/host-sandbox-facts.sh | tee "$RUNNER_TEMP/host-facts.txt"
-      - name: Smoke v2 on official Firefox, WITHOUT AppArmor profile
+      - name: Smoke test on official Firefox, WITHOUT AppArmor profile
         continue-on-error: true
-        run: python engine/gecko/smoke_test.py "$RUNNER_TEMP/official/firefox/firefox" "$RUNNER_TEMP/sandbox/without-profile"
-      - name: Smoke v2 on official Firefox, WITH Ubuntu-style AppArmor userns profile
+        run: python -B engine/gecko/smoke_test.py --stand-in "$RUNNER_TEMP/official/firefox/firefox" "$RUNNER_TEMP/sandbox/without-profile"
+      - name: Smoke test on official Firefox, WITH Ubuntu-style AppArmor userns profile
         continue-on-error: true
         run: |
-          engine/gecko/install-apparmor-profile.sh "$RUNNER_TEMP/official/firefox"
-          python engine/gecko/smoke_test.py "$RUNNER_TEMP/official/firefox/firefox" "$RUNNER_TEMP/sandbox/with-profile"
+          engine/gecko/install-apparmor-profile.sh "$RUNNER_TEMP/official/firefox/firefox"
+          python -B engine/gecko/smoke_test.py --stand-in "$RUNNER_TEMP/official/firefox/firefox" "$RUNNER_TEMP/sandbox/with-profile"
       - name: Collect
         if: always()
         run: cp "$RUNNER_TEMP/host-facts.txt" "$RUNNER_TEMP/sandbox/" || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: preflight-sandbox-official

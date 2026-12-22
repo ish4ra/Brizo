@@ -1,0 +1,88 @@
+Subject: Sign macOS test builds without debugging rights
+
+`mach macos-sign` signs builds that have no Apple certificate with Mozilla's developer
+entitlements. They let any program of the same user attach to the browser as a debugger and load
+code into it through DYLD_* variables. Mozilla's released Firefox has neither right, and Brizo's
+test builds do not need them.
+
+disable-library-validation has to stay: without a certificate there is no team ID, so macOS would
+refuse to load the browser's own libraries.
+
+diff --git a/security/mac/hardenedruntime/developer/browser.xml b/security/mac/hardenedruntime/developer/browser.xml
+index 025037df23..6b1e75a85d 100644
+--- a/security/mac/hardenedruntime/developer/browser.xml
++++ b/security/mac/hardenedruntime/developer/browser.xml
+@@ -13,11 +13,7 @@
+          workaround enabling self-signed builds to launch. -->
+     <key>com.apple.security.cs.disable-library-validation</key><true/>
+ 
+-    <!-- Allow dyld environment variables for gtests and debugging -->
+-    <key>com.apple.security.cs.allow-dyld-environment-variables</key><true/>
+ 
+-    <!-- Allow debuggers to attach to running executables -->
+-    <key>com.apple.security.get-task-allow</key><true/>
+ 
+     <!-- Firefox needs to access the microphone on sites the user allows -->
+     <key>com.apple.security.device.audio-input</key><true/>
+diff --git a/security/mac/hardenedruntime/developer/media-plugin-helper.xml b/security/mac/hardenedruntime/developer/media-plugin-helper.xml
+index 86d376d87c..217db2fd7a 100644
+--- a/security/mac/hardenedruntime/developer/media-plugin-helper.xml
++++ b/security/mac/hardenedruntime/developer/media-plugin-helper.xml
+@@ -9,10 +9,6 @@
+     <!-- Allow loading third party CDM libraries -->
+     <key>com.apple.security.cs.disable-library-validation</key><true/>
+ 
+-    <!-- Allow dyld environment variables for debugging -->
+-    <key>com.apple.security.cs.allow-dyld-environment-variables</key><true/>
+ 
+-    <!-- Allow debuggers to attach to running executables -->
+-    <key>com.apple.security.get-task-allow</key><true/>
+   </dict>
+ </plist>
+diff --git a/security/mac/hardenedruntime/developer/plugin-container.xml b/security/mac/hardenedruntime/developer/plugin-container.xml
+index d53a6841ea..d71cf8311a 100644
+--- a/security/mac/hardenedruntime/developer/plugin-container.xml
++++ b/security/mac/hardenedruntime/developer/plugin-container.xml
+@@ -9,11 +9,7 @@
+     <!-- Firefox needs to create executable pages with MAP_JIT -->
+     <key>com.apple.security.cs.allow-jit</key><true/>
+ 
+-    <!-- Allow dyld environment variables for debugging -->
+-    <key>com.apple.security.cs.allow-dyld-environment-variables</key><true/>
+ 
+-    <!-- Allow debuggers to attach to running executables -->
+-    <key>com.apple.security.get-task-allow</key><true/>
+ 
+     <!-- For dev builds only, allow loading third party libraries as a
+          workaround enabling self-signed builds to launch. -->
+diff --git a/security/mac/hardenedruntime/developer/security-module-helper.xml b/security/mac/hardenedruntime/developer/security-module-helper.xml
+index 6c56a201d8..428b227403 100644
+--- a/security/mac/hardenedruntime/developer/security-module-helper.xml
++++ b/security/mac/hardenedruntime/developer/security-module-helper.xml
+@@ -12,10 +12,6 @@
+     <!-- For SmartCardServices(7) -->
+     <key>com.apple.security.smartcard</key><true/>
+ 
+-    <!-- Allow dyld environment variables for debugging -->
+-    <key>com.apple.security.cs.allow-dyld-environment-variables</key><true/>
+ 
+-    <!-- Allow debuggers to attach to running executables -->
+-    <key>com.apple.security.get-task-allow</key><true/>
+   </dict>
+ </plist>
+diff --git a/security/mac/hardenedruntime/developer/utility.xml b/security/mac/hardenedruntime/developer/utility.xml
+index 63802f0cbf..e5b074b25c 100644
+--- a/security/mac/hardenedruntime/developer/utility.xml
++++ b/security/mac/hardenedruntime/developer/utility.xml
+@@ -7,11 +7,7 @@
+ -->
+ <plist version="1.0">
+   <dict>
+-    <!-- Allow dyld environment variables for debugging -->
+-    <key>com.apple.security.cs.allow-dyld-environment-variables</key><true/>
+ 
+-    <!-- Allow debuggers to attach to running executables -->
+-    <key>com.apple.security.get-task-allow</key><true/>
+ 
+     <!-- For dev builds only, allow loading third party libraries as a
+          workaround enabling self-signed builds to launch. -->

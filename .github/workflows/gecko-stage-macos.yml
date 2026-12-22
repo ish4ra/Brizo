@@ -1,10 +1,9 @@
-# Reusable: ONE stage of the staged macOS arm64 Gecko build (called by
-# gecko-build-macos.yml; never triggered on its own).
-# Each stage repeats the same verified source + configure, restores the local
-# sccache directory from the previous stage (artifact), compiles until a time
-# budget, then hands the cache to the next stage. If the build finishes, the
-# stage packages, smoke-tests and uploads. Identical paths on every macOS runner
-# keep sccache keys stable.
+# Reusable: ONE stage of the macOS arm64 build of Brizo (called by gecko-build-macos.yml; never
+# triggered on its own).
+# Each stage repeats the same verified source + configure, starts from the compiler cache of the
+# stage before it (or of an earlier build), and compiles until a time budget. If time runs out, it
+# hands the cache to the next stage. If the build finishes, it packages, signs, tests and uploads.
+# Identical paths on every macOS runner keep sccache keys stable.
 name: gecko-stage-macos
 
 on:
@@ -12,13 +11,17 @@ on:
     inputs:
       stage: { type: number, required: true }
       restore_from: { type: string, required: false, default: "" }
+      rehearsal: { type: boolean, required: false, default: false }
     outputs:
-      done:
-        value: ${{ jobs.stage.outputs.done }}
+      state:
+        description: done, continue (time budget used up, the next stage goes on) or failed
+        value: ${{ jobs.stage.outputs.state }}
 
 env:
-  SCCACHE_GHA_ENABLED: "false"     # local disk cache, handed over as an artifact
-  SCCACHE_CACHE_SIZE: "40G"
+  SCCACHE_GHA_ENABLED: "false"     # local disk cache
+  SCCACHE_CACHE_SIZE: "3G"         # a full build needs about 1 GB; the repository gets 10 GB in all
+  SCCACHE_DIRECT: "false"          # always preprocess: never trust an earlier build's list of headers
+  SCCACHE_IDLE_TIMEOUT: "0"        # keep the server, and its statistics, until the end
   XCODE_APP: /Applications/Xcode_26.6.app
 
 jobs:
@@ -26,10 +29,10 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 355
     outputs:
-      done: ${{ steps.compile.outcome == 'success' }}
+      state: ${{ steps.state.outputs.state }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
@@ -42,20 +45,31 @@ jobs:
           pip install --quiet "psutil==7.0.0" "websockets==15.0.1"
           nohup python engine/gecko/monitor.py "$RUNNER_TEMP/metrics/resources.csv" / >/dev/null 2>&1 &
           echo $! > "$RUNNER_TEMP/metrics/monitor.pid"
-          echo "stage ${{ inputs.stage }}; restore_from='${{ inputs.restore_from }}'" | tee "$RUNNER_TEMP/metrics/stage.txt"
+          echo "stage ${{ inputs.stage }}; restore_from='${{ inputs.restore_from }}'; rehearsal=${{ inputs.rehearsal }}" | tee "$RUNNER_TEMP/metrics/stage.txt"
           command -v gpg || brew install gnupg
 
       - name: Restore compiler cache from previous stage
         if: inputs.restore_from != ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ${{ inputs.restore_from }}
+          name: ${{ inputs.rehearsal && 'rehearsal-' || '' }}${{ inputs.restore_from }}
           path: ${{ runner.temp }}/sccache
+
+      - name: Restore compiler cache from an earlier build
+        id: old_cache
+        if: inputs.restore_from == ''
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-macos-arm64-${{ env.FIREFOX_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-macos-arm64-${{ env.FIREFOX_VERSION }}-
+            ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-macos-arm64-
 
       - name: Select Xcode and record SDK
         id: sdk
         run: |
-          du -sh "$SCCACHE_DIR" | tee "$METRICS/cache-restored.txt"
+          (echo "from earlier build: ${{ steps.old_cache.outputs.cache-matched-key || 'nothing' }}"; du -sh "$SCCACHE_DIR") | tee "$METRICS/cache-restored.txt"
           sudo xcode-select -s "$XCODE_APP"
           SDK="$(xcrun --sdk macosx --show-sdk-path)"
           echo "sdk=$SDK" >> "$GITHUB_OUTPUT"; echo "macOS SDK $(xcrun --sdk macosx --show-sdk-version) at $SDK" | tee "$METRICS/xcode.txt"
@@ -68,7 +82,11 @@ jobs:
         run: engine/gecko/step.sh "$METRICS/timings.csv" prepare_source engine/gecko/prepare-source.sh "${{ steps.src.outputs.srcdir }}" macos-arm64
 
       - name: Set up sccache
-        uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9
+        with:
+          version: v0.21.0
+          # Its own report comes from a server that was started after ours had stopped: all zeros.
+          disable_annotations: true
 
       - name: Configure
         id: configure
@@ -76,11 +94,13 @@ jobs:
         run: |
           echo "ac_add_options --with-macos-sdk=${{ steps.sdk.outputs.sdk }}" >> mozconfig
           export MOZCONFIG="$PWD/mozconfig"
-          "$GITHUB_WORKSPACE/engine/gecko/step.sh" "$METRICS/timings.csv" configure ./mach --no-interactive configure > "$METRICS/configure.log" 2>&1
-          RC=$?; tail -n 40 "$METRICS/configure.log"; exit $RC
+          RC=0
+          "$GITHUB_WORKSPACE/engine/gecko/step.sh" "$METRICS/timings.csv" configure ./mach --no-interactive configure > "$METRICS/configure.log" 2>&1 || RC=$?
+          tail -n 40 "$METRICS/configure.log"; exit $RC
 
       - name: Compile (time-budgeted; stage hands over the cache if unfinished)
         id: compile
+        if: ${{ !inputs.rehearsal }}
         continue-on-error: true
         working-directory: ${{ steps.src.outputs.srcdir }}
         run: |
@@ -90,107 +110,122 @@ jobs:
           TICKER=$!
           # 285 min budget leaves time for cache upload or packaging/smoke/upload.
           "$GITHUB_WORKSPACE/engine/gecko/step.sh" "$METRICS/timings.csv" compile \
-            /usr/bin/env perl -e 'alarm 17100; exec @ARGV' ./mach --no-interactive build > "$METRICS/build.log" 2>&1
+            "$GITHUB_WORKSPACE/engine/gecko/budget.sh" 17100 ./mach --no-interactive build > "$METRICS/build.log" 2>&1
           RC=$?
           kill $TICKER 2>/dev/null
           tail -n 60 "$METRICS/build.log"; gzip -f "$METRICS/build.log"
-          echo "compile exit code: $RC (142 = time budget reached; cache handed to next stage)"
+          echo "compile exit code: $RC (124 = time budget used up; cache handed to next stage)"
           exit $RC
 
-      - name: Stop sccache and record cache size
+      - name: "Rehearsal, stage 1: a compile that runs out of time"
+        if: inputs.rehearsal && inputs.stage == 1
+        continue-on-error: true
+        run: |
+          date -u > "$SCCACHE_DIR/rehearsal.txt"
+          engine/gecko/step.sh "$METRICS/timings.csv" compile engine/gecko/budget.sh 10 python3 -c 'import time; time.sleep(600)'
+
+      - name: "Rehearsal, stage 2: a compile that finishes (Mozilla's Firefox as a stand-in)"
+        if: inputs.rehearsal && inputs.stage > 1
+        continue-on-error: true
+        run: |
+          cat "$SCCACHE_DIR/rehearsal.txt"
+          engine/gecko/fetch-official-binary.sh "$FIREFOX_VERSION" "$RUNNER_TEMP/official" macos-arm64
+          engine/gecko/step.sh "$METRICS/timings.csv" compile engine/gecko/stand-in.sh macos-arm64 "$RUNNER_TEMP/official" "$SRC_ROOT/obj-brizo/dist" "$METRICS/package.log"
+
+      - name: Did the compile finish?
+        id: state
+        if: always()
+        run: engine/gecko/compile-state.sh "$METRICS/timings.csv" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Record compiler cache statistics and stop sccache
         if: always()
         run: |
-          sccache --show-stats > "$METRICS/sccache-stats.txt" 2>&1 || true
+          # Ask before stopping: the numbers live in the server, and a new one starts at zero.
+          sccache --show-stats 2>&1 | tee "$METRICS/sccache-stats.txt" || true
+          sccache --show-stats --stats-format json > "$METRICS/sccache-stats.json" 2>/dev/null || true
           sccache --stop-server >/dev/null 2>&1 || true
-          du -sh "$SCCACHE_DIR" | tee "$METRICS/cache-final.txt"
-          cat "$METRICS/sccache-stats.txt" | grep -E "requests executed|hits rate|write errors|Cache size" || true
+          du -sh "$SCCACHE_DIR" | tee "$METRICS/cache-final.txt" || true
 
       - name: Hand compiler cache to the next stage
-        if: steps.compile.outcome != 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        if: always() && steps.state.outputs.state == 'continue' && inputs.stage < 3
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: sccache-macos-stage${{ inputs.stage }}
+          name: ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-macos-stage${{ inputs.stage }}
           path: ${{ runner.temp }}/sccache
           retention-days: 3
           compression-level: 0
 
-      - name: Package
+      - name: Keep the compiler cache for later builds
+        if: always() && steps.configure.outcome == 'success' && (steps.state.outputs.state != 'continue' || inputs.stage == 3)
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-macos-arm64-${{ env.FIREFOX_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Package, sign and make the disk image
         id: pkg
-        if: steps.compile.outcome == 'success'
+        if: steps.state.outputs.state == 'done'
         continue-on-error: true
         working-directory: ${{ steps.src.outputs.srcdir }}
         run: |
-          export MOZCONFIG="$PWD/mozconfig"
-          "$GITHUB_WORKSPACE/engine/gecko/step.sh" "$METRICS/timings.csv" package ./mach --no-interactive package > "$METRICS/package.log" 2>&1 || { tail -n 80 "$METRICS/package.log"; exit 1; }
-          PKG=$(ls ../obj-brizo/dist/*.dmg | head -1)
-          F="brizo-gecko-experiment-${FIREFOX_VERSION}-macos-arm64.dmg"
-          cp "$PKG" "$OUT/$F"
-          (cd "$OUT" && shasum -a 256 "$F" > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          echo "pkg=$OUT/$F" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.rehearsal }}" != true ]; then
+            export MOZCONFIG="$PWD/mozconfig"
+            "$GITHUB_WORKSPACE/engine/gecko/step.sh" "$METRICS/timings.csv" package ./mach --no-interactive package > "$METRICS/package.log" 2>&1 || { tail -n 80 "$METRICS/package.log"; exit 1; }
+          fi
+          "$GITHUB_WORKSPACE/engine/gecko/step.sh" "$METRICS/timings.csv" sign_and_image \
+            "$GITHUB_WORKSPACE/engine/gecko/mac_package.sh" build "$PWD" "$SRC_ROOT/obj-brizo/dist" "$OUT" "$METRICS"
 
-      - name: Smoke and security test (packaged app, arm64)
+      - name: Smoke, security and identity test (the app from the disk image)
         id: smoke
         if: steps.pkg.outcome == 'success'
         continue-on-error: true
         run: |
-          MNT=$(mktemp -d)
-          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "${{ steps.pkg.outputs.pkg }}"
-          APP=$(ls -d "$MNT"/*.app | head -1); cp -R "$APP" "$RUNNER_TEMP/BrizoExperiment.app"; hdiutil detach "$MNT"
-          codesign -dv --verbose=2 "$RUNNER_TEMP/BrizoExperiment.app" > "$METRICS/codesign.txt" 2>&1 || true
-          spctl -a -vv "$RUNNER_TEMP/BrizoExperiment.app" > "$METRICS/gatekeeper-assessment.txt" 2>&1 || true
-          file "$RUNNER_TEMP/BrizoExperiment.app/Contents/MacOS/firefox" | tee "$METRICS/arch.txt"
-          cat "$METRICS/codesign.txt" "$METRICS/gatekeeper-assessment.txt"
-          engine/gecko/step.sh "$METRICS/timings.csv" smoke_test python engine/gecko/smoke_test.py "$RUNNER_TEMP/BrizoExperiment.app/Contents/MacOS/firefox" "$METRICS/smoke"
+          engine/gecko/mac_package.sh extract "${{ steps.pkg.outputs.pkg }}" "$RUNNER_TEMP/app" "$METRICS"
+          engine/gecko/step.sh "$METRICS/timings.csv" smoke_test python -B engine/gecko/smoke_test.py ${{ inputs.rehearsal && '--stand-in' || '' }} \
+            "$RUNNER_TEMP/app/$BRIZO_MACOS_APP/Contents/MacOS/$BRIZO_BINARY_NAME" "$METRICS/smoke"
 
-      - name: Classify package
+      - name: Classify package (the security checks decide the label)
         id: label
         if: always()
-        run: |
-          python - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os
-          p = os.path.join(os.environ["METRICS"], "smoke", "smoke.json")
-          r = json.load(open(p)) if os.path.exists(p) else []
-          sec = [x for x in r if x["check"].startswith(("content_sandbox", "certificate_validation"))]
-          print("suffix=" + ("" if sec and all(x["status"] == "pass" for x in sec) else "-DIAGNOSTIC-security-unverified"))
-          PY
+        run: python -B engine/gecko/acceptance.py --suffix "$METRICS" macos-arm64 | tee -a "$GITHUB_OUTPUT"
 
       - name: Summarise measurements
         if: always()
         run: |
           kill "$(cat "$METRICS/monitor.pid")" 2>/dev/null || true
           df -h / | tee "$METRICS/disk-final.txt"
-          python engine/gecko/write_env.py "$METRICS" "macos-latest stage ${{ inputs.stage }}" "${{ steps.src.outputs.source_sha256 }}" "${{ steps.compile.outcome }}" "${{ steps.pkg.outputs.pkg }}"
-          python engine/gecko/summarize.py "$METRICS"
+          python -B engine/gecko/write_env.py "$METRICS" "macos-latest stage ${{ inputs.stage }}${{ inputs.rehearsal && ' (rehearsal)' || '' }}" "${{ steps.src.outputs.source_sha256 }}" "${{ steps.state.outputs.state }}" "${{ steps.pkg.outputs.pkg }}"
+          python -B engine/gecko/summarize.py "$METRICS"
 
       - name: Upload metrics and logs
         id: up_metrics
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: gecko-macos-arm64-metrics-stage${{ inputs.stage }}
+          name: ${{ inputs.rehearsal && 'rehearsal' || 'brizo' }}-macos-arm64-metrics-stage${{ inputs.stage }}
           path: ${{ runner.temp }}/metrics
           retention-days: 30
 
-      - name: Upload experimental package
+      - name: Upload test build
         id: up_pkg
-        if: steps.pkg.outcome == 'success'
+        if: steps.pkg.outcome == 'success' && !inputs.rehearsal
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: brizo-gecko-experiment-${{ env.FIREFOX_VERSION }}-macos-arm64${{ steps.label.outputs.suffix }}
+          name: ${{ env.BRIZO_ARTIFACT_NAME }}-macos-arm64${{ steps.label.outputs.suffix }}
           path: ${{ runner.temp }}/out
           retention-days: 30
           compression-level: 0
 
-      - name: Acceptance gate (only when this stage finished the build)
-        if: always() && steps.compile.outcome == 'success'
+      - name: Acceptance gate (unless the next stage goes on)
+        if: always() && steps.state.outputs.state != 'continue'
         env:
           OUTCOME_SOURCE: ${{ steps.src.outcome }}
           OUTCOME_CONFIGURE: ${{ steps.configure.outcome }}
-          OUTCOME_COMPILE: ${{ steps.compile.outcome }}
+          OUTCOME_COMPILE: ${{ steps.state.outputs.state == 'done' && 'success' || 'failure' }}
           OUTCOME_PACKAGE: ${{ steps.pkg.outcome }}
           OUTCOME_SMOKE: ${{ steps.smoke.outcome }}
           OUTCOME_METRICS_UPLOAD: ${{ steps.up_metrics.outcome }}
           OUTCOME_PACKAGE_UPLOAD: ${{ steps.up_pkg.outcome }}
-        run: python engine/gecko/acceptance.py "$METRICS" macos-arm64
+        run: python -B engine/gecko/acceptance.py ${{ inputs.rehearsal && '--rehearsal' || '' }} "$METRICS" macos-arm64

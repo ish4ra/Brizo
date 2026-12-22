@@ -125,10 +125,20 @@ class BrizoPatches(unittest.TestCase):
             with open(os.path.join(self.folder, name), encoding="utf-8") as f:
                 header, _, diff = f.read().partition("diff --git ")
             self.assertRegex(header, r"^Subject: .{10,}\n\n.{40,}", name)
-            for path in re.findall(r"^\+\+\+ b/(.*)$", "diff --git " + diff, re.M):
-                self.assertNotRegex(path, r"^security/|sandbox|/psm/|certverifier|AddonSettings|XPIInstall|fission", name)
-            added = "\n".join(line for line in diff.splitlines() if line.startswith("+"))
-            self.assertNotRegex(added, r"signatures\.required|security\.|fission\.|safebrowsing", name)
+            for part in re.split(r"^diff --git ", diff, flags=re.M):
+                path = re.search(r"^\+\+\+ b/(.*)$", part, re.M).group(1)
+                added = [line for line in part.splitlines() if re.match(r"\+(?!\+\+ )", line)]
+                if path.startswith("security/mac/hardenedruntime/"):
+                    self.assertEqual(added, [], f"{name} may only take rights away in {path}")
+                else:
+                    self.assertNotRegex(path, r"^security/|sandbox|/psm/|certverifier|AddonSettings|XPIInstall|fission", name)
+                self.assertNotRegex("\n".join(added), r"signatures\.required|security\.|fission\.|safebrowsing", name)
+
+    def test_macos_test_builds_are_signed_without_debugging_rights(self):
+        with open(os.path.join(self.folder, "0003-macos-test-signing-without-debugging-rights.patch"), encoding="utf-8") as f:
+            removed = re.findall(r"^-.*<key>(.*)</key>", f.read(), re.M)
+        self.assertEqual(sorted(set(removed)), ["com.apple.security.cs.allow-dyld-environment-variables",
+                                                "com.apple.security.get-task-allow"])
 
 
 if __name__ == "__main__":

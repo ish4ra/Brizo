@@ -1,50 +1,61 @@
-# Task 003: Gecko build experiment, macOS Apple Silicon (attempt 2: staged).
-# Attempt 1 (run 45581403273) timed out at ~55% after 290 min (cold build
-# estimated at ~8.5 h > the 6 h job limit), so the build is split into up to
-# three chained free macos-latest jobs that hand a local sccache directory
-# forward as an artifact. Native Apple hardware with Xcode 26.6's own SDK; no
-# repackaged SDK, no paid runners. Starts only via engine/gecko/triggers/macos.txt.
-name: Gecko build experiment (macOS arm64)
+# Brizo test build for macOS on Apple silicon. Started by hand only, never by a commit or a merge:
+# Actions > "Brizo build (macOS arm64)" > Run workflow.
+#
+# A cold build can take longer than the 6 hours that GitHub gives one job (the first attempt, run
+# 45581403273, was about 55% done after 290 minutes). So up to three free macos-latest jobs run
+# one after the other, and each hands its compiler cache to the next. Native Apple hardware with
+# Xcode 26.6's own SDK; no repackaged SDK, no paid runners. The result is a downloadable test
+# build, not a release.
+#
+# "rehearsal" tries every step except the compile, with Mozilla's own Firefox as a stand-in. It
+# takes minutes, publishes nothing, and says nothing about Brizo itself. Run it after changing
+# these workflows or the scripts they call.
+name: Brizo build (macOS arm64)
+run-name: Brizo build (macOS arm64)${{ inputs.rehearsal && ', rehearsal without a compile' || '' }}
 
 on:
-  push:
-    branches: ["claude/task-003-gecko-build"]
-    paths: ["engine/gecko/triggers/macos.txt"]
   workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: "Rehearsal: every step except the compile, with Mozilla's Firefox as a stand-in. Publishes nothing."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: gecko-build-macos
+  group: gecko-build-macos${{ inputs.rehearsal && '-rehearsal' || '' }}
   cancel-in-progress: false
 
 jobs:
   stage1:
     uses: ./.github/workflows/gecko-stage-macos.yml
-    with: { stage: 1 }
+    with: { stage: 1, rehearsal: "${{ inputs.rehearsal }}" }
   stage2:
     needs: stage1
-    if: always() && needs.stage1.outputs.done != 'true' && needs.stage1.result != 'cancelled'
+    if: needs.stage1.outputs.state == 'continue'
     uses: ./.github/workflows/gecko-stage-macos.yml
-    with: { stage: 2, restore_from: sccache-macos-stage1 }
+    with: { stage: 2, restore_from: sccache-macos-stage1, rehearsal: "${{ inputs.rehearsal }}" }
   stage3:
-    needs: [stage1, stage2]
-    if: always() && needs.stage1.outputs.done != 'true' && needs.stage2.outputs.done != 'true' && needs.stage2.result != 'cancelled' && needs.stage2.result != 'skipped'
+    needs: stage2
+    if: needs.stage2.outputs.state == 'continue'
     uses: ./.github/workflows/gecko-stage-macos.yml
-    with: { stage: 3, restore_from: sccache-macos-stage2 }
+    with: { stage: 3, restore_from: sccache-macos-stage2, rehearsal: "${{ inputs.rehearsal }}" }
   result:
     needs: [stage1, stage2, stage3]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Overall result (fails unless some stage finished the build)
+      - name: Overall result (fails unless a stage finished the build and passed its gate)
+        env:
+          STAGES: >-
+            ${{ needs.stage1.outputs.state }}:${{ needs.stage1.result }}
+            ${{ needs.stage2.outputs.state }}:${{ needs.stage2.result }}
+            ${{ needs.stage3.outputs.state }}:${{ needs.stage3.result }}
         run: |
-          echo "stage1 done=${{ needs.stage1.outputs.done }} (${{ needs.stage1.result }})"
-          echo "stage2 done=${{ needs.stage2.outputs.done }} (${{ needs.stage2.result }})"
-          echo "stage3 done=${{ needs.stage3.outputs.done }} (${{ needs.stage3.result }})"
-          if [ "${{ needs.stage1.outputs.done }}${{ needs.stage2.outputs.done }}${{ needs.stage3.outputs.done }}" = "" ] || ! echo "${{ needs.stage1.outputs.done }}${{ needs.stage2.outputs.done }}${{ needs.stage3.outputs.done }}" | grep -q true; then
-            echo "::error::No stage finished compiling Firefox"; exit 1; fi
-          for r in "${{ needs.stage1.result }}" "${{ needs.stage2.result }}" "${{ needs.stage3.result }}"; do
-            [ "$r" = "failure" ] && { echo "::error::A stage failed its acceptance gate"; exit 1; }; done
-          echo "Build finished; see the finishing stage's acceptance gate."
+          echo "stages (state:result): $STAGES"
+          case " $STAGES " in
+            *" done:success "*) echo "Finished; see that stage's acceptance gate." ;;
+            *) echo "::error::No stage finished the build and passed its acceptance gate"; exit 1 ;;
+          esac

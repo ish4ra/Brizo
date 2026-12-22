@@ -112,7 +112,7 @@ Usage limits can end a session at any moment. Therefore:
 | `scripts/brand/` | Reproducible asset generation & validation (Node ≥ 20) |
 | `engine/gecko/` | Gecko build pipeline: `brand.json` (all names), `VERSION` (Firefox pin), branding, patches, default settings, smoke test, gate |
 | `branding-private/` | **Git-ignored.** Private logo master + exports |
-| `.github/workflows/` | `validate.yml` on every push; `gecko-*.yml` are multi-hour browser builds that never start on ordinary commits |
+| `.github/workflows/` | `validate.yml` on every push; `gecko-*.yml` are multi-hour browser builds, started by hand only |
 
 Common commands:
 

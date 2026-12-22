@@ -12,6 +12,25 @@ recorded separately.
 > runner. **No build has been tested on a physical device yet (0 device tests).** No platform
 > is "supported".
 
+## Corrections (2026-12-22, Task 004)
+
+A second reading of the raw job logs showed that some statements in this report were wrong. They
+are corrected below, and marked "corrected".
+
+- **sccache did run on macOS #2 and Windows #1.** The report said "0 compile requests". That number
+  came from the report that `sccache-action` prints at the end of a job: the workflow had stopped the
+  sccache server before, so the action started a new one, with all counters at zero. The statistics
+  taken before the stop say 5,206 executed requests on macOS and 951 on Windows, all without a hit.
+- **Why macOS got nothing out of the cache:** the runs started with an empty cache folder, and the
+  folder was kept only if a stage did *not* finish. The workflows now save it after every build.
+- **Windows sends only 951 of roughly 5,000 compiles through sccache**, in #1, #3 and #4 alike. The
+  cause is still unknown; the earlier logs left out sccache's list of reasons.
+- **"code has no resources but signature indicates they must be present"** was printed by `spctl`
+  (Gatekeeper), not by `codesign`. The app as a whole had never been signed, only its programs.
+- **The action versions could be checked after all**, against the official repositories' tags:
+  `checkout` v4.4.0, `setup-python` v5.6.0, `upload-artifact` v4.6.2, `download-artifact` v4.3.0,
+  `sccache-action` v0.0.9.
+
 ## Summary
 
 | Platform | Run | Source verify | Configure | Compile | Package | Runtime smoke | Security gate | Artifacts |
@@ -157,15 +176,15 @@ commit SHAs GitHub resolved for these runs (now pinned in the workflows, see bel
 | Runner | `macos-latest` (image macos-26-arm64 20261117.0516.1). The job reported **14.0 GiB RAM** and a peak 1-minute load of 44.59. The probe and macOS #1 measured **3 CPU / 7.0 GiB** on the same label. **Hardware under `macos-latest` varied between runs; the cause is unverified.** Job 14:45:11 → 15:27:27 UTC |
 | Step times | fetch/verify 112 s · configure 84 s · **compile 2214 s (stage 1 finished; stages 2–3 skipped)** · package 23 s · smoke 15 s |
 | Peak RAM / swap / disk | 8.85 GiB / 0 GiB / 11.8 GiB (minimum free 81.3 GiB) |
-| sccache | **0 compile requests**: the compiler wrapper was not used. The stage-to-stage cache handoff is therefore **untested**. Cause not investigated |
+| sccache (corrected) | 5,206 compile requests executed, 0% hits, 0 write errors; cache folder 1.3 GB (sccache counts 935 MiB). Stage 1 finished, so the stage-to-stage cache handoff is **untested** |
 | Package | `brizo-gecko-experiment-161.0-macos-arm64.dmg`, 108,874,452 B, sha256 `bf6f2393b52db91015c583c383a79312ceaa262af3b233a033070d7074c17a5b` |
-| Signature | ad-hoc, linker-signed (`flags=0x20002(adhoc,linker-signed)`, no TeamIdentifier). `codesign` printed: *"code has no resources but signature indicates they must be present"*. Not Developer ID signed, not notarised |
+| Signature | ad-hoc, linker-signed (`flags=0x20002(adhoc,linker-signed)`, no TeamIdentifier). `spctl` (corrected; not `codesign`) printed: *"code has no resources but signature indicates they must be present"*. Not Developer ID signed, not notarised |
 | Smoke + security (10 checks, 0 failed) | launch (arm64) ✅ · HTTPS ✅ · expired certificate rejected ✅ · tabs ✅ · about:preferences / about:addons ✅ · content sandbox level 3 configured / 3 effective ✅. **The macOS sandbox evidence is Firefox's own report only**; no per-process Seatbelt check was made |
 
 Interpretation: a cold macOS arm64 build **can** finish in one free job **when the runner has
 ~14 GiB**, but macOS #1 on a 3 CPU / 7 GiB runner timed out at ≈ 55%. A pipeline must not
-assume the faster hardware: the staged fallback stays, and its cache handoff must be fixed and
-proven before it can be relied on.
+assume the faster hardware: the staged fallback stays, and its cache handoff must be proven
+before it can be relied on.
 
 ### Windows x64 #1: compiled and packaged; package collection bug (NOT accepted)
 
@@ -174,7 +193,7 @@ proven before it can be relied on.
 | Runner | `windows-latest`, 15.99 GiB RAM; MozillaBuild with the runner's installed VS 2026 / Windows SDK (no repackaged `vs`); job 14:45:11 → 17:25:47 UTC |
 | Step times | fetch/verify 180 s · configure 256 s · **compile 8892 s (stage 1 finished)** · package 150 s |
 | Peak RAM / swap / disk | 8.99 GiB / 3.9 GiB / 20.4 GiB used (minimum free 129.6 GiB) |
-| sccache | 0 compile requests (wrapper not used; cause not investigated) |
+| sccache (corrected) | 951 compile requests executed, 0% hits, 0 write errors; cache folder 916 MB |
 | mach package | exit 0; mach printed `Created package: …/dist/firefox-161.0.en-US.win64.zip` and built the NSIS installer |
 | Collect step | `ls dist/firefox-*.zip \| head -1` picked a **264,367 B** zip that is not the browser package. Windows #3's `dist-zips` listing identified it as `firefox-161.0.en-US.win64.xpt_artifacts.zip` (264,367 B); the real package `firefox-161.0.en-US.win64.zip` was 141,035,945 B |
 | Smoke | `FileNotFoundError` launching `firefox/firefox.exe`, so the security gate **did not run**. Acceptance gate: **NOT accepted** |
@@ -227,7 +246,8 @@ Windows and only if the budget runs out (Windows #1 compiled in 148 min of 285),
 **untested**. Linux and macOS are unchanged (Linux uses Ubuntu's `timeout`; macOS does not
 use `timeout`).
 
-Two further problems that this run exposed (not fixed, recorded for follow-up):
+Two further problems that this run exposed (both fixed in Task 004: a stage now reports `done`,
+`continue` or `failed`, and only `continue` starts the next one):
 - A compile failure that is **not** a budget overrun still chains stages 2 and 3, which repeat
   the same failure (≈ 16 extra runner minutes here, potentially hours for a real compile error).
 - The stage jobs show green (✅) because the Compile step uses `continue-on-error`, and the
@@ -242,7 +262,7 @@ Run [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836), com
 | --- | --- |
 | Step times | fetch/verify 104 s · configure 183 s · **compile 5392 s (exit 0; `budget.sh` worked)** · package 138 s (exit 0) |
 | Peak RAM / swap / disk | 10.26 GiB (of 15.99) / 2.75 GiB / 16.5 GiB used (minimum free 203.5 GiB) |
-| sccache | 951 compile requests executed, 0% hits (the first Windows run where the wrapper was used at all) |
+| sccache (corrected) | 951 compile requests executed, 0% hits (the same number as in #1 and #4) |
 | dist/*.zip | `firefox-161.0.en-US.win64.xpt_artifacts.zip` 264,367 B and `firefox-161.0.en-US.win64.zip` **141,035,945 B**. mach reported the latter; the exact-name selection chose it correctly |
 | Collect step | stopped at `unzip -Z1`: `D:\a\_temp\f8877c8b-….sh: line 15: unzip: command not found`, then `Process completed with exit code 127` |
 | Gate | package (collect) failure, smoke skipped, security gate not run: **ACCEPTED False**. The `result` job reported `A stage failed its acceptance gate` |
@@ -296,7 +316,7 @@ per-process check of Windows sandbox tokens or integrity levels was made. Compil
 | # | Condition | Status |
 | --- | --- | --- |
 | C1 | Linux opt build < 5.5 h, peak RAM < 15 GiB, disk fits | **Met in CI** (Linux #3: 1 h 26 m compile; 14.76 GiB RAM, but only with 10.93 GiB swap) |
-| C2 | Warm-cache rebuild clearly faster | **Not measured.** sccache hit rates were 2% (Linux #3) and 0 requests (macOS #2, Windows #1) |
+| C2 | Warm-cache rebuild clearly faster | **Not measured.** The sccache hit rate was 2% on Linux #3. macOS #2 and Windows #1, #3 and #4 started with an empty cache (corrected) |
 | C3 | macOS arm64 app launches on `macos-latest` | **Met in CI with a native build** (not the Linux cross-build C3 describes) |
 | C4 | Windows x64 build launches on `windows-latest` | **Met in CI with a native build** (Windows #4: ACCEPTED, 10/10 checks, sandbox level 9/9; not a Linux cross-build) |
 
@@ -305,8 +325,6 @@ per-process check of Windows sandbox tokens or integrity levels was made. Compil
 - Third-party actions in the Gecko workflows are pinned to full commit SHAs. Source of each SHA:
   the `Download action repository '…' (SHA:…)` lines in the job logs of runs 45637464100,
   45637464458 and 45637464606, identical across all three. These are exactly the action versions
-  that produced the results above. The exact patch-version tag for each SHA could **not** be
-  cross-checked in the action repositories (this session's GitHub API access is limited to
-  `ish4ra/Brizo`); the comments therefore name only the major tag.
+  that produced the results above. The exact versions were checked later (see Corrections).
 - Committed Python bytecode (`engine/gecko/__pycache__/*.pyc`) removed; `__pycache__/` and
   `*.pyc` are now git-ignored.

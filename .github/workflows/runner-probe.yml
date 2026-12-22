@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 15
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Probe
         shell: bash
         env:
@@ -30,7 +30,7 @@ jobs:
           PROBE_CLEANUP: ${{ startsWith(matrix.runner, 'ubuntu') && '1' || '0' }}
           PROBE_SOURCES: ${{ matrix.runner == 'ubuntu-latest' && '1' || '0' }}
         run: python3 research/probe/probe.py || python research/probe/probe.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: probe-${{ matrix.runner }}
           path: probe-*.json

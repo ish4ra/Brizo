@@ -22,7 +22,7 @@ trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux 
 | --- | --- | --- |
 | 1 | MPL-2.0 licence, notices, tagline, D-020 to D-023, docs sync | **Done** |
 | 2 | `brand.json`, branding overlay, placeholder icons, patch pipeline, privacy and dark-first defaults | **Done** (not built in CI yet) |
-| 3 | Dynamic package names, macOS signing and sccache fixes, extended smoke gate, workflow triggers | Next. Until it is done, the packaging and test steps still expect Firefox's names: do not start a build |
+| 3 | Dynamic package names, macOS signing and sccache fixes, extended smoke gate, workflow triggers | Code, tests and docs done. **Next:** rehearse the macOS and Windows workflows on the real runners (`engine/gecko/README.md`, "Starting a build") and fix what that shows |
 | 4 | `features/crx-bridge/` | Pending |
 | 5 | `features/media-grabber/` | Pending |
 | 6 | CI wiring, local verification, draft PR, macOS + Windows builds started | Pending |
@@ -98,7 +98,7 @@ Details and evidence: `docs/research/GECKO_BUILD_EXPERIMENT.md`.
 | Linux x64 #2 | [45584240076](https://github.com/ish4ra/Brizo/actions/runs/45584240076) | Compiled and packaged; no artifacts (upload path bug); sandbox "failures" were test-method flaws |
 | macOS arm64 #1 | [45581403273](https://github.com/ish4ra/Brizo/actions/runs/45581403273) | Compile timed out (≈ 55% on a 3 CPU / 7 GiB runner) |
 | **Linux x64 #3** | [45637464100](https://github.com/ish4ra/Brizo/actions/runs/45637464100) | **ACCEPTED (CI-verified).** Compile 5166 s; 14.76 GiB RAM + 10.93 GiB swap; 12/12 checks incl. seccomp 7/7, userns 7/7. Package 89,652,496 B, sha256 `1c00efc7…010601`, artifact 15040497576 (expires 2026-12-25) |
-| **macOS arm64 #2** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) | **ACCEPTED (CI-verified).** Finished in stage 1, compile 2214 s, but the runner reported **14.0 GiB** (vs 7 GiB on #1: hardware varies). sccache 0 requests (stage handoff untested). Ad-hoc signed; `codesign` warning. Sandbox = Firefox's own report (level 3). DMG 108,874,452 B, sha256 `bf6f2393…17a5b`, artifact 15036668411 (expires 2026-12-25) |
+| **macOS arm64 #2** | [45637464458](https://github.com/ish4ra/Brizo/actions/runs/45637464458) | **ACCEPTED (CI-verified).** Finished in stage 1, compile 2214 s, but the runner reported **14.0 GiB** (vs 7 GiB on #1: hardware varies). sccache 5,206 requests, 0% hits (corrected 2026-12-22; stage handoff untested). Only linker-signed; Gatekeeper warning. Sandbox = Firefox's own report (level 3). DMG 108,874,452 B, sha256 `bf6f2393…17a5b`, artifact 15036668411 (expires 2026-12-25) |
 | **Windows x64 #1** | [45637464606](https://github.com/ish4ra/Brizo/actions/runs/45637464606) | **NOT accepted.** Compile 8892 s and mach package succeeded; the collect step picked a 264 KB zip, so the smoke test found no `firefox.exe` and the security gate did not run. **Fixed in this task** |
 | **Windows x64 #2** | [48963693749](https://github.com/ish4ra/Brizo/actions/runs/48963693749) | **Failed before compiling** (commit `d909535`, 25 m 50 s). All 3 stages: MozillaBuild's MSYS2 `timeout` could not fork on the new runner image 20261207.335.1 (`msys-iconv-2.dll: Loaded to different address`), exit 125, so `mach build` never ran. The collect fix was not reached. **Fixed:** `engine/gecko/budget.sh` replaces `timeout` |
 | **Windows x64 #3** | [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836) | **NOT accepted** (commit `fed0676`, 1 h 38 m 53 s). `budget.sh` worked: compile 5392 s exit 0, package 138 s exit 0, real package 141,035,945 B selected correctly. Then the Collect step stopped: `unzip: command not found` (exit 127; Git Bash on image 20261207.335.1 has no `unzip`). Smoke skipped, security gate not run. **Fixed:** `engine/gecko/win_package.py` (Python stdlib) |
@@ -128,8 +128,8 @@ Each is triggered by appending a line to `engine/gecko/triggers/windows.txt` (Wi
 - **#4** [48991023569](https://github.com/ish4ra/Brizo/actions/runs/48991023569) (commit `ecfdf03`, stage 1 job 150685323604,
   15:22 → 18:05 UTC): **ACCEPTED in CI.** Result job 150739277949: `stage1 done=true (success)`, stages 2–3
   skipped, `Build finished`. Details in GECKO_BUILD_EXPERIMENT.md "Windows x64 #4".
-- Follow-ups found by #2 (not fixed): a non-budget compile failure still chains stages 2–3; stage
-  jobs show green because Compile uses `continue-on-error` (only the `result` job shows failure).
+- Follow-ups found by #2 (fixed in Task 004): a non-budget compile failure still chained stages 2–3; stage
+  jobs showed green because Compile uses `continue-on-error` (only the `result` job showed failure).
 
 
 ### Task 003 timeline
