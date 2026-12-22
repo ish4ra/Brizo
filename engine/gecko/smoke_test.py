@@ -13,8 +13,8 @@ Starts the packaged browser three times, always headless:
      report (Troubleshoot.snapshot().sandbox, the data shown in about:support).
 2. The way a user starts it: no automation and no profile given. Shows where the browser keeps its
    profile, and whether uBlock Origin installs itself.
-3. The profile from step 2 again, with Marionette: name, user agent, policies, default settings,
-   site isolation and add-on signature checks.
+3. The profile from step 2 again, with Marionette: name, user agent, release channel, policies,
+   default settings, site isolation and add-on signature checks.
 
 Process-level evidence (Linux) is classified by Firefox process type; only web-content ("tab")
 processes are held to the content-sandbox gate. The fork server and utility processes have
@@ -137,6 +137,14 @@ def check_user_agent(user_agent, names):
         problems.append(f"the user agent does not end with Firefox's version: {user_agent}")
     if names["APP_NAME"].lower() in user_agent.lower():
         problems.append(f"the user agent gives the name away: {user_agent}")
+    return problems
+
+
+def check_release_build(info):
+    """A browser for users must not behave like the private build of a Firefox developer."""
+    problems = [] if info["update_channel"] == "release" else [f"the update channel is {info['update_channel']!r}"]
+    if info["developer_menu"]:
+        problems.append("the File menu offers Restart (Developer)")
     return problems
 
 
@@ -577,6 +585,8 @@ READ_IDENTITY = """
   return (async () => {
     const {AddonManager} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
     const {AddonSettings} = ChromeUtils.importESModule("resource://gre/modules/addons/AddonSettings.sys.mjs");
+    const {UpdateUtils} = ChromeUtils.importESModule("resource://gre/modules/UpdateUtils.sys.mjs");
+    await window.delayedStartupPromise;  // before that, menus are incomplete
     const prefs = Services.prefs;
     const read = name => {
       switch (prefs.getPrefType(name)) {
@@ -598,6 +608,8 @@ READ_IDENTITY = """
       full_name: brand.GetStringFromName("brandFullName"),
       about_title: about?.attributes?.find(a => a.name == "title")?.value ?? null,
       window_title: document.title,
+      update_channel: UpdateUtils.getUpdateChannel(false),
+      developer_menu: !!document.getElementById("menu_FileRestartItem"),
       user_agent: Cc["@mozilla.org/network/protocol;1?name=http"].getService(Ci.nsIHttpProtocolHandler).userAgent,
       profile: Services.dirsvc.get("ProfD", Ci.nsIFile).path,
       profile_root: Services.dirsvc.get("UAppData", Ci.nsIFile).path,
@@ -751,6 +763,7 @@ def user_session(program, names, stand_in, folders, report):
         report.judge("brand_name", check_brand(info, identity),
                      ", ".join(f"{k}={info[k]!r}" for k in ("name", "vendor", "full_name", "about_title", "window_title")))
         report.judge("user_agent", check_user_agent(info["user_agent"], names), info["user_agent"])
+        report.judge("release_build", check_release_build(info), "channel release, no developer commands")
         if has_policies:
             report.judge("policies_active", check_policies(info["policies"], brizo_policies()["policies"]),
                          f"{len(info['policies']['active'])} policies active, among them DisableTelemetry and DisableAppUpdate")

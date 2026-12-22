@@ -23,6 +23,14 @@ pref("toolkit.telemetry.bhrPing.enabled", false);
 pref("toolkit.telemetry.user_characteristics_ping.opt-out", true);
 pref("browser.newtabpage.activity-stream.telemetry.privatePing.enabled", false);
 
+// Builds that Mozilla did not make itself start with developer settings: Browser Toolbox and remote
+// debugging allowed, and messages from web pages and from the browser's own code written to the
+// terminal. These are the values of a downloaded Firefox.
+pref("devtools.chrome.enabled", false);
+pref("devtools.debugger.remote-enabled", false);
+pref("devtools.console.stdout.chrome", false);
+pref("browser.dom.window.dump.enabled", false);
+
 // Studies and remote experiments.
 pref("app.normandy.enabled", false);
 pref("app.shield.optoutstudies.enabled", false);
@@ -53,6 +61,10 @@ pref("browser.shell.customIcon.enabled", false);
 // First start: no welcome tour and no question about the default browser.
 pref("browser.aboutwelcome.enabled", false);
 pref("browser.shell.checkDefaultBrowser", false);
+
+// Windows: Firefox's uninstaller leaves a note in the registry for the next Firefox. Without this
+// line Brizo would read and delete it. The prompt itself suggests to reset the browser.
+pref("browser.disableResetPrompt", true);
 
 // Privacy: send the Global Privacy Control signal. Strict tracking protection cannot be switched
 // on with a default value; patches/0001-default-to-strict-tracking-protection.patch does it.

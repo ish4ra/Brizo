@@ -30,13 +30,22 @@ configure. Every step stops the build if Firefox changed something it relies on.
 | [`apply-patches.sh`](apply-patches.sh) | Applies the files listed in [`patches/series`](patches/series), described below. An empty list is fine; a patch that doesn't apply completely stops the build |
 | [`apply-branding.py`](apply-branding.py) | Copies Firefox's `unofficial` branding to `browser/branding/brizo`, puts Brizo's texts ([`branding/brizo/`](branding/brizo)) and generated icons on top, makes a few exact text replacements in build files, and adds the defaults below |
 | [`generate_placeholder_icons.py`](generate_placeholder_icons.py) | Draws neutral placeholder icons (nested diamonds in Brizo's palette) in every format Firefox needs. The provisional sailboat is **not** used in builds (D-023) |
-| `mozconfig.common` + `mozconfig.<platform>` | Build options. Mozilla's updater and crash reporter are not built |
+| `mozconfig.common` + `mozconfig.<platform>` | Build options. Mozilla's updater and crash reporter are not built. The update channel is `release`; see below |
 
 | Patch | Why |
 | --- | --- |
 | [0001](patches/0001-default-to-strict-tracking-protection.patch) | Strict tracking protection as a default that people can still change |
 | [0002](patches/0002-windows-installer-sends-no-telemetry.patch) | Firefox's Windows installer and uninstaller would report to Mozilla. (Brizo publishes only the zip package so far) |
 | [0003](patches/0003-macos-test-signing-without-debugging-rights.patch) | Without an Apple certificate, Firefox signs macOS builds for developers: other programs may debug them and load code into them. Brizo's test builds don't allow that |
+| [0004](patches/0004-no-developer-restart-command.patch) | Every build that Mozilla did not make itself gets a "Restart (Developer)" command, with a shortcut that restarts the browser without a question |
+
+**A build of your own is not a Firefox release.** Without further options Firefox takes it for the
+private build of a Firefox developer: it records extended telemetry in memory (locked, so no policy or
+default value can change that), tries out unfinished features, and allows remote debugging. Rehearsals
+can't show this, because Mozilla's own Firefox stands in for Brizo there. The first two real builds did, and
+the acceptance gate refused them. Since then Brizo sets the `release` channel, switches the developer
+settings off, and the smoke test looks for both. `MOZILLA_OFFICIAL`, Mozilla's own switch, stays unset: it
+would also turn on what belongs to Mozilla, such as sending telemetry.
 
 Brizo keeps its data apart from Firefox: `~/Library/Application Support/Brizo` (macOS),
 `%APPDATA%\Brizo\Brizo` (Windows), `~/.config/brizo/brizo` (Linux).
@@ -45,11 +54,12 @@ Brizo keeps its data apart from Firefox: `~/Library/Application Support/Brizo` (
 
 | Setting | Where | Can the user change it? |
 | --- | --- | --- |
-| Telemetry off | [`policies.json`](policies/policies.json), [`brizo-defaults.js`](prefs/brizo-defaults.js) | No (locked by policy) |
+| Telemetry off | [`policies.json`](policies/policies.json), [`brizo-defaults.js`](prefs/brizo-defaults.js), `release` channel | No (locked) |
 | Mozilla's updater, studies and remote experiments off | `policies.json`, `brizo-defaults.js` | No |
 | Sponsored content, stories, account, VPN and other promotions off; no welcome tour | both | Yes |
 | Enhanced Tracking Protection **Strict** | [patch 0001](patches/0001-default-to-strict-tracking-protection.patch). Firefox ignores a plain default value for this, and a policy would lock it | Yes |
 | Global Privacy Control | `brizo-defaults.js` | Yes |
+| Remote debugging and other developer settings off, as in a downloaded Firefox | `brizo-defaults.js` | Yes |
 | Background tabs are unloaded when memory runs low | `brizo-defaults.js` | Yes |
 | Dark browser interface | `brizo-defaults.js` (Gecko's built-in dark theme) | Yes |
 | **uBlock Origin**, Mozilla-signed, from addons.mozilla.org | `policies.json` (`normal_installed`) | Can be switched off, not removed |
@@ -191,7 +201,7 @@ A check that never ran counts as failed.
 | --- | --- |
 | Security | Expired certificate rejected, content sandbox level, site isolation, add-on signatures enforced; on Linux also seccomp and user namespaces per process |
 | Function | Launch, HTTPS page, tabs, Settings and Add-ons at runtime and in the package, Firefox's own sandbox report |
-| Identity | Name and vendor are Brizo, files in the package carry its names, the profile is in Brizo's folder and Firefox's is untouched, the user agent is an ordinary Firefox |
+| Identity | Name and vendor are Brizo, files in the package carry its names, the profile is in Brizo's folder and Firefox's is untouched, the user agent is an ordinary Firefox, the build follows the release channel and has no developer commands |
 | Defaults | Every policy is active (telemetry and Mozilla's updater off), every default setting has its value, `policies.json` is the one in this directory |
 
 Whether uBlock Origin installs itself is checked too, but may end as "not verified" when

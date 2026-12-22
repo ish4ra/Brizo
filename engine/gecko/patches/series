@@ -5,3 +5,4 @@
 0001-default-to-strict-tracking-protection.patch
 0002-windows-installer-sends-no-telemetry.patch
 0003-macos-test-signing-without-debugging-rights.patch
+0004-no-developer-restart-command.patch

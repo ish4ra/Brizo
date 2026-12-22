@@ -31,6 +31,14 @@ class Preferences(unittest.TestCase):
                 "extensions.activeThemeID": "firefox-compact-dark@mozilla.org"}.items():
             self.assertEqual(self.prefs[name], value, name)
 
+    def test_developer_settings_of_private_builds_are_off(self):
+        for name in ("devtools.chrome.enabled", "devtools.debugger.remote-enabled", "devtools.console.stdout.chrome",
+                     "browser.dom.window.dump.enabled"):
+            self.assertIs(self.prefs[name], False, name)
+
+    def test_a_real_firefox_keeps_the_note_of_its_uninstaller(self):
+        self.assertIs(self.prefs["browser.disableResetPrompt"], True)
+
     def test_websites_keep_their_own_light_or_dark_choice(self):
         self.assertFalse([name for name in self.prefs if "prefers-color-scheme" in name or "resistFingerprinting" in name])
 

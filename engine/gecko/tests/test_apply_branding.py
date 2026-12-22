@@ -135,8 +135,11 @@ class Overlay(unittest.TestCase):
             options = re.findall(r"^ac_add_options (\S+)", text, re.M)
             for option in ("--with-branding=browser/branding/brizo", "--with-app-name=brizo",
                            "--with-app-basename=Brizo", "--with-distribution-id=io.github.ish4ra",
-                           "--disable-updater", "--disable-crashreporter", "--enable-application=browser"):
+                           "--disable-updater", "--disable-crashreporter", "--enable-application=browser",
+                           "--enable-update-channel=release"):
                 self.assertEqual(options.count(option), 1, option)
+            # It stands for Mozilla's own builds: telemetry upload, terms of use, start at login.
+            self.assertNotIn("MOZILLA_OFFICIAL", text)
             self.assertIn("\nexport MOZ_APP_REMOTINGNAME=brizo\n", text)
             self.assertEqual(set(re.findall(r"@\w+@", text)), {"@TOPSRCDIR@"})
             # Nothing in a mozconfig may weaken the browser or use Mozilla's trademarks.

@@ -11,6 +11,11 @@ ac_add_options --with-app-basename=@PROFILE_NAME@
 ac_add_options --with-distribution-id=@DISTRIBUTION_ID@
 export MOZ_APP_REMOTINGNAME=@REMOTING_NAME@
 
+# Brizo follows Firefox Release. Without this line Firefox takes Brizo for the private build of a
+# Firefox developer. It would then try out unfinished features, and record extended telemetry in
+# memory with a locked setting that neither a default value nor a policy can change.
+ac_add_options --enable-update-channel=release
+
 # Let Mozilla's own tooling fetch the pinned toolchains (clang, rust, cbindgen, nasm, node)
 # exactly as Mozilla's own CI does.
 ac_add_options --enable-bootstrap

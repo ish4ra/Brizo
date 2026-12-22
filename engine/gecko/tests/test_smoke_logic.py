@@ -49,6 +49,12 @@ class Identity(unittest.TestCase):
         for bad in (good + " Brizo/0.1", good.replace("Firefox/", "Brizo/"), good.replace("Firefox/200.0", "Firefox/199.0")):
             self.assertTrue(smoke.check_user_agent(bad, names), bad)
 
+    def test_release_build(self):
+        good = {"update_channel": "release", "developer_menu": False}
+        self.assertEqual(smoke.check_release_build(good), [])
+        for change in ({"update_channel": "default"}, {"update_channel": "nightly"}, {"developer_menu": True}):
+            self.assertEqual(len(smoke.check_release_build({**good, **change})), 1, change)
+
     def test_profile_folders(self):
         root, foreign = smoke.profile_roots(NAMES, "macos", "/Users/x", {})
         self.assertEqual(root, "/Users/x/Library/Application Support/Brizo")
