@@ -29,7 +29,7 @@ Won't work yet (Brizo could add it):
 Works differently:
   - The extension's background runs as a page instead of a service worker. [background]
 
-This is an estimate from the extension's files, compared with Firefox 161.0. Nobody has tried the extension.
+This is an estimate from the extension's files, compared with Firefox 161.0.1. Nobody has tried the extension.
 ```
 
 `--check-amo` first asks addons.mozilla.org for a Firefox edition and stops if there is one.

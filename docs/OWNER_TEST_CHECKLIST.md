@@ -5,7 +5,7 @@ build, opened websites and read its settings. They can't judge what a person see
 macOS and Windows do with a downloaded app. **No platform counts as supported before this list was
 completed on a real device.**
 
-> These builds are for testing only. They are based on Firefox 161.0, which lacks Mozilla's newest
+> These builds are for testing only. They are based on Firefox 161.0.1, which lacks Mozilla's newest
 > security fixes, and they don't update themselves. Don't use them for banking or important accounts.
 
 ## 1. Download
@@ -15,10 +15,11 @@ completed on a real device.**
 
    | Device | Artifact |
    | --- | --- |
-   | M1 Mac | `brizo-0.1.0-alpha-gecko161.0-macos-arm64` |
-   | Windows PC | `brizo-0.1.0-alpha-gecko161.0-windows-x64` |
+   | M1 Mac | `brizo-0.1.0-alpha-gecko161.0.1-macos-arm64` |
+   | Windows PC | `brizo-0.1.0-alpha-gecko161.0.1-windows-x64` |
 
-   If the name ends in `-DIAGNOSTIC-security-unverified`, don't use it.
+   If the name ends in `-DIAGNOSTIC-security-unverified`, or says `gecko161.0-` without the last `.1`, don't use
+   it. The builds of Firefox 161.0 were refused.
 3. Unpack it. Inside are the package and `SHA256SUMS.txt`. Check that the download is complete, in the folder
    with both files:
 
@@ -31,7 +32,7 @@ completed on a real device.**
    Windows (PowerShell). The long number has to match the one in `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash .\brizo-0.1.0-alpha-gecko161.0-windows-x64.zip
+   Get-FileHash .\brizo-0.1.0-alpha-gecko161.0.1-windows-x64.zip
    ```
 
 ## 2. Install and first start
@@ -54,7 +55,7 @@ Leave the protections of macOS and Windows switched on.
 
 - [ ] The Dock or taskbar, the menus and the About window say **Brizo**, not Firefox or Nightly. The icon is a
       blue diamond on a dark background (a placeholder).
-- [ ] The About window shows `0.1.0-alpha (test build)` and `161.0`, and offers no update.
+- [ ] The About window shows `0.1.0-alpha (test build)` and `161.0.1`, and offers no update.
 - [ ] No welcome tour, and no question about the default browser.
 - [ ] Firefox and Brizo can run at the same time. Firefox still has its own bookmarks and settings.
 - [ ] `about:support` › **Profile Folder** opens a folder below
@@ -65,7 +66,7 @@ Leave the protections of macOS and Windows switched on.
 - [ ] `about:support`: **Fission Windows** says *Enabled by default*. **Enterprise Policies** says *Active*.
       Under **Sandbox**, both levels of the content process are 3 (Mac) or 9 (Windows).
 - [ ] `about:policies` lists `DisableTelemetry` and `DisableAppUpdate` as `true`.
-- [ ] `about:config`: `xpinstall.signatures.required` is `true`.
+- [ ] `about:config`: `xpinstall.signatures.required` is `true`, and `toolkit.telemetry.enabled` is `false`.
 - [ ] **Settings › Privacy and security** shows **Strict**. (It also says that your organization manages the
       browser. That is Firefox's text for any browser with built-in rules.)
 - [ ] `https://expired.badssl.com` shows a warning instead of the page. `https://example.com` opens normally.

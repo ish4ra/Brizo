@@ -51,11 +51,10 @@ class BrandJson(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version_and_verified_hash(self):
+        # Every build compares the hash with Mozilla's signed list (fetch-source.sh). What nothing
+        # else would notice is a step back to an older Firefox, with holes that are publicly known.
         pinned = brand.load_upstream()
-        self.assertEqual(pinned["FIREFOX_VERSION"], "161.0")
-        # Read from Mozilla's signed SHA256SUMS in seven earlier build logs (Task 003).
-        self.assertEqual(pinned["FIREFOX_SOURCE_SHA256"],
-                         "c649de11e4dc6266bc905ce4b33eb8672a1947c2e210ec53dce285cb86296a5a")
+        self.assertGreaterEqual([int(n) for n in pinned["FIREFOX_VERSION"].split(".")], [161, 0, 1])
 
     def test_bad_values_are_refused(self):
         for text in ("", "FIREFOX_VERSION=162.0\n", "FIREFOX_VERSION=162.0b1\nFIREFOX_SOURCE_SHA256=" + "a" * 64,
@@ -80,13 +79,13 @@ class Version(unittest.TestCase):
 
 class DerivedNames(unittest.TestCase):
     def test_names(self):
-        names = brand.load()
+        names = brand.derive(brand.load_brand(), {"FIREFOX_VERSION": "200.1", "FIREFOX_SOURCE_SHA256": "0" * 64})
         for key, value in {
                 "WINDOWS_EXE": "brizo.exe", "MACOS_APP": "Brizo.app", "PACKAGE_DIR": "brizo",
-                "MACH_PACKAGE_WINDOWS": "brizo-161.0.en-US.win64.zip",
-                "MACH_PACKAGE_MACOS": "brizo-161.0.en-US.mac.dmg",
-                "MACH_PACKAGE_LINUX": "brizo-161.0.en-US.linux-x86_64.tar.xz",
-                "ARTIFACT_NAME": "brizo-0.1.0-alpha-gecko161.0",
+                "MACH_PACKAGE_WINDOWS": "brizo-200.1.en-US.win64.zip",
+                "MACH_PACKAGE_MACOS": "brizo-200.1.en-US.mac.dmg",
+                "MACH_PACKAGE_LINUX": "brizo-200.1.en-US.linux-x86_64.tar.xz",
+                "ARTIFACT_NAME": "brizo-0.1.0-alpha-gecko200.1",
                 "PROFILE_ROOT_MACOS": "Library/Application Support/Brizo",
                 "PROFILE_ROOT_WINDOWS": "Brizo\\Brizo", "PROFILE_ROOT_LINUX": "brizo/brizo",
                 "DISTRIBUTION_ID": "io.github.ish4ra", "MACOS_BUNDLE_LEAF": "brizo"}.items():

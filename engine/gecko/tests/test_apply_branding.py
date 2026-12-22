@@ -10,6 +10,7 @@ import mock_firefox as mock
 import brand
 
 ab = mock.load_script("apply-branding")
+VERSION = brand.load()["FIREFOX_VERSION"]
 UNOFFICIAL = "browser/branding/unofficial/"
 
 
@@ -17,7 +18,7 @@ class Overlay(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.root)
-        self.tree = mock.create(os.path.join(self.root, "firefox-161.0"), ab)
+        self.tree = mock.create(os.path.join(self.root, "firefox"), ab)
 
     def text(self, name):
         with open(os.path.join(self.tree, *name.split("/")), encoding="latin-1") as f:
@@ -155,8 +156,8 @@ class Overlay(unittest.TestCase):
         self.fails("browser/moz.configure", "Firefox changed this file")
 
     def test_stops_on_another_version(self):
-        self.change("browser/config/version.txt", "161.0", "162.0")
-        self.fails("Firefox 162.0", "161.0")
+        self.change("browser/config/version.txt", VERSION, "999.0")
+        self.fails("Firefox 999.0", VERSION)
 
     def test_stops_when_a_preference_is_gone(self):
         self.change("browser/app/profile/firefox.js", '"browser.tabs.unloadOnLowMemory"', '"browser.tabs.other"')

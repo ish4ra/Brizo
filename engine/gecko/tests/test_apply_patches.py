@@ -33,7 +33,7 @@ class ApplyPatches(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.root)
-        self.src = os.path.join(self.root, "repo", "firefox-161.0")
+        self.src = os.path.join(self.root, "repo", "firefox")
         mock.write(self.src, "dir/a.txt", "one\ntwo\nthree\n")
         self.patches = os.path.join(self.root, "patches")
         self.series("")

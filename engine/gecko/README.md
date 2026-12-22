@@ -100,7 +100,7 @@ from Mozilla's artefact service, pinned by the source tree. Platform SDKs:
 | Platform | SDK source | Why |
 | --- | --- | --- |
 | Linux x64 | Bootstrapped sysroot | Upstream default |
-| macOS arm64 | **Xcode 26.6 on the GitHub `macos-latest` runner** (Apple hardware), passed via `--with-macos-sdk` | Firefox 161 requires SDK ≥ 26.5. Without the flag, bootstrap would download a Mozilla-repackaged Apple SDK, which we avoid for licence reasons. `macos-15-intel` only has Xcode ≤ 26.3 |
+| macOS arm64 | **Xcode 26.6 on the GitHub `macos-latest` runner** (Apple hardware), passed via `--with-macos-sdk` | Firefox 161 requires SDK ≥ 26.5, Firefox 162 already 27.2. Without the flag, bootstrap would download a Mozilla-repackaged Apple SDK, which we avoid for licence reasons. `macos-15-intel` only has Xcode ≤ 26.3 |
 | Windows x64 | **Visual Studio + Windows SDK installed on `windows-latest`**, via `VC_PATH` / `WINDOWSSDKDIR` | Without them, configure bootstraps Mozilla's repackaged `vs` bundle (`build/moz.configure/windows-toolchain.configure`) |
 
 Windows additionally uses Mozilla's official **MozillaBuild** environment from
@@ -226,7 +226,8 @@ only under the name `…-DIAGNOSTIC-security-unverified`.
 ## Maintenance implications
 
 - Every Firefox release (about 4-weekly) and dot release means: verify Mozilla's signed hash,
-  update `VERSION`, run all platforms, smoke test. If Firefox changed a file that Brizo edits,
+  update `VERSION`, run `features/crx-bridge/update_gecko_api.py` on the new source, run all
+  platforms, smoke test. If Firefox changed a file that Brizo edits,
   `prepare-source.sh` stops and names it.
 - Security releases need a fast cold or warm build. See the measured sustainability
   assessment in the results doc.

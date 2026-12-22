@@ -65,7 +65,7 @@ class WindowsPackage(unittest.TestCase):
         code, text = self.collect()
         self.assertEqual(code, 0, text)
         final = NAMES["ARTIFACT_NAME"] + "-windows-x64.zip"
-        self.assertEqual(final, "brizo-0.1.0-alpha-gecko161.0-windows-x64.zip")
+        self.assertEqual(final, f"brizo-0.1.0-alpha-gecko{NAMES['FIREFOX_VERSION']}-windows-x64.zip")
         with open(self.output, encoding="utf-8") as f:
             package = f.read().strip().removeprefix("pkg=")
         self.assertEqual(os.path.basename(package), final)
@@ -95,11 +95,11 @@ class WindowsPackage(unittest.TestCase):
                 self.refused(message)
 
     def test_only_the_expected_file_is_taken(self):
-        self.pack(self.files, "firefox-161.0.en-US.win64.zip")
+        self.pack(self.files, "firefox-200.1.en-US.win64.zip")
         self.refused("not found")
         self.pack(self.files)
-        self.mach_says("D:/obj/dist/firefox-161.0.en-US.win64.zip")
-        self.refused("mach created 'firefox-161.0.en-US.win64.zip'")
+        self.mach_says("D:/obj/dist/firefox-200.1.en-US.win64.zip")
+        self.refused("mach created 'firefox-200.1.en-US.win64.zip'")
 
     def test_damaged_or_tiny_files_are_refused(self):
         os.makedirs(self.dist)

@@ -43,10 +43,11 @@ class Identity(unittest.TestCase):
         self.assertTrue(smoke.check_brand(says("Brizo", "Brizo"), FIREFOX))
 
     def test_user_agent(self):
-        good = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0"
-        self.assertEqual(smoke.check_user_agent(good, NAMES), [])
-        for bad in (good + " Brizo/0.1", good.replace("Firefox/", "Brizo/"), good.replace("Firefox/161.0", "Firefox/160.0")):
-            self.assertTrue(smoke.check_user_agent(bad, NAMES), bad)
+        good = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:200.0) Gecko/20100101 Firefox/200.0"
+        names = {**NAMES, "FIREFOX_VERSION": "200.0.1"}  # the user agent only has the main version
+        self.assertEqual(smoke.check_user_agent(good, names), [])
+        for bad in (good + " Brizo/0.1", good.replace("Firefox/", "Brizo/"), good.replace("Firefox/200.0", "Firefox/199.0")):
+            self.assertTrue(smoke.check_user_agent(bad, names), bad)
 
     def test_profile_folders(self):
         root, foreign = smoke.profile_roots(NAMES, "macos", "/Users/x", {})
@@ -119,7 +120,7 @@ def version_block(**strings):
 
 
 class PackageFiles(unittest.TestCase):
-    INI = "[App]\nVendor=Brizo\nName=Brizo\nRemotingName=brizo\nVersion=161.0\n"
+    INI = f"[App]\nVendor=Brizo\nName=Brizo\nRemotingName=brizo\nVersion={NAMES['FIREFOX_VERSION']}\n"
 
     def setUp(self):
         self.root = tempfile.mkdtemp()

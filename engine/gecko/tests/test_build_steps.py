@@ -99,7 +99,7 @@ class MacPackage(Steps):
     def test_build_then_extract(self):
         code, text = self.build()
         self.assertEqual(code, 0, text)
-        image = "brizo-0.1.0-alpha-gecko161.0-macos-arm64.dmg"
+        image = f"brizo-0.1.0-alpha-gecko{VERSION}-macos-arm64.dmg"
         self.assertEqual(self.read("output"), f"pkg={self.path('out', image)}\n")
         with open(self.path("out", image), "rb") as f:
             self.assertEqual(self.read("out", "SHA256SUMS.txt").split(), [hashlib.sha256(f.read()).hexdigest(), image])

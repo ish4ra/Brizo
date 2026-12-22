@@ -1,5 +1,5 @@
 {
- "firefox": "161.0",
+ "firefox": "161.0.1",
  "apis": {
   "action": {
    "manifest": [3, 3],

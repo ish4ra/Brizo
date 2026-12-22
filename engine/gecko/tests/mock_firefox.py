@@ -1,6 +1,6 @@
 """A tiny stand-in for an unpacked Firefox source tree.
 
-It holds the few lines of Firefox 161.0 that Brizo's scripts replace or look up, written out here
+It holds the few lines of Firefox 161 that Brizo's scripts replace or look up, written out here
 independently of the scripts, plus empty pictures with the right dimensions. It lets the tests run
 in seconds without a 5 GB download. The real tree is checked by every build: apply-branding.py and
 apply-patches.sh stop if a text has changed.
@@ -33,7 +33,7 @@ MPL = ("# This Source Code Form is subject to the terms of the Mozilla Public\n"
        "# file, You can obtain one at http://mozilla.org/MPL/2.0/.\n")
 
 FILES = {
-    "browser/config/version.txt": "161.0\n",
+    "browser/config/version.txt": brand.load_upstream()["FIREFOX_VERSION"] + "\n",
     "browser/moz.configure": (
         'imply_option("MOZ_PROFILE_MIGRATOR", True)\n\n\nimply_option("MOZ_APP_VENDOR", "Mozilla")\n'
         'imply_option("MOZ_APP_ID", "{ec8030f7-c20a-464f-9b0e-13a3a9e97384}")\n'),
@@ -141,7 +141,7 @@ def create(root, apply_branding):
     for name in icons.output_names() + sorted(icons.NOT_SHIPPED):
         write(root, unofficial + name, picture(name))
 
-    # Which preferences and policies exist in Firefox 161.0 was checked against the real source.
+    # Which preferences and policies exist in Firefox was checked against the real source.
     prefs = "".join(f'pref("{name}", true);\n' for name in apply_branding.pref_names())
     write(root, "browser/app/profile/firefox.js", prefs)
     with open(os.path.join(GECKO, "policies", "policies.json"), encoding="utf-8") as f:
