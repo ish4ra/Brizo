@@ -21,8 +21,8 @@ trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux 
 | Part | Content | Status |
 | --- | --- | --- |
 | 1 | MPL-2.0 licence, notices, tagline, D-020 to D-023, docs sync | **Done** |
-| 2 | `brand.json`, branding overlay, placeholder icons, patch pipeline, privacy and dark-first defaults | Next |
-| 3 | Dynamic package names, macOS signing and sccache fixes, extended smoke gate, workflow triggers | Pending |
+| 2 | `brand.json`, branding overlay, placeholder icons, patch pipeline, privacy and dark-first defaults | **Done** (not built in CI yet) |
+| 3 | Dynamic package names, macOS signing and sccache fixes, extended smoke gate, workflow triggers | Next. Until it is done, the packaging and test steps still expect Firefox's names: do not start a build |
 | 4 | `features/crx-bridge/` | Pending |
 | 5 | `features/media-grabber/` | Pending |
 | 6 | CI wiring, local verification, draft PR, macOS + Windows builds started | Pending |

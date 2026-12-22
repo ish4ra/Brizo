@@ -1,0 +1,164 @@
+"""A tiny stand-in for an unpacked Firefox source tree.
+
+It holds the few lines of Firefox 161.0 that Brizo's scripts replace or look up, written out here
+independently of the scripts, plus empty pictures with the right dimensions. It lets the tests run
+in seconds without a 5 GB download. The real tree is checked by every build: apply-branding.py and
+apply-patches.sh stop if a text has changed.
+"""
+import importlib.util
+import json
+import os
+import struct
+import sys
+
+sys.dont_write_bytecode = True
+GECKO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(GECKO))
+sys.path.insert(0, GECKO)
+
+import brand  # noqa: E402
+import generate_placeholder_icons as icons  # noqa: E402
+
+
+def load_script(name):
+    """Import a script whose file name is not a Python identifier."""
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(GECKO, name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+MPL = ("# This Source Code Form is subject to the terms of the Mozilla Public\n"
+       "# License, v. 2.0. If a copy of the MPL was not distributed with this\n"
+       "# file, You can obtain one at http://mozilla.org/MPL/2.0/.\n")
+
+FILES = {
+    "browser/config/version.txt": "161.0\n",
+    "browser/moz.configure": (
+        'imply_option("MOZ_PROFILE_MIGRATOR", True)\n\n\nimply_option("MOZ_APP_VENDOR", "Mozilla")\n'
+        'imply_option("MOZ_APP_ID", "{ec8030f7-c20a-464f-9b0e-13a3a9e97384}")\n'),
+    "browser/app/moz.build": (
+        '    extra_files = [\n        (f"{branding}/document.icns", "Resources/document.icns"),\n'
+        '        (f"{branding}/Assets.car", "Resources/Assets.car"),\n    ]\n'),
+    "browser/app/macbuild/Contents/Info.plist.in": (
+        "\t<key>CFBundleIconFile</key>\n\t<string>firefox.icns</string>\n"
+        "\t<key>CFBundleIconName</key>\n\t<string>AppIcon</string>\n"
+        "\t<key>CFBundleIdentifier</key>\n\t<string>@MOZ_MACBUNDLE_ID@</string>\n"),
+    "browser/installer/package-manifest.in": (
+        "@RESPATH@/document.icns\n@RESPATH@/Assets.car\n@BINPATH@/@MOZ_APP_NAME@.exe\n"
+        "@BINPATH@/firefox.VisualElementsManifest.xml\n@BINPATH@/private_browsing.exe\n\n"
+        "#if defined(DESKTOP_LAUNCHER_ENABLED)\n@BINPATH@/desktop-launcher/desktop-launcher@BIN_SUFFIX@\n"
+        "#endif\n\n#if defined(BUILT_BY_MOZILLA)\n@RESPATH@/distribution/*\n#endif\n"),
+    "browser/branding/branding-common.mozbuild": (
+        '        FINAL_TARGET_FILES[".."] += [\n            "firefox.VisualElementsManifest.xml",\n'
+        '            "private_browsing.VisualElementsManifest.xml",\n        ]\n'),
+    "browser/app/distribution/moz.build": (
+        'DIST_SUBDIR = ""\n\nif CONFIG["BUILT_BY_MOZILLA"]:\n    FINAL_TARGET_FILES.distribution += [\n'
+        '        "distribution.ini",\n    ]\n'),
+    "browser/app/distribution/distribution.ini": (
+        "[Global]\nid=mozilla-official\nversion=1.0\nabout=Mozilla Firefox Official Build"),
+    "browser/app/module.ver": (
+        "WIN32_MODULE_COMPANYNAME=Mozilla Corporation\nWIN32_MODULE_COPYRIGHT=\xa9Firefox and Mozilla "
+        "Developers; available under the MPL 2 license.\nWIN32_MODULE_PRODUCTNAME=@MOZ_APP_DISPLAYNAME@\n"),
+    "browser/app/firefox.exe.manifest": (
+        '<assemblyIdentity\n        name="Firefox"\n        type="win32"\n/>\n'
+        "<description>Firefox</description>\n"
+        '<supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>\n'),
+    "browser/installer/windows/nsis/defines.nsi.in": (
+        '!define AppName               "Firefox"\n!define AppVersion            "@APP_VERSION@"\n'
+        '!define DDEApplication        "Firefox"\n!define AppRegName            "Firefox"\n\n'
+        '!define BrandProductName      "Firefox"\n'),
+    "browser/components/shell/WindowsDefaultBrowser.cpp": (
+        '#include <windows.h>\n\n#define APP_REG_NAME_BASE L"Firefox-"\n'),
+    **{f"toolkit/themes/shared/illustrations/kit-{name}.svg": "<svg><!-- Firefox mascot --></svg>"
+       for name in ("concerned", "happy", "confetti", "holding-lock", "in-circle", "sympathetic")},
+    "browser/themes/shared/sidebar/firefox.svg": "<svg><!-- Firefox logo --></svg>",
+    "browser/themes/shared/icons/window-firefox.svg": "<svg><!-- Firefox logo --></svg>",
+    "browser/themes/shared/privatebrowsing/fox-tail.svg": "<svg><!-- Firefox logo --></svg>",
+    "toolkit/locales/en-US/toolkit/branding/brandings.ftl": (
+        "-mozilla-vpn-brand-name = Mozilla VPN\n-screenshots-brand-name = Firefox Screenshots\n"
+        "-translations-brand-name = Firefox Translations\n-relay-brand-name = Firefox Relay\n"
+        "-firefox-suggest-brand-name = Firefox Suggest\n-firefox-home-brand-name = Firefox Home\n"
+        "-firefoxview-brand-name = Firefox View\n-firefoxlabs-brand-name = Firefox Labs\n"),
+}
+
+BRANDING_TEXTS = {
+    "moz.build": 'DIRS += ["content", "locales"]\n',
+    "configure.sh": MPL + "\nMOZ_APP_DISPLAYNAME=Nightly\nMOZ_MACBUNDLE_ID=nightlyunofficial\n",
+    "branding.nsi": (
+        MPL + "\n# NSIS branding defines for unofficial builds.\n"
+        '!define BrandFullNameInternal "Mozilla Developer Preview"\n'
+        '!define BrandFullName         "Mozilla Developer Preview"\n'
+        '!define CompanyName           "mozilla.org"\n'
+        '!define URLInfoAbout          "https://www.mozilla.org"\n'
+        '!define HelpLink              "https://support.mozilla.org"\n'
+        '!define URLStubDownloadX86 "https://download.mozilla.org/?os=win&product=firefox-latest"\n'
+        '!define CertNameDownload   "Mozilla Corporation"\n'),
+    "content/moz.build": 'JAR_MANIFESTS += ["jar.mn"]\n',
+    "content/jar.mn": "browser.jar:\n  content/branding/about.png\n",
+    "content/aboutDialog.css": "#aboutDialogContainer { background-color: #130829; }\n",
+    "content/about-wordmark.svg": '<svg xmlns="http://www.w3.org/2000/svg"><path d="m0 0"/></svg>\n',
+    "content/firefox-wordmark.svg": '<svg xmlns="http://www.w3.org/2000/svg"><path d="m1 1"/></svg>\n',
+    "locales/moz.build": 'JAR_MANIFESTS += ["jar.mn"]\n',
+    "locales/jar.mn": "[localization] @AB_CD@.jar:\n",
+    "locales/en-US/brand.ftl": MPL + "\n-brand-short-name = Nightly\n",
+    "locales/en-US/brand.properties": MPL + "\nbrandShortName=Nightly\n",
+    "pref/firefox-branding.js": 'pref("app.update.url.manual", "https://nightly.mozilla.org");\n',
+    "firefox.VisualElementsManifest.xml": "<Application BackgroundColor='#14171a'/>\n",
+    "private_browsing.VisualElementsManifest.xml": "<Application BackgroundColor='#14171b'/>\n",
+    "stubinstaller/installing_page.css": "body {}\n",
+    "stubinstaller/profile_cleanup_page.css": "body {}\n",
+    "dsstore": "Nightly.app",
+}
+
+
+def picture(name):
+    """The first bytes of an image file, with Firefox's dimensions and nothing else."""
+    if name in icons.PNG_FILES:
+        _, width, height = icons.PNG_FILES[name]
+        return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", width, height)
+    if name in icons.BMP_FILES:
+        return b"BM" + bytes(16) + struct.pack("<ii", *icons.BMP_FILES[name])
+    if name in icons.ICO_FILES:
+        sizes = icons.ICO_FILES[name][1]
+        return struct.pack("<HHH", 0, 1, len(sizes)) + b"".join(bytes([n % 256]) + bytes(15) for n in sizes)
+    return b"upstream artwork"
+
+
+def write(root, name, data):
+    path = os.path.join(root, *name.split("/"))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data if isinstance(data, bytes) else data.encode("latin-1"))
+
+
+def create(root, apply_branding):
+    for name, text in FILES.items():
+        write(root, name, text)
+    unofficial = "browser/branding/unofficial/"
+    for name, text in BRANDING_TEXTS.items():
+        write(root, unofficial + name, text)
+    for name in icons.output_names() + sorted(icons.NOT_SHIPPED):
+        write(root, unofficial + name, picture(name))
+
+    # Which preferences and policies exist in Firefox 161.0 was checked against the real source.
+    prefs = "".join(f'pref("{name}", true);\n' for name in apply_branding.pref_names())
+    write(root, "browser/app/profile/firefox.js", prefs)
+    with open(os.path.join(GECKO, "policies", "policies.json"), encoding="utf-8") as f:
+        policies = json.load(f)["policies"]
+    schema = {name: {"properties": {key: {} for key in value}} if isinstance(value, dict) else {}
+              for name, value in policies.items()}
+    write(root, apply_branding.POLICY_SCHEMA, json.dumps({"properties": schema}))
+    return root
+
+
+def contents(root):
+    """{relative path: bytes} of a folder, without the bookkeeping in .brizo/."""
+    found = {}
+    for base, folders, names in os.walk(root):
+        folders[:] = [f for f in folders if f != ".brizo"]
+        for name in names:
+            path = os.path.join(base, name)
+            with open(path, "rb") as f:
+                found[os.path.relpath(path, root).replace(os.sep, "/")] = f.read()
+    return found

@@ -17,9 +17,6 @@ permissions:
   contents: read
   actions: read
 
-env:
-  FIREFOX_VERSION: "161.0"
-
 jobs:
   upload-roundtrip:
     strategy:
@@ -97,7 +94,7 @@ jobs:
           python-version: "3.12"
       - name: Fetch and verify official Firefox
         run: |
-          engine/gecko/fetch-official-binary.sh "$FIREFOX_VERSION" "$RUNNER_TEMP/official"
+          engine/gecko/fetch-official-binary.sh "$(python -B engine/gecko/brand.py get FIREFOX_VERSION)" "$RUNNER_TEMP/official"
           pip install --quiet "websockets==15.0.1"
           engine/gecko/host-sandbox-facts.sh | tee "$RUNNER_TEMP/host-facts.txt"
       - name: Smoke v2 on official Firefox, WITHOUT AppArmor profile

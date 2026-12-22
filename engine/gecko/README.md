@@ -1,20 +1,68 @@
-# Gecko build experiment (Task 003)
+# Brizo's Gecko build
 
-**Experimental feasibility builds only.** This directory builds **unmodified,
-unbranded Firefox** from official source on free GitHub-hosted runners, to
-measure whether Brizo can build and maintain a Gecko-based browser at zero cost.
-It is not the Brizo browser and not a release. Measured results are in
-[`docs/research/GECKO_BUILD_EXPERIMENT.md`](../../docs/research/GECKO_BUILD_EXPERIMENT.md).
+This directory turns Mozilla's official Firefox source into **Brizo**. No Firefox source is
+stored here: every build downloads it, verifies it, and applies Brizo's changes to it.
 
-## Upstream pin
+It began as the Task 003 experiment, which built unmodified Firefox 161.0 on free
+GitHub-hosted runners ([results](../../docs/research/GECKO_BUILD_EXPERIMENT.md)).
+**No Brizo-branded build has passed CI or been tested on a device yet.** Builds are for the
+owner's own testing. They are not releases.
 
-| Item | Value |
+## Names and versions: two files
+
+| File | Holds |
 | --- | --- |
-| Product | Firefox (Release channel) |
-| Version | **161.0** |
-| Upstream tag | `FIREFOX_161_0_RELEASE` (github.com/mozilla-firefox/firefox) |
-| Why | Newest *tagged* release on 2026-11-25. `release` already carries 161.0.1, but that was not yet tagged as released. Release is security-supported until the next dot or major release |
-| Next step | Bump `FIREFOX_VERSION` in the three workflows for each new release (see "Maintenance") |
+| [`brand.json`](brand.json) | App, vendor, binary, profile and bundle names, and Brizo's own version |
+| [`VERSION`](VERSION) | The Firefox Release that is built, and Mozilla's SHA-256 of its source |
+
+[`brand.py`](brand.py) reads both and derives every other name (`brizo.exe`, `Brizo.app`, package
+names, profile folders). Renaming the browser means editing `brand.json` only. It refuses
+Mozilla's own names. The user agent deliberately keeps saying `Firefox/<version>`, so that
+websites work and Brizo users don't stand out.
+
+## What Brizo changes in Firefox
+
+`prepare-source.sh <source> <platform>` runs on every platform after unpacking and before
+configure. Every step stops the build if Firefox changed something it relies on.
+
+| Step | What it does |
+| --- | --- |
+| [`apply-patches.sh`](apply-patches.sh) | Applies the files listed in [`patches/series`](patches/series). An empty list is fine; a patch that doesn't apply completely stops the build |
+| [`apply-branding.py`](apply-branding.py) | Copies Firefox's `unofficial` branding to `browser/branding/brizo`, puts Brizo's texts ([`branding/brizo/`](branding/brizo)) and generated icons on top, makes a few exact text replacements in build files, and adds the defaults below |
+| [`generate_placeholder_icons.py`](generate_placeholder_icons.py) | Draws neutral placeholder icons (nested diamonds in Brizo's palette) in every format Firefox needs. The provisional sailboat is **not** used in builds (D-023) |
+| `mozconfig.common` + `mozconfig.<platform>` | Build options. Mozilla's updater and crash reporter are not built |
+
+Brizo keeps its data apart from Firefox: `~/Library/Application Support/Brizo` (macOS),
+`%APPDATA%\Brizo\Brizo` (Windows), `~/.config/brizo/brizo` (Linux).
+
+## Default settings
+
+| Setting | Where | Can the user change it? |
+| --- | --- | --- |
+| Telemetry off | [`policies.json`](policies/policies.json), [`brizo-defaults.js`](prefs/brizo-defaults.js) | No (locked by policy) |
+| Mozilla's updater, studies and remote experiments off | `policies.json`, `brizo-defaults.js` | No |
+| Sponsored content, stories, account, VPN and other promotions off; no welcome tour | both | Yes |
+| Enhanced Tracking Protection **Strict** | [patch 0001](patches/0001-default-to-strict-tracking-protection.patch). Firefox ignores a plain default value for this, and a policy would lock it | Yes |
+| Global Privacy Control | `brizo-defaults.js` | Yes |
+| Background tabs are unloaded when memory runs low | `brizo-defaults.js` | Yes |
+| Dark browser interface | `brizo-defaults.js` (Gecko's built-in dark theme) | Yes |
+| **uBlock Origin**, Mozilla-signed, from addons.mozilla.org | `policies.json` (`normal_installed`) | Can be switched off, not removed |
+
+uBlock Origin is downloaded in the background on first launch. Without a network connection the
+browser starts normally and tries again at the next start. It doesn't run in private windows until the user
+allows that, as with any add-on.
+
+**Security is not negotiable here.** The sandbox, site isolation, certificate checks and add-on
+signature checks stay as Firefox ships them. `tests/test_defaults.py` fails if a default or
+policy touches them.
+
+### Known gaps
+
+- Settings shows "Your browser is being managed by your organization", because Firefox says that
+  whenever a policy file is active.
+- Google Safe Browsing (phishing and malware warnings) needs an API key of Brizo's own. Without
+  one, those lists are not loaded. Tracker blocking doesn't depend on it.
+- Firefox's fox mascot still appears in some less common places.
 
 ## Source acquisition (no upstream code is committed here)
 
@@ -22,13 +70,11 @@ It is not the Brizo browser and not a release. Measured results are in
 `archive.mozilla.org` and verifies it in a chain:
 1. import `KEY` (Mozilla's release signing key published next to the release),
 2. `gpg --verify SHA256SUMS.asc SHA256SUMS`,
-3. compare the tarball's SHA-256 with its `SHA256SUMS` line.
+3. compare the signed hash with the one pinned in `VERSION`,
+4. compare the tarball's SHA-256 with it.
 
-It fails closed on any mismatch. The tarball (0.77 GiB) is unpacked inside the
-runner only. Only Brizo's scripts, mozconfigs and workflows are in git.
-
-> Hardening backlog: pin Mozilla's signing-key fingerprint in the repository
-> instead of trusting the `KEY` file fetched alongside the release.
+It stops on any mismatch. The tarball (0.77 GiB) is unpacked inside the
+runner only. Only Brizo's own files are in git.
 
 ## Toolchains
 
@@ -47,17 +93,15 @@ Windows additionally uses Mozilla's official **MozillaBuild** environment from
 
 ## Build configuration
 
-`mozconfig.<platform>`: `--enable-application=browser`, `--enable-bootstrap`,
-`--with-ccache=sccache`, `--disable-tests`. Everything else is upstream default
-(optimised, non-debug). **No security feature is disabled.** The content
-sandbox, site isolation (Fission), certificate validation and update signature
-code are untouched. `--disable-tests` only skips test-only binaries.
-Branding: no `--enable-official-branding`, so Mozilla's *unofficial* branding is
-used, as required for third-party builds by Mozilla's trademark policy.
+`mozconfig.common` holds what all platforms share: Brizo's branding, `--enable-bootstrap`,
+`--disable-updater`, `--disable-crashreporter`, `--disable-tests`. `mozconfig.<platform>` adds
+the target and the compiler cache. Everything else is upstream default (optimised,
+non-debug). **No security feature is disabled.** `--disable-tests` only skips test-only
+binaries. Mozilla's official branding is never used, as its trademark policy requires for
+third-party builds.
 
-**Experimental vs production:** a production Brizo build would add Brizo
-branding, PGO/LTO, a Brizo update channel and signing key, crash-report
-handling, and Brizo patches. None of that is here.
+**Not here yet:** PGO/LTO, an update channel with its own signing key, crash reports, and
+signed packages.
 
 ## Runners (all standard, free for public repositories)
 
@@ -113,9 +157,9 @@ before re-running a configuration.
 
 ## Maintenance implications
 
-- Every Firefox release (about 4-weekly) and dot release means: bump the version, run
-  all platforms, smoke test. The workload is mostly CI time while Brizo has no patches.
-- Once Brizo patches exist, each release also needs a rebase (Zen/LibreWolf model).
+- Every Firefox release (about 4-weekly) and dot release means: verify Mozilla's signed hash,
+  update `VERSION`, run all platforms, smoke test. If Firefox changed a file that Brizo edits,
+  `prepare-source.sh` stops and names it.
 - Security releases need a fast cold or warm build. See the measured sustainability
   assessment in the results doc.
 
@@ -124,7 +168,8 @@ before re-running a configuration.
 | File | Purpose |
 | --- | --- |
 | `fetch-source.sh` | Download and verify official source |
-| `mozconfig.*` | Per-platform build configuration |
+| `prepare-source.sh` | Turn it into Brizo (see above) |
+| `tests/` | Offline tests: `python3 -B -m unittest discover -s engine/gecko/tests` |
 | `step.sh` | Time each step into `timings.csv` |
 | `monitor.sh` / `monitor.py` | 15-second RAM/disk/load sampler (Linux / portable) |
 | `smoke_test.py` | Headless WebDriver BiDi smoke test of the packaged build |

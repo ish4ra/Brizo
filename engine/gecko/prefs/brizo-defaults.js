@@ -1,0 +1,66 @@
+// ---------------------------------------------------------------------------------------------
+// Brizo defaults (engine/gecko/prefs/brizo-defaults.js in the Brizo repository).
+//
+// These are default values: every one of them can be changed in Settings or about:config, and a
+// user's own choice always wins. Settings that must hold on every start are in
+// engine/gecko/policies/policies.json instead.
+//
+// Never set anything here that weakens the sandbox, site isolation, certificate checks or
+// add-on signature checks. engine/gecko/tests/test_defaults.py enforces that.
+// ---------------------------------------------------------------------------------------------
+
+// Telemetry: nothing is collected for upload, and nothing is sent.
+pref("datareporting.policy.dataSubmissionEnabled", false);
+pref("datareporting.healthreport.uploadEnabled", false);
+pref("datareporting.usage.uploadEnabled", false);
+pref("toolkit.telemetry.enabled", false);
+pref("toolkit.telemetry.unified", false);
+pref("toolkit.telemetry.archive.enabled", false);
+pref("toolkit.telemetry.newProfilePing.enabled", false);
+pref("toolkit.telemetry.firstShutdownPing.enabled", false);
+pref("toolkit.telemetry.shutdownPingSender.enabled", false);
+pref("toolkit.telemetry.bhrPing.enabled", false);
+pref("toolkit.telemetry.user_characteristics_ping.opt-out", true);
+pref("browser.newtabpage.activity-stream.telemetry.privatePing.enabled", false);
+
+// Studies and remote experiments.
+pref("app.normandy.enabled", false);
+pref("app.shield.optoutstudies.enabled", false);
+pref("nimbus.rollouts.enabled", false);
+
+// Sponsored content and recommendations. The new tab page starts without shortcut tiles: Firefox
+// loads its default ones, some of them promotions, from Mozilla's servers.
+pref("browser.topsites.contile.enabled", false);
+pref("browser.topsites.useRemoteSetting", false);
+pref("browser.newtabpage.activity-stream.default.sites", "");
+pref("browser.discovery.enabled", false);
+pref("extensions.htmlaboutaddons.recommendations.enabled", false);
+pref("extensions.getAddons.showPane", false);
+
+// Mozilla account, VPN and product promotions. Sync works again after setting
+// identity.fxaccounts.enabled to true in about:config.
+pref("identity.fxaccounts.enabled", false);
+pref("browser.vpn_promo.enabled", false);
+pref("browser.promo.pin.enabled", false);
+pref("browser.promo.relay.enabled", false);
+pref("browser.contentblocking.report.show_mobile_app", false);
+pref("browser.contentblocking.report.hide_vpn_banner", true);
+pref("browser.contentblocking.report.lockwise.enabled", false);
+
+// First start: no welcome tour and no question about the default browser.
+pref("browser.aboutwelcome.enabled", false);
+pref("browser.shell.checkDefaultBrowser", false);
+
+// Privacy: send the Global Privacy Control signal. Strict tracking protection cannot be switched
+// on with a default value; patches/0001-default-to-strict-tracking-protection.patch does it.
+pref("privacy.globalprivacycontrol.enabled", true);
+
+// Memory: unload background tabs when the system runs low. The response mask is 0 in Firefox
+// Release on macOS, which would leave tab unloading there without a trigger.
+pref("browser.tabs.unloadOnLowMemory", true);
+pref("browser.lowMemoryResponseMask", 3);
+
+// Dark browser interface, with Gecko's built-in dark theme. Websites are not recoloured. As in
+// Firefox with this theme, sites that offer a dark version are told that dark is preferred;
+// Settings > Appearance changes that.
+pref("extensions.activeThemeID", "firefox-compact-dark@mozilla.org");

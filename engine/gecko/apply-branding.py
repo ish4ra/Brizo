@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""Turn an unpacked Firefox source tree into the source tree of Brizo.
+
+    apply-branding.py <source-dir> [<platform>]
+
+Everything that Brizo changes without a patch happens here:
+  1. a branding folder, copied from Firefox's own "unofficial" branding, with Brizo's texts from
+     branding/brizo/ and generated placeholder icons on top, also in place of Firefox's logo in
+     the browser's own pages;
+  2. small, exact text replacements in Firefox's build files (EDITS below);
+  3. Brizo's default preferences, policies and distribution.ini;
+  4. <source-dir>/mozconfig, if a platform is given (mozconfig.common + mozconfig.<platform>).
+
+All names come from brand.json. The result is the same for every run, and running it again on the
+same tree is safe. If Firefox changes a text that Brizo replaces, or drops a preference or policy
+that Brizo relies on, this script stops instead of building something half Brizo, half Firefox.
+Python standard library only.
+"""
+import json
+import os
+import re
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import brand  # noqa: E402
+import generate_placeholder_icons as icons  # noqa: E402
+
+UPSTREAM_BRANDING = "browser/branding/unofficial"
+POLICY_SCHEMA = "browser/components/enterprisepolicies/schemas/policies-schema.json"
+# Firefox 161 has no brand.dtd any more. The template is only used if upstream still has the file.
+ONLY_IF_UPSTREAM_HAS_IT = {"locales/en-US/brand.dtd"}
+PLATFORMS = ("linux-x64", "macos-arm64", "windows-x64")
+
+
+class OverlayError(Exception):
+    pass
+
+
+def edits(v):
+    """Exact replacements in Firefox's own files: {path: [(old, new), ...]}."""
+    tile = '            "{}.VisualElementsManifest.xml",\n'
+    return {
+        # The vendor name decides where profiles are stored. The user agent keeps saying Firefox,
+        # so that websites work and Brizo users do not stand out.
+        "browser/moz.configure": [
+            ('imply_option("MOZ_APP_VENDOR", "Mozilla")\n',
+             f'imply_option("MOZ_APP_VENDOR", "{v["VENDOR"]}")\n'
+             f'imply_option("MOZ_APP_UA_NAME", "{v["USER_AGENT_NAME"]}")\n')],
+        # Assets.car is a compiled macOS icon catalogue with Mozilla's artwork. Without it and
+        # without CFBundleIconName, macOS uses firefox.icns, which is Brizo's placeholder icon.
+        "browser/app/moz.build": [
+            ('        (f"{branding}/Assets.car", "Resources/Assets.car"),\n', "")],
+        "browser/app/macbuild/Contents/Info.plist.in": [
+            ("\t<key>CFBundleIconName</key>\n\t<string>AppIcon</string>\n", "")],
+        "browser/installer/package-manifest.in": [
+            ("@RESPATH@/Assets.car\n", ""),
+            # Windows looks for <program name>.VisualElementsManifest.xml.
+            ("@BINPATH@/firefox.VisualElementsManifest.xml\n",
+             "@BINPATH@/@MOZ_APP_NAME@.VisualElementsManifest.xml\n"),
+            # A small program that downloads and installs Mozilla Firefox.
+            ("#if defined(DESKTOP_LAUNCHER_ENABLED)\n"
+             "@BINPATH@/desktop-launcher/desktop-launcher@BIN_SUFFIX@\n#endif\n", ""),
+            ("#if defined(BUILT_BY_MOZILLA)\n@RESPATH@/distribution/*\n#endif\n",
+             "@RESPATH@/distribution/*\n")],
+        "browser/branding/branding-common.mozbuild": [
+            (tile.format("firefox") + tile.format("private_browsing"),
+             # The build system insists on sorted lists.
+             "".join(tile.format(name) for name in sorted((v["BINARY_NAME"], "private_browsing"))))],
+        # Package policies.json and distribution.ini.
+        "browser/app/distribution/moz.build": [
+            ('if CONFIG["BUILT_BY_MOZILLA"]:\n    FINAL_TARGET_FILES.distribution += [\n'
+             '        "distribution.ini",\n    ]\n',
+             'FINAL_TARGET_FILES.distribution += [\n    "distribution.ini",\n    "policies.json",\n]\n')],
+        # File properties of the Windows program.
+        "browser/app/module.ver": [
+            ("WIN32_MODULE_COMPANYNAME=Mozilla Corporation\n",
+             f"WIN32_MODULE_COMPANYNAME={v['VENDOR']}\n"),
+            ("Firefox and Mozilla Developers; available under the MPL 2 license.\n",
+             f"Firefox and Mozilla Developers, and the {v['APP_NAME']} project; "
+             "available under the MPL 2 license.\n")],
+        # Names in the Windows registry. AppName has to match application.ini, and AppRegName has
+        # to match APP_REG_NAME_BASE.
+        "browser/installer/windows/nsis/defines.nsi.in": [
+            ('!define AppName               "Firefox"\n',
+             f'!define AppName               "{v["PROFILE_NAME"]}"\n'),
+            ('!define DDEApplication        "Firefox"\n',
+             f'!define DDEApplication        "{v["PROFILE_NAME"]}"\n'),
+            ('!define AppRegName            "Firefox"\n',
+             f'!define AppRegName            "{v["PROFILE_NAME"]}"\n'),
+            ('!define BrandProductName      "Firefox"\n',
+             f'!define BrandProductName      "{v["SHORT_NAME"]}"\n')],
+        "browser/components/shell/WindowsDefaultBrowser.cpp": [
+            ('#define APP_REG_NAME_BASE L"Firefox-"\n',
+             f'#define APP_REG_NAME_BASE L"{v["PROFILE_NAME"]}-"\n')],
+        # Features that are part of the browser. Names of Mozilla's own services stay.
+        "toolkit/locales/en-US/toolkit/branding/brandings.ftl": [
+            (f"\n-{term}-brand-name = Firefox {feature}\n", f"\n-{term}-brand-name = {v['SHORT_NAME']} {feature}\n")
+            for term, feature in (("firefox-home", "Home"), ("firefoxview", "View"), ("firefox-suggest", "Suggest"),
+                                  ("firefoxlabs", "Labs"), ("screenshots", "Screenshots"),
+                                  ("translations", "Translations"))],
+    }
+
+
+def branding_edits(v):
+    """Exact replacements inside the copied branding folder."""
+    return {
+        "branding.nsi": [
+            ('!define BrandFullNameInternal "Mozilla Developer Preview"\n',
+             f'!define BrandFullNameInternal "{v["APP_NAME"]}"\n'),
+            ('!define BrandFullName         "Mozilla Developer Preview"\n',
+             f'!define BrandFullName         "{v["APP_NAME"]}"\n'),
+            ('!define CompanyName           "mozilla.org"\n',
+             f'!define CompanyName           "{v["VENDOR"]}"\n'),
+            ('!define URLInfoAbout          "https://www.mozilla.org"\n',
+             f'!define URLInfoAbout          "{v["HOMEPAGE_URL"]}"\n'),
+            ('!define HelpLink              "https://support.mozilla.org"\n',
+             f'!define HelpLink              "{v["SUPPORT_URL"]}"\n')],
+    }
+
+
+# --------------------------------------------------------------- small tools
+
+def read(path):
+    # Latin-1 maps every byte to one character and back. module.ver is not UTF-8.
+    with open(path, encoding="latin-1", newline="") as f:
+        return f.read()
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="latin-1", newline="") as f:
+        f.write(text)
+
+
+def replace_once(text, old, new, name):
+    if text.count(old) != 1:
+        first = old.strip().splitlines()[0].strip()
+        raise OverlayError(f"{name}: expected this text exactly once, found it {text.count(old)} "
+                           f"times: {first!r}. Firefox changed this file; review the edit.")
+    return text.replace(old, new)
+
+
+def render(text, values, name):
+    """Fill in @KEY@. @TOPSRCDIR@ belongs to Firefox's build system and stays."""
+    def value(match):
+        key = match.group(1)
+        if key == "TOPSRCDIR":
+            return match.group(0)
+        if key not in values:
+            raise OverlayError(f"{name}: unknown placeholder @{key}@")
+        return values[key]
+    return re.sub(r"@([A-Z][A-Z_]+)@", value, text)
+
+
+def template(path, values):
+    return render(read(path), values, os.path.relpath(path, HERE))
+
+
+def files_below(folder):
+    for base, folders, names in os.walk(folder):
+        folders.sort()
+        for name in sorted(names):
+            yield os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
+
+
+class Tree:
+    """The Firefox source. Files that Brizo edits are first copied to .brizo/, so that a second
+    run starts from Firefox's version again and gives the same result."""
+
+    def __init__(self, root, values):
+        self.root, self.values = os.path.abspath(root), values
+
+    def path(self, name):
+        return os.path.join(self.root, *name.split("/"))
+
+    def upstream(self, name):
+        kept = self.path(".brizo/upstream/" + name)
+        if not os.path.exists(kept):
+            if not os.path.isfile(self.path(name)):
+                raise OverlayError(f"{name}: not in this Firefox source tree")
+            os.makedirs(os.path.dirname(kept), exist_ok=True)
+            shutil.copyfile(self.path(name), kept)
+        return read(kept)
+
+    def edit(self, name, replacements):
+        text = self.upstream(name)
+        for old, new in replacements:
+            text = replace_once(text, old, new, name)
+        write(self.path(name), text)
+
+
+# --------------------------------------------------------------------- steps
+
+def check_version(tree):
+    found = read(tree.path("browser/config/version.txt")).strip()
+    if found != tree.values["FIREFOX_VERSION"]:
+        raise OverlayError(f"this is Firefox {found}, but VERSION asks for "
+                           f"{tree.values['FIREFOX_VERSION']}")
+
+
+def make_branding(tree):
+    v = tree.values
+    source, target = tree.path(UPSTREAM_BRANDING), tree.path(v["BRANDING_DIR"])
+    if not os.path.isdir(source):
+        raise OverlayError(f"{UPSTREAM_BRANDING}: not in this Firefox source tree")
+    shutil.rmtree(target, ignore_errors=True)
+    shutil.copytree(source, target)
+    before = {name: read(os.path.join(target, name)) for name in files_below(target)}
+
+    templates = os.path.join(HERE, "branding", "brizo")
+    for name in files_below(templates):
+        if name not in before:
+            if name in ONLY_IF_UPSTREAM_HAS_IT:
+                continue
+            raise OverlayError(f"{UPSTREAM_BRANDING}/{name}: gone from Firefox; "
+                               "check whether Brizo still needs its version")
+        write(os.path.join(target, name), template(os.path.join(templates, name), v))
+    for name, replacements in branding_edits(v).items():
+        text = read(os.path.join(target, name))
+        for old, new in replacements:
+            text = replace_once(text, old, new, name)
+        write(os.path.join(target, name), text)
+
+    written = icons.generate(target)
+    prefs = os.path.join(target, "pref", "firefox-branding.js")
+    write(prefs, read(prefs) + "\n" + read(os.path.join(HERE, "prefs", "brizo-defaults.js")))
+    os.rename(os.path.join(target, "firefox.VisualElementsManifest.xml"),
+              os.path.join(target, v["BINARY_NAME"] + ".VisualElementsManifest.xml"))
+    check_branding(target, before)
+    return len(written)
+
+
+# Files of the copied branding folder that keep Mozilla's version, with the reason.
+UNCHANGED = {
+    "moz.build", "content/moz.build", "content/jar.mn", "locales/moz.build", "locales/jar.mn",  # build rules
+    "stubinstaller/installing_page.css", "stubinstaller/profile_cleanup_page.css",  # not shipped
+    "dsstore",  # icon positions in Mozilla's DMG window; Brizo makes its own DMG
+} | icons.NOT_SHIPPED
+MOZILLA_NAME = re.compile(r"Nightly|Mozilla Developer Preview|Mozilla Corporation|(?<!@)mozilla\.org|"
+                          r"firefox\.com", re.I)  # "@mozilla.org" ends the id of a built-in add-on
+# Lines that may name Mozilla: licence headers, and settings of the stub installer (not built).
+MAY_NAME_MOZILLA = re.compile(r"mozilla\.org/MPL/2\.0|^!define (URLStub|URLManual|URLSystem|Cert)|^#", re.I)
+
+
+def check_branding(target, before):
+    """Nothing of Mozilla's artwork or product names may be left in the branding folder."""
+    problems = []
+    for name, old in before.items():
+        path = os.path.join(target, name)
+        if name in UNCHANGED or not os.path.exists(path):
+            continue
+        text = read(path)
+        if text == old:
+            problems.append(f"{name}: still Mozilla's version")
+        if not name.endswith(icons.IMAGE_TYPES):
+            problems += [f"{name}: {line.strip()}" for line in text.splitlines()
+                         if MOZILLA_NAME.search(line) and not MAY_NAME_MOZILLA.search(line)]
+    if problems:
+        raise OverlayError("Mozilla branding left over:\n  " + "\n  ".join(problems))
+
+
+def replace_glyphs(tree):
+    for name, drawing in icons.INTERFACE_FILES.items():
+        tree.upstream(name)
+        write(tree.path(name), drawing.decode())
+
+
+def add_windows_manifest(tree):
+    """config/create_rc.py embeds <program>.manifest only if it exists, and says nothing if not.
+    Without it Windows would treat the browser as an old program (no modern controls, wrong
+    Windows version), so it has to exist under Brizo's program name."""
+    app = tree.values["APP_NAME"]
+    text = read(tree.path("browser/app/firefox.exe.manifest"))
+    text = replace_once(text, 'name="Firefox"\n', f'name="{app}"\n', "firefox.exe.manifest")
+    text = replace_once(text, "<description>Firefox</description>\n",
+                        f"<description>{app}</description>\n", "firefox.exe.manifest")
+    write(tree.path(f"browser/app/{tree.values['WINDOWS_EXE']}.manifest"), text)
+
+
+def add_distribution(tree):
+    folder = "browser/app/distribution/"
+    tree.upstream(folder + "distribution.ini")
+    write(tree.path(folder + "distribution.ini"),
+          template(os.path.join(HERE, "policies", "distribution.ini"), tree.values))
+    policies = read(os.path.join(HERE, "policies", "policies.json"))
+    known = json.loads(read(tree.path(POLICY_SCHEMA)))["properties"]
+    for name, value in json.loads(policies)["policies"].items():
+        if name not in known:
+            raise OverlayError(f"policies.json: Firefox no longer has the policy {name}")
+        inner = known[name].get("properties")
+        if isinstance(value, dict) and inner and name != "ExtensionSettings":
+            if unknown := sorted(set(value) - set(inner)):
+                raise OverlayError(f"policies.json: {name} no longer has {', '.join(unknown)}")
+    write(tree.path(folder + "policies.json"), policies)
+
+
+PREF_FOLDERS = ("browser/app/profile", "browser/base/content", "browser/components", "browser/modules",
+                "modules/libpref/init", "toolkit/components", "toolkit/mozapps/extensions")
+PREF_SOURCES = (".js", ".mjs", ".yaml", ".cpp", ".h", ".rs")
+
+
+def pref_names():
+    text = read(os.path.join(HERE, "prefs", "brizo-defaults.js"))
+    return re.findall(r'^pref\("([^"]+)"', text, re.M)
+
+
+def check_prefs(tree):
+    """Every default that Brizo sets must still mean something to this Firefox version. A renamed
+    preference would otherwise switch a privacy default off without anyone noticing."""
+    missing = {name: re.compile(rf'"{re.escape(name)}"|^- name: {re.escape(name)}$', re.M)
+               for name in pref_names()}
+    for folder in PREF_FOLDERS:
+        for base, folders, names in os.walk(tree.path(folder)):
+            folders[:] = [f for f in folders if f not in ("test", "tests", "docs")]
+            for name in names:
+                if name.endswith(PREF_SOURCES) and missing:
+                    text = read(os.path.join(base, name))
+                    for pref in [p for p, used in missing.items() if p in text and used.search(text)]:
+                        del missing[pref]
+    if missing:
+        raise OverlayError("prefs/brizo-defaults.js: Firefox no longer knows " + ", ".join(sorted(missing)))
+
+
+def write_mozconfig(tree, platform):
+    parts = [template(os.path.join(HERE, "mozconfig." + part), tree.values) for part in ("common", platform)]
+    write(tree.path("mozconfig"), "\n".join(parts))
+
+
+def apply(source, platform=None, values=None):
+    tree = Tree(source, values or brand.load())
+    if platform is not None and platform not in PLATFORMS:
+        raise OverlayError(f"unknown platform {platform!r}; use one of {', '.join(PLATFORMS)}")
+    check_version(tree)
+    check_prefs(tree)
+    count = make_branding(tree)
+    changes = edits(tree.values)
+    for name, replacements in changes.items():
+        tree.edit(name, replacements)
+    replace_glyphs(tree)
+    add_windows_manifest(tree)
+    add_distribution(tree)
+    if platform:
+        write_mozconfig(tree, platform)
+    return (f"{tree.values['APP_NAME']} {tree.values['BRAND_VERSION']} on Firefox "
+            f"{tree.values['FIREFOX_VERSION']}: {count} icon files, {len(changes)} edited files, "
+            f"{len(pref_names())} default preferences, policies and distribution.ini")
+
+
+def main(argv):
+    if len(argv) not in (1, 2):
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    try:
+        print(apply(*argv))
+    except (OverlayError, brand.BrandError, OSError, ValueError) as e:
+        print(f"::error::{e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

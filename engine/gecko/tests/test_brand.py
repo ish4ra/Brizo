@@ -1,0 +1,110 @@
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import mock_firefox as mock
+import brand
+
+
+class BrandJson(unittest.TestCase):
+    def setUp(self):
+        self.good = brand.load_brand()
+
+    def rejected(self, **changes):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({k: v for k, v in {**self.good, **changes}.items() if v is not None}, f)
+        try:
+            with self.assertRaises(brand.BrandError) as caught:
+                brand.load_brand(f.name)
+            return str(caught.exception)
+        finally:
+            os.unlink(f.name)
+
+    def test_identity_approved_by_the_owner(self):
+        for key, value in {"app_name": "Brizo", "short_name": "Brizo", "remoting_name": "brizo",
+                           "profile_name": "Brizo", "vendor": "Brizo", "binary_name": "brizo",
+                           "macos_bundle_id": "io.github.ish4ra.brizo"}.items():
+            self.assertEqual(self.good[key], value)
+
+    def test_mozilla_names_are_refused(self):
+        for key, value in {"app_name": "Firefox", "short_name": "Nightly", "vendor": "Mozilla",
+                           "binary_name": "firefox", "remoting_name": "firefox-default",
+                           "profile_name": "Firefox", "macos_bundle_id": "org.mozilla.brizo",
+                           "branding_dir": "browser/branding/unofficial"}.items():
+            self.assertIn("Mozilla name", self.rejected(**{key: value}), key)
+
+    def test_values_that_would_break_a_build_file_are_refused(self):
+        for key, value in {"app_name": 'Bri"zo', "binary_name": "Brizo", "vendor": "Brizo\nX",
+                           "macos_bundle_id": "brizo", "version": "alpha", "homepage_url": "http://a.b",
+                           "branding_dir": "../x", "user_agent_name": "Brizo",
+                           "profile_name": "../Firefox"}.items():
+            self.assertIn(key, self.rejected(**{key: value}))
+
+    def test_missing_and_unknown_fields_are_refused(self):
+        self.assertIn("vendor", self.rejected(vendor=None))
+        self.assertIn("app_nme", self.rejected(app_nme="Brizo"))
+
+
+class Version(unittest.TestCase):
+    def test_version_and_verified_hash(self):
+        pinned = brand.load_upstream()
+        self.assertEqual(pinned["FIREFOX_VERSION"], "161.0")
+        # Read from Mozilla's signed SHA256SUMS in seven earlier build logs (Task 003).
+        self.assertEqual(pinned["FIREFOX_SOURCE_SHA256"],
+                         "c649de11e4dc6266bc905ce4b33eb8672a1947c2e210ec53dce285cb86296a5a")
+
+    def test_bad_values_are_refused(self):
+        for text in ("", "FIREFOX_VERSION=162.0\n", "FIREFOX_VERSION=162.0b1\nFIREFOX_SOURCE_SHA256=" + "a" * 64,
+                     "FIREFOX_VERSION=162.0\nFIREFOX_SOURCE_SHA256=TODO\n"):
+            with tempfile.NamedTemporaryFile("w", delete=False) as f:
+                f.write(text)
+            with self.assertRaises(brand.BrandError):
+                brand.load_upstream(f.name)
+            os.unlink(f.name)
+
+    def test_nothing_else_repeats_them(self):
+        digest, repeated = brand.load_upstream()["FIREFOX_SOURCE_SHA256"], []
+        for folder in (os.path.join(mock.REPO, ".github", "workflows"), mock.GECKO):
+            for name in os.listdir(folder):
+                if name.endswith((".sh", ".py", ".yml")) or name.startswith("mozconfig"):
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        text = f.read()
+                    if digest in text or re.search(r'FIREFOX_VERSION[:=] *"?\d', text):
+                        repeated.append(name)
+        self.assertEqual(repeated, [])
+
+
+class DerivedNames(unittest.TestCase):
+    def test_names(self):
+        names = brand.load()
+        for key, value in {
+                "WINDOWS_EXE": "brizo.exe", "MACOS_APP": "Brizo.app", "PACKAGE_DIR": "brizo",
+                "MACH_PACKAGE_WINDOWS": "brizo-161.0.en-US.win64.zip",
+                "MACH_PACKAGE_MACOS": "brizo-161.0.en-US.mac.dmg",
+                "MACH_PACKAGE_LINUX": "brizo-161.0.en-US.linux-x86_64.tar.xz",
+                "ARTIFACT_NAME": "brizo-0.1.0-alpha-gecko161.0",
+                "PROFILE_ROOT_MACOS": "Library/Application Support/Brizo",
+                "PROFILE_ROOT_WINDOWS": "Brizo\\Brizo", "PROFILE_ROOT_LINUX": "brizo/brizo",
+                "DISTRIBUTION_ID": "io.github.ish4ra", "MACOS_BUNDLE_LEAF": "brizo"}.items():
+            self.assertEqual(names[key], value, key)
+        self.assertEqual(f"{names['DISTRIBUTION_ID']}.{names['MACOS_BUNDLE_LEAF']}", names["MACOS_BUNDLE_ID"])
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, "-B", os.path.join(mock.GECKO, "brand.py"), *args],
+                              capture_output=True, text=True)
+
+    def test_command_line(self):
+        self.assertEqual(self.run_cli("get", "WINDOWS_EXE").stdout, "brizo.exe\n")
+        self.assertEqual(json.loads(self.run_cli("show").stdout), brand.load())
+        lines = self.run_cli("env").stdout.splitlines()
+        self.assertTrue(all(re.fullmatch(r"(BRIZO|FIREFOX)_[A-Z_0-9]+=[^\r]+", line) for line in lines))
+        self.assertEqual({line.split("=", 1)[0].removeprefix("BRIZO_"): line.split("=", 1)[1] for line in lines}, brand.load())
+        self.assertEqual(self.run_cli("get", "NOPE").returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -17,7 +17,6 @@ on:
         value: ${{ jobs.stage.outputs.done }}
 
 env:
-  FIREFOX_VERSION: "161.0"
   SCCACHE_GHA_ENABLED: "false"     # local disk cache, handed over as an artifact
   SCCACHE_CACHE_SIZE: "40G"
   XCODE_APP: /Applications/Xcode_26.6.app
@@ -36,6 +35,7 @@ jobs:
 
       - name: Canonical paths, tools, monitor
         run: |
+          python -B engine/gecko/brand.py env >> "$GITHUB_ENV"
           for v in METRICS=metrics OUT=out SRC_ROOT=src MOZBUILD_STATE_PATH=.mozbuild SCCACHE_DIR=sccache; do
             echo "${v%%=*}=$RUNNER_TEMP/${v#*=}" >> "$GITHUB_ENV"; done
           mkdir -p "$RUNNER_TEMP/metrics" "$RUNNER_TEMP/out" "$RUNNER_TEMP/sccache"
@@ -62,7 +62,10 @@ jobs:
 
       - name: Fetch and verify Firefox source
         id: src
-        run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$FIREFOX_VERSION" "$SRC_ROOT"
+        run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$SRC_ROOT"
+
+      - name: Turn the source into Brizo (patches, branding, defaults, mozconfig)
+        run: engine/gecko/step.sh "$METRICS/timings.csv" prepare_source engine/gecko/prepare-source.sh "${{ steps.src.outputs.srcdir }}" macos-arm64
 
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
@@ -71,7 +74,6 @@ jobs:
         id: configure
         working-directory: ${{ steps.src.outputs.srcdir }}
         run: |
-          cp "$GITHUB_WORKSPACE/engine/gecko/mozconfig.macos-arm64" mozconfig
           echo "ac_add_options --with-macos-sdk=${{ steps.sdk.outputs.sdk }}" >> mozconfig
           export MOZCONFIG="$PWD/mozconfig"
           "$GITHUB_WORKSPACE/engine/gecko/step.sh" "$METRICS/timings.csv" configure ./mach --no-interactive configure > "$METRICS/configure.log" 2>&1

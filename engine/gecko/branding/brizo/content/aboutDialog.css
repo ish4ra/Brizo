@@ -1,0 +1,49 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+@media not ((prefers-contrast) and (prefers-color-scheme: light)) {
+  #aboutDialogContainer {
+    background-color: #0b1220;
+    color: #fff;
+    color-scheme: dark;
+  }
+
+  #bottomBox {
+    background-color: #111a2e;
+  }
+}
+
+#rightBox {
+  background-size: auto 44px;
+  margin-inline: 30px;
+  padding-top: 64px;
+}
+
+#bottomBox {
+  padding: 15px 10px;
+}
+
+/* Wrap this line instead of making the window as wide as its text. */
+#trademark {
+  contain: inline-size;
+  font-size: small;
+  text-align: center;
+  margin-block: 10px;
+}
+
+/* The line above it already shows the same version. */
+#distributionId {
+  display: none !important;
+}
+
+/* These sentences and links are about Mozilla's community, donations, terms and privacy notice.
+ * They do not describe this browser. Credit to Mozilla stays in the line at the bottom
+ * (trademarkInfo in brand.ftl), in about:license and in about:credits. */
+#communityDesc,
+#contributeDesc,
+#contributeDescReferrals,
+.bottom-link[data-l10n-id="bottom-links-terms"],
+.bottom-link[data-l10n-id="bottom-links-privacy"] {
+  display: none;
+}

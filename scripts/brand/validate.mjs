@@ -32,7 +32,8 @@ for (const f of svgs) {
   try { new Resvg(src); } catch (e) { fail(`${f}: SVG does not parse (${e.message})`); continue; }
   if (/<script|\son[a-z]+\s*=|javascript:/i.test(src)) fail(`${f}: contains script or event handler`);
   if (/(?:href|src)\s*=\s*"(?:https?:)?\/\//i.test(src) || /@import|url\(\s*['"]?https?:/i.test(src)) fail(`${f}: references external resources`);
-  if (/<text[\s>]/.test(src)) fail(`${f}: contains live <text>; outline text for consistent GitHub rendering`);
+  // The browser's own wordmarks are templates (@APP_NAME@) that Gecko draws with the system font.
+  if (/<text[\s>]/.test(src) && !f.startsWith('engine/gecko/branding/')) fail(`${f}: contains live <text>; outline text for consistent GitHub rendering`);
   for (const c of src.match(/#[0-9a-fA-F]{6}\b/g) ?? []) if (!ALLOWED.has(c.toUpperCase())) fail(`${f}: colour ${c} is not in the brand system`);
   if (f.startsWith('assets/readme/') && src.includes('@keyframes') && !src.includes('prefers-reduced-motion')) fail(`${f}: animated without reduced-motion fallback`);
   // static fallback present and sized like the viewBox

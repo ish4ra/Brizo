@@ -1,0 +1,5 @@
+# Patches for Firefox's source code, applied in this order by apply-patches.sh.
+# One file name per line. Blank lines and lines that start with # are ignored; with no names at
+# all, nothing is patched. Names, icons, preferences and policies do not need a patch: see
+# apply-branding.py. Every patch must say why it exists, and none may weaken a security feature.
+0001-default-to-strict-tracking-protection.patch

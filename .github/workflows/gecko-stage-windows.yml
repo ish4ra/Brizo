@@ -17,7 +17,6 @@ on:
         value: ${{ jobs.stage.outputs.done }}
 
 env:
-  FIREFOX_VERSION: "161.0"
   SCCACHE_GHA_ENABLED: "false"
   SCCACHE_CACHE_SIZE: "40G"
 
@@ -38,6 +37,7 @@ jobs:
 
       - name: Canonical paths, tools, monitor
         run: |
+          python -B engine/gecko/brand.py env >> "$GITHUB_ENV"
           T="$(cygpath -m "$RUNNER_TEMP")"
           for v in METRICS=metrics OUT=out SRC_ROOT=src SCCACHE_DIR=sccache MOZBUILD_STATE_PATH=.mozbuild; do
             echo "${v%%=*}=$T/${v#*=}" >> "$GITHUB_ENV"; done
@@ -73,15 +73,17 @@ jobs:
 
       - name: Fetch and verify Firefox source
         id: src
-        run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$FIREFOX_VERSION" "$SRC_ROOT"
+        run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$SRC_ROOT"
+
+      - name: Turn the source into Brizo (patches, branding, defaults, mozconfig)
+        run: engine/gecko/step.sh "$METRICS/timings.csv" prepare_source engine/gecko/prepare-source.sh "${{ steps.src.outputs.srcdir }}" windows-x64
 
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
 
-      - name: Install mozconfig (absolute sccache path)
+      - name: Complete mozconfig (absolute sccache path)
         run: |
           S="$(cygpath -m '${{ steps.src.outputs.srcdir }}')"
-          cp engine/gecko/mozconfig.windows-x64 "$S/mozconfig"
           echo "ac_add_options --with-ccache=$(cygpath -m "$SCCACHE_PATH")" >> "$S/mozconfig"
           echo "SRCDIR_U=$(cygpath -u "$S")" >> "$GITHUB_ENV"; cat "$S/mozconfig"
 

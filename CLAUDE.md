@@ -110,7 +110,7 @@ Usage limits can end a session at any moment. Therefore:
 | `docs/` | Vision, requirements, roadmap, decisions, state, research plan, branding |
 | `assets/readme/` | Source-independent README artwork (generated; do not hand-edit) |
 | `scripts/brand/` | Reproducible asset generation & validation (Node ≥ 20) |
-| `engine/gecko/` | Gecko build pipeline: source pin, build config, smoke test, gate |
+| `engine/gecko/` | Gecko build pipeline: `brand.json` (all names), `VERSION` (Firefox pin), branding, patches, default settings, smoke test, gate |
 | `branding-private/` | **Git-ignored.** Private logo master + exports |
 | `.github/workflows/` | `validate.yml` on every push; `gecko-*.yml` are multi-hour browser builds that never start on ordinary commits |
 
@@ -121,6 +121,7 @@ cd scripts/brand && npm ci
 npm run build:readme   # regenerate assets/readme/*
 npm run build:brand    # regenerate branding-private/exports (needs private master)
 npm run validate       # SVG/PNG/link/palette checks
+cd ../.. && python3 -B -m unittest discover -s engine/gecko/tests   # build scripts, offline
 ```
 
 ## 9. Scope guard

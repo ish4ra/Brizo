@@ -1,0 +1,7 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Plain text in the system font: a placeholder, not a logo. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 99">
+  <text x="0" y="79" font-family="system-ui, sans-serif" font-size="100" font-weight="700" fill="context-fill">@APP_NAME@</text>
+</svg>

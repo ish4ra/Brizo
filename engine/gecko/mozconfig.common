@@ -1,0 +1,24 @@
+# Options that every Brizo build uses. apply-branding.py fills in the names from brand.json and
+# writes <source>/mozconfig from this file plus mozconfig.<platform>.
+# Upstream defaults are kept unless listed. No security feature is disabled.
+ac_add_options --enable-application=browser
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-brizo
+
+# Identity. Official Mozilla branding is never used, as Mozilla's trademark policy requires.
+ac_add_options --with-branding=@BRANDING_DIR@
+ac_add_options --with-app-name=@BINARY_NAME@
+ac_add_options --with-app-basename=@PROFILE_NAME@
+ac_add_options --with-distribution-id=@DISTRIBUTION_ID@
+export MOZ_APP_REMOTINGNAME=@REMOTING_NAME@
+
+# Let Mozilla's own tooling fetch the pinned toolchains (clang, rust, cbindgen, nasm, node)
+# exactly as Mozilla's own CI does.
+ac_add_options --enable-bootstrap
+
+# Mozilla's updater would replace this browser with Firefox, and Mozilla's crash reporter would
+# send Brizo's crashes to Mozilla. Neither belongs in Brizo, so neither is built.
+ac_add_options --disable-updater
+ac_add_options --disable-crashreporter
+
+# Do not build test-only programs. The browser itself is not affected.
+ac_add_options --disable-tests

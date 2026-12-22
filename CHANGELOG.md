@@ -6,6 +6,16 @@ releases yet, so there are no version numbers.
 
 ## [Unreleased]
 
+### Added — Task 004: Brizo identity and defaults (not built in CI yet)
+- `engine/gecko/brand.json` and `VERSION`: one place for every name, and for the Firefox version with
+  its verified hash.
+- Branding overlay with generated placeholder icons, and a patch pipeline, run on every platform
+  between unpacking and configure.
+- Defaults: telemetry, studies, sponsored content and Mozilla's updater off; Strict tracking protection,
+  Global Privacy Control, low-memory tab unloading and a dark interface on; uBlock Origin installed from
+  addons.mozilla.org on first launch. Signature checks stay on.
+- Offline tests for all of it in `engine/gecko/tests/`.
+
 ### Added — Task 004: governance
 - `LICENSE`: Mozilla Public License 2.0 (D-021), and `THIRD_PARTY_NOTICES.md`.
 - Decisions D-020 to D-023: Gecko architecture, licence, official tagline, single-config app identity.
