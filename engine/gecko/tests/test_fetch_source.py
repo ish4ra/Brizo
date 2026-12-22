@@ -57,7 +57,7 @@ class FetchSource(unittest.TestCase):
         result = self.fetch()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(message, result.stdout + result.stderr)
-        self.assertFalse(os.path.exists(os.path.join(self.dest, "firefox-" + self.version)), "must not be unpacked")
+        self.assertFalse(os.path.exists(os.path.join(self.dest, "firefox")), "must not be unpacked")
         with open(os.path.join(self.server, "requests"), encoding="utf-8") as f:
             self.assertEqual(self.tarball in f.read(), tarball_requested)
 
@@ -67,6 +67,7 @@ class FetchSource(unittest.TestCase):
         with open(os.path.join(self.root, "output"), encoding="utf-8") as f:
             output = dict(line.strip().split("=", 1) for line in f)
         self.assertEqual(output["source_sha256"], self.sha)
+        self.assertEqual(output["srcdir"], os.path.join(self.dest, "firefox"), "no version, or the compiler cache is useless after an update")
         self.assertTrue(os.path.isfile(os.path.join(output["srcdir"], "browser/config/version.txt")))
         with open(os.path.join(self.server, "requests"), encoding="utf-8") as f:
             for url in f:
@@ -84,6 +85,13 @@ class FetchSource(unittest.TestCase):
         with open(os.path.join(self.server, self.tarball), "ab") as f:
             f.write(b"x")
         self.refused("SHA-256 mismatch", tarball_requested=True)
+
+    def test_two_versions_never_end_up_in_one_folder(self):
+        mock.write(self.dest, "firefox/old.txt", "from another version")
+        result = self.fetch()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("exists already", result.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.server, "requests")), "nothing has to be downloaded for that")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,10 @@ V="$("$PY" -B "$HERE/brand.py" get FIREFOX_VERSION | tr -d '\r')"
 PINNED="$("$PY" -B "$HERE/brand.py" get FIREFOX_SOURCE_SHA256 | tr -d '\r')"
 BASE="https://archive.mozilla.org/pub/firefox/releases/${V}"
 TAR="firefox-${V}.source.tar.xz"
+# The folder is called "firefox" for every version. The compiler cache compares full file names, so
+# a folder with the version in its name would make every Firefox update compile from zero.
+SRC="$DEST/firefox"
+if [ -e "$SRC" ]; then echo "::error::$SRC exists already; unpack into a new folder"; exit 1; fi
 mkdir -p "$DEST/dl"; cd "$DEST/dl"
 curl -fsSL --retry 4 -o KEY "$BASE/KEY"
 curl -fsSL --retry 4 -o SHA256SUMS "$BASE/SHA256SUMS"
@@ -33,9 +37,8 @@ fi
 echo "SHA-256 matches Mozilla's signed list and engine/gecko/VERSION: OK"
 echo "source_sha256=$ACTUAL" | tee -a "${GITHUB_OUTPUT:-/dev/null}"
 echo "tarball_bytes=$("$PY" -c 'import os,sys;print(os.path.getsize(sys.argv[1]))' "$TAR")" | tee -a "${GITHUB_OUTPUT:-/dev/null}"
-cd "$DEST"
-tar -xf "dl/$TAR"
-rm -f "dl/$TAR"
-SRC="$(find "$DEST" -maxdepth 1 -mindepth 1 -type d -name 'firefox-*' | head -1)"
+mkdir "$SRC"
+tar -xf "$TAR" -C "$SRC" --strip-components=1
+rm -f "$TAR"
 echo "srcdir=$SRC" | tee -a "${GITHUB_OUTPUT:-/dev/null}"
 echo "unpacked_gib=$("$PY" -c 'import os,sys;print(round(sum(os.path.getsize(os.path.join(r,f)) for r,_,fs in os.walk(sys.argv[1]) for f in fs if not os.path.islink(os.path.join(r,f)))/2**30,2))' "$SRC")" | tee -a "${GITHUB_OUTPUT:-/dev/null}"

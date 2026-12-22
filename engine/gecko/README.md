@@ -38,6 +38,7 @@ configure. Every step stops the build if Firefox changed something it relies on.
 | [0002](patches/0002-windows-installer-sends-no-telemetry.patch) | Firefox's Windows installer and uninstaller would report to Mozilla. (Brizo publishes only the zip package so far) |
 | [0003](patches/0003-macos-test-signing-without-debugging-rights.patch) | Without an Apple certificate, Firefox signs macOS builds for developers: other programs may debug them and load code into them. Brizo's test builds don't allow that |
 | [0004](patches/0004-no-developer-restart-command.patch) | Every build that Mozilla did not make itself gets a "Restart (Developer)" command, with a shortcut that restarts the browser without a question |
+| [0005](patches/0005-windows-compiler-flags-for-the-cache.patch) | On Windows the compiler cache did not understand Firefox's compiler flags, so almost nothing was cached |
 
 **A build of your own is not a Firefox release.** Without further options Firefox takes it for the
 private build of a Firefox developer: it records extended telemetry in memory (locked, so no policy or
@@ -216,15 +217,20 @@ only under the name `…-DIAGNOSTIC-security-unverified`.
   build ends, finished or not, the folder is saved in GitHub's cache, and the next build starts from
   it. Until Task 004 it was thrown away after a finished build, so every build started cold.
 - **Versions:** on Linux and macOS, Firefox's configure fetches the sccache that belongs to this Firefox
-  version (0.18.0 for 161.0). On Windows it is told to use a pinned 0.21.0. The statistics are read
+  version (0.18.0 for Firefox 161). On Windows it is told to use a pinned 0.21.0. The statistics are read
   with the same program, because 0.21.0 doesn't understand the server of 0.18.0.
 - Preprocessor ("direct") mode is off. It is faster, but it trusts an earlier build's list of header
   files, and with a local cache it
   [can return a wrong object file](https://github.com/mozilla/sccache/issues/2863).
+- **Folder names:** sccache compares full file names. The source is therefore unpacked into a folder called
+  `firefox`, without the version, so that the cache is still useful after a Firefox update.
 - **Limits:** GitHub removes caches that nobody used for 7 days, keeps 10 GB per repository, and doesn't
   show a branch's cache to `main`. The first build after a merge therefore starts cold.
-- **Open question:** on Windows only 951 of roughly 5,000 compiles went through sccache. Which ones are
-  left out is not known. Every build now logs sccache's full statistics, with its reasons.
+- **Windows:** until patch 0005, sccache gave up on 4,406 of about 5,400 compiles ("multiple input files").
+  Firefox writes three flags and their values as separate words, and sccache took the values for
+  source files. A test with sccache 0.21.0 and `clang-cl` on Linux: 0 of 2 equal compiles cached before; after
+  the patch the second one comes from the cache, with identical machine code. No Windows build has shown
+  the gain yet.
 
 ## Reproducibility
 
