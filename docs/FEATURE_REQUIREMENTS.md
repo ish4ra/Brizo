@@ -23,13 +23,13 @@ section assumed a Chromium base, with the priorities the other way round.)
 
 | ID | Requirement | Priority | Status | Notes |
 | --- | --- | --- | --- | --- |
-| EXT-1 | Run Chrome extensions that have no Firefox edition | P2 | In progress (bridge core only) | Best effort: unpack `.crx`, convert the manifest, report what won't work. See the boundaries below |
+| EXT-1 | Run Chrome extensions that have no Firefox edition | P2 | In progress | The [bridge core](../features/crx-bridge/) checks a `.crx`, converts it and reports what won't work. Installing the result and all shims are still missing. See the boundaries below |
 | EXT-2 | Install and run Firefox WebExtension add-ons | P0 | Gecko | Manifest V2 and V3, including blocking `webRequest`, so uBlock Origin runs at full strength |
 | EXT-3 | Unified extension manager UI | P1 | Planned | One list, one permission model. Converted extensions carry a visible label |
 | EXT-4 | Chrome Web Store integration | P2 | Research | Only where store terms permit. The bridge works on a `.crx` file the user already has |
 | EXT-5 | Mozilla Add-ons (AMO) integration | P0 | Gecko | Terms for third-party browsers must be read before a public release |
 | EXT-6 | Local CRX / XPI install | P2 | XPI: Gecko · CRX: Research | XPI files must be signed. A converted CRX isn't signed by Mozilla, so it needs a Brizo-controlled installer. Signature checks are never turned off |
-| EXT-7 | Manifest V2 / V3 compatibility analysis | P1 | In progress | The bridge reports each permission and API as native, shimmable or unsupported |
+| EXT-7 | Manifest V2 / V3 compatibility analysis | P1 | In progress | The bridge core reports what is missing or different, with a score. Not visible in the browser yet |
 | EXT-8 | Secure, transparent permission prompts | P0 | Gecko · bridge: Planned | No silent permission escalation. AMO is checked first, so a real Firefox edition always wins over a conversion |
 
 Acceptance: compatibility is measured against a published test list of real
@@ -42,8 +42,8 @@ Taken from the WebExtension API schemas in the Firefox 161.0 source tree.
 | Class | What it means | Examples |
 | --- | --- | --- |
 | **Native on Gecko** | The same API exists; at most small differences | `action`, `alarms`, `bookmarks`, `commands`, `contextMenus`, `cookies`, `declarativeNetRequest`, `downloads`, `history`, `notifications`, `scripting`, `storage`, `tabs`, `tabGroups`, `userScripts`, `webNavigation`, `webRequest`, `windows` |
-| **Shimmable** | Gecko has an equivalent with a different shape, so conversion or a small adapter is needed | MV3 `background.service_worker` → event page (`background.scripts`); `sidePanel` → `sidebarAction`; Chrome `proxy` settings → Firefox `proxy` |
-| **Unsupported** | No Gecko equivalent, or it depends on Google services | `identity.getAuthToken` (Google sign-in), `gcm`, `debugger`, `offscreen`, `enterprise.*`, `declarativeContent`, `tabCapture`, `desktopCapture`, ChromeOS-only APIs |
+| **Shimmable** | Gecko has an equivalent with a different shape, so conversion or a small adapter is needed. The conversion exists, the adapters don't | Converted: MV3 `background.service_worker` → `background.scripts`, `side_panel` → `sidebar_action`. Needs an adapter: `sidePanel` functions → `sidebarAction`; Chrome `proxy` settings → Firefox `proxy`; `declarativeContent`; `tts` |
+| **Unsupported** | No Gecko equivalent, or it depends on Google services | `identity.getAuthToken` (Google sign-in), `gcm`, `debugger`, `offscreen`, `enterprise.*`, `tabCapture`, `desktopCapture`, ChromeOS-only APIs |
 
 A converted extension may still fail for reasons that no manifest check can see, such as code
 that expects Chrome-only web platform features. The report is a prediction, not a guarantee.

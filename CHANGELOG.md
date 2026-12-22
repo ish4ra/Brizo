@@ -6,6 +6,10 @@ releases yet, so there are no version numbers.
 
 ## [Unreleased]
 
+### Added — Task 004: Chrome extension bridge, standalone core
+- `features/crx-bridge/` checks a Chrome extension package (`.crx`) with its signatures, converts its manifest
+  for Gecko and reports what won't work. Not connected to the browser: the result can't be installed in Brizo yet.
+
 ### Added — Task 004: packaging, signing and checks (not built in CI yet)
 - The macOS app is signed as a whole, with the hardened runtime and without debugging rights, before it
   goes on the disk image. macOS no longer has a reason to call it damaged. It is still not notarised.

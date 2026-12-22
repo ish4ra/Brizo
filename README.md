@@ -144,7 +144,7 @@ not mean that anyone has used the build on a real computer.
 | Browser engine | ✅ Gecko, tracking Firefox Release ([D-020](docs/DECISIONS.md)) |
 | Unbranded engine builds | ✅ CI-verified on Linux x64, macOS arm64 and Windows x64 ([evidence](docs/research/GECKO_BUILD_EXPERIMENT.md)) |
 | Brizo-branded v0.1 build | 🟡 In progress ([development state](docs/DEVELOPMENT_STATE.md)) |
-| Chrome `.crx` bridge | 🟡 Standalone core in progress, not connected to the browser |
+| Chrome `.crx` bridge | 🟡 [Standalone core](features/crx-bridge/) with tests; not connected to the browser |
 | Media Grabber | 🟡 Standalone core in progress, not connected to the browser |
 | Tests on a physical device | ⬜ None yet |
 | Releases | ⬜ None exist |

@@ -1,0 +1,447 @@
+{
+ "firefox": "161.0",
+ "apis": {
+  "action": {
+   "manifest": [3, 3],
+   "members": ["disable", "enable", "getBadgeBackgroundColor", "getBadgeText", "getBadgeTextColor", "getPopup", "getTitle", "getUserSettings", "isEnabled", "onClicked", "onUserSettingsChanged", "openPopup", "setBadgeBackgroundColor", "setBadgeText", "setBadgeTextColor", "setIcon", "setPopup", "setTitle"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "alarms": {
+   "manifest": [2, 3],
+   "members": ["clear", "clearAll", "create", "get", "getAll", "onAlarm"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "bookmarks": {
+   "manifest": [2, 3],
+   "members": ["BookmarkTreeNodeType", "BookmarkTreeNodeUnmodifiable", "create", "get", "getChildren", "getRecent", "getSubTree", "getTree", "move", "onChanged", "onCreated", "onMoved", "onRemoved", "remove", "removeTree", "search", "update"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": ["onChildrenReordered", "onImportBegan", "onImportEnded"]
+  },
+  "browserAction": {
+   "manifest": [2, 2],
+   "members": ["disable", "enable", "getBadgeBackgroundColor", "getBadgeText", "getBadgeTextColor", "getPopup", "getTitle", "getUserSettings", "isEnabled", "onClicked", "onUserSettingsChanged", "openPopup", "setBadgeBackgroundColor", "setBadgeText", "setBadgeTextColor", "setIcon", "setPopup", "setTitle"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "browserSettings": {
+   "manifest": [2, 3],
+   "members": ["ColorManagementMode", "ContextMenuMouseEvent", "ImageAnimationBehavior", "allowPopupsForUserEvents", "cacheEnabled", "closeTabsByDoubleClick", "contextMenuShowEvent", "ftpProtocolEnabled", "homepageOverride", "imageAnimationBehavior", "newTabPageOverride", "newTabPosition", "openBookmarksInNewTabs", "openSearchResultsInNewTabs", "openUrlbarResultsInNewTabs", "overrideContentColorScheme", "overrideDocumentColors", "useDocumentFonts", "verticalTabs", "webNotificationsDisabled", "zoomFullPage", "zoomSiteSpecific"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "browserSettings.colorManagement": {
+   "manifest": [2, 3],
+   "members": ["mode", "useNativeSRGB", "useWebRenderCompositor"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "browsingData": {
+   "manifest": [2, 3],
+   "members": ["remove", "removeCache", "removeCookies", "removeDownloads", "removeFormData", "removeHistory", "removeLocalStorage", "removePasswords", "removePluginData", "settings"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": ["removeAppcache", "removeFileSystems", "removeIndexedDB", "removeWebSQL"]
+  },
+  "captivePortal": {
+   "manifest": [2, 3],
+   "members": ["canonicalURL", "getLastChecked", "getState", "onConnectivityAvailable", "onStateChanged"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "clipboard": {
+   "manifest": [2, 3],
+   "members": ["setImageData"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "commands": {
+   "manifest": [2, 3],
+   "members": ["getAll", "onChanged", "onCommand", "openShortcutSettings", "reset", "update"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "contentScripts": {
+   "manifest": [2, 2],
+   "members": ["register"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "contextMenus": {
+   "manifest": [2, 3],
+   "members": ["ACTION_MENU_TOP_LEVEL_LIMIT", "ContextType", "ItemType", "create", "getTargetElement", "onClicked", "onHidden", "onShown", "overrideContext", "refresh", "remove", "removeAll", "update"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "contextualIdentities": {
+   "manifest": [2, 3],
+   "members": ["create", "get", "getSiteAssociation", "getSupportedColors", "getSupportedIcons", "move", "onCreated", "onRemoved", "onSiteAssociationChanged", "onUpdated", "query", "querySiteAssociations", "remove", "removeSiteAssociation", "setSiteAssociation", "update"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "cookies": {
+   "manifest": [2, 3],
+   "members": ["OnChangedCause", "SameSiteStatus", "get", "getAll", "getAllCookieStores", "onChanged", "remove", "set"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "declarativeNetRequest": {
+   "manifest": [2, 3],
+   "members": ["DYNAMIC_RULESET_ID", "GUARANTEED_MINIMUM_STATIC_RULES", "MAX_NUMBER_OF_DISABLED_STATIC_RULES", "MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES", "MAX_NUMBER_OF_DYNAMIC_RULES", "MAX_NUMBER_OF_ENABLED_STATIC_RULESETS", "MAX_NUMBER_OF_REGEX_RULES", "MAX_NUMBER_OF_SESSION_RULES", "MAX_NUMBER_OF_STATIC_RULESETS", "ResourceType", "SESSION_RULESET_ID", "UnsupportedRegexReason", "getAvailableStaticRuleCount", "getDisabledRuleIds", "getDynamicRules", "getEnabledRulesets", "getSessionRules", "isRegexSupported", "testMatchOutcome", "updateDynamicRules", "updateEnabledRulesets", "updateSessionRules", "updateStaticRules"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "devtools.inspectedWindow": {
+   "manifest": [2, 3],
+   "members": ["eval", "reload", "tabId"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": ["getResources", "onResourceAdded", "onResourceContentCommitted"]
+  },
+  "devtools.network": {
+   "manifest": [2, 3],
+   "members": ["getHAR", "onNavigated", "onRequestFinished"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "devtools.panels": {
+   "manifest": [2, 3],
+   "members": ["create", "elements", "onThemeChanged", "sources", "themeName"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": ["openResource", "setOpenResourceHandler"]
+  },
+  "dns": {
+   "manifest": [2, 3],
+   "members": ["resolve"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "downloads": {
+   "manifest": [2, 3],
+   "members": ["DangerType", "FilenameConflictAction", "InterruptReason", "State", "cancel", "download", "erase", "getFileIcon", "onChanged", "onCreated", "onErased", "open", "pause", "removeFile", "resume", "search", "show", "showDefaultFolder"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": ["acceptDanger", "drag", "setShelfEnabled"]
+  },
+  "extension": {
+   "manifest": [2, 3],
+   "members": ["ViewType", "getBackgroundPage", "getViews", "inIncognitoContext", "isAllowedFileSchemeAccess", "isAllowedIncognitoAccess"],
+   "mv2_only": ["getURL", "lastError"],
+   "mv3_only": [],
+   "unsupported": ["onRequest", "onRequestExternal", "setUpdateUrlData"]
+  },
+  "extensionTypes": {
+   "manifest": [2, 3],
+   "members": ["CSSOrigin", "ExecutionWorld", "ImageFormat", "RunAt"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "find": {
+   "manifest": [2, 3],
+   "members": ["find", "highlightResults", "removeHighlighting"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "history": {
+   "manifest": [2, 3],
+   "members": ["TransitionType", "addUrl", "deleteAll", "deleteRange", "deleteUrl", "getVisits", "onTitleChanged", "onVisitRemoved", "onVisited", "search"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "i18n": {
+   "manifest": [2, 3],
+   "members": ["detectLanguage", "getAcceptLanguages", "getMessage", "getPreferredSystemLanguages", "getUILanguage"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "identity": {
+   "manifest": [2, 3],
+   "members": ["getRedirectURL", "launchWebAuthFlow"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": ["getAccounts", "getAuthToken", "getProfileUserInfo", "onSignInChanged", "removeCachedAuthToken"]
+  },
+  "idle": {
+   "manifest": [2, 3],
+   "members": ["IdleState", "onStateChanged", "queryState", "setDetectionInterval"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "management": {
+   "manifest": [2, 3],
+   "members": ["ExtensionDisabledReason", "ExtensionInstallType", "ExtensionType", "get", "getAll", "getSelf", "install", "onDisabled", "onEnabled", "onInstalled", "onUninstalled", "setEnabled", "uninstallSelf"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "menus": {
+   "manifest": [2, 3],
+   "members": ["ACTION_MENU_TOP_LEVEL_LIMIT", "ContextType", "ItemType", "create", "getTargetElement", "onClicked", "onHidden", "onShown", "overrideContext", "refresh", "remove", "removeAll", "update"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "notifications": {
+   "manifest": [2, 3],
+   "members": ["PermissionLevel", "TemplateType", "clear", "create", "getAll", "onButtonClicked", "onClicked", "onClosed", "onShown"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": ["getPermissionLevel", "onPermissionLevelChanged", "onShowSettings", "update"]
+  },
+  "omnibox": {
+   "manifest": [2, 3],
+   "members": ["DescriptionStyleType", "OnInputEnteredDisposition", "onDeleteSuggestion", "onInputCancelled", "onInputChanged", "onInputEntered", "onInputStarted", "setDefaultSuggestion"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "pageAction": {
+   "manifest": [2, 3],
+   "members": ["getPopup", "getTitle", "hide", "isShown", "onClicked", "openPopup", "setIcon", "setPopup", "setTitle", "show"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "permissions": {
+   "manifest": [2, 3],
+   "members": ["contains", "getAll", "onAdded", "onRemoved", "remove", "request"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "pkcs11": {
+   "manifest": [2, 3],
+   "members": ["getModuleSlots", "installModule", "isModuleInstalled", "uninstallModule"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "privacy.network": {
+   "manifest": [2, 3],
+   "members": ["HTTPSOnlyModeOption", "IPHandlingPolicy", "globalPrivacyControl", "httpsOnlyMode", "networkPredictionEnabled", "peerConnectionEnabled", "tlsVersionRestriction", "webRTCIPHandlingPolicy"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "privacy.services": {
+   "manifest": [2, 3],
+   "members": ["passwordSavingEnabled"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "privacy.websites": {
+   "manifest": [2, 3],
+   "members": ["TrackingProtectionModeOption", "cookieConfig", "firstPartyIsolate", "hyperlinkAuditingEnabled", "referrersEnabled", "resistFingerprinting", "trackingProtectionMode"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": ["protectedContentEnabled", "thirdPartyCookiesAllowed"]
+  },
+  "proxy": {
+   "manifest": [2, 3],
+   "members": ["onError", "onRequest", "settings"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "publicSuffix": {
+   "manifest": [2, 3],
+   "members": ["DomainEncoding", "getDomain", "getKnownSuffix", "isKnownSuffix"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "runtime": {
+   "manifest": [2, 3],
+   "members": ["ContextType", "OnInstalledReason", "OnPerformanceWarningCategory", "OnPerformanceWarningSeverity", "OnRestartRequiredReason", "PlatformArch", "PlatformOs", "RequestUpdateCheckStatus", "connect", "connectNative", "getBackgroundPage", "getBrowserInfo", "getContexts", "getDocumentId", "getFrameId", "getManifest", "getPlatformInfo", "getURL", "getVersion", "id", "lastError", "onConnect", "onConnectExternal", "onInstalled", "onMessage", "onMessageExternal", "onPerformanceWarning", "onStartup", "onSuspend", "onSuspendCanceled", "onUpdateAvailable", "onUserScriptConnect", "onUserScriptMessage", "openOptionsPage", "reload", "sendMessage", "sendNativeMessage", "setUninstallURL"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": ["getPackageDirectoryEntry", "onBrowserUpdateAvailable", "onRestartRequired", "requestUpdateCheck", "restart"]
+  },
+  "scripting": {
+   "manifest": [2, 3],
+   "members": ["ExecutionWorld", "executeScript", "getRegisteredContentScripts", "insertCSS", "registerContentScripts", "removeCSS", "unregisterContentScripts", "updateContentScripts"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "search": {
+   "manifest": [2, 3],
+   "members": ["Disposition", "get", "query", "search"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "sessions": {
+   "manifest": [2, 3],
+   "members": ["MAX_SESSION_RESULTS", "forgetClosedTab", "forgetClosedWindow", "getRecentlyClosed", "getTabValue", "getWindowValue", "onChanged", "removeTabValue", "removeWindowValue", "restore", "setTabValue", "setWindowValue"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": ["getDevices"]
+  },
+  "sidebarAction": {
+   "manifest": [2, 3],
+   "members": ["close", "getPanel", "getTitle", "isOpen", "open", "setIcon", "setPanel", "setTitle", "toggle"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "storage": {
+   "manifest": [2, 3],
+   "members": ["local", "managed", "onChanged", "session", "sync"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "tabGroups": {
+   "manifest": [2, 3],
+   "members": ["Color", "TAB_GROUP_ID_NONE", "get", "move", "onCreated", "onMoved", "onRemoved", "onUpdated", "query", "update"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "tabs": {
+   "manifest": [2, 3],
+   "members": ["MutedInfoReason", "SPLIT_VIEW_ID_NONE", "TAB_ID_NONE", "TabStatus", "UpdatePropertyName", "WindowType", "ZoomSettingsMode", "ZoomSettingsScope", "captureTab", "captureVisibleTab", "connect", "create", "detectLanguage", "discard", "duplicate", "get", "getCurrent", "getZoom", "getZoomSettings", "goBack", "goForward", "group", "hide", "highlight", "move", "moveInSuccession", "onActivated", "onAttached", "onCreated", "onDetached", "onHighlighted", "onMoved", "onRemoved", "onReplaced", "onUpdated", "onZoomChange", "print", "printPreview", "query", "reload", "remove", "saveAsPDF", "sendMessage", "setZoom", "setZoomSettings", "show", "toggleReaderMode", "ungroup", "update", "warmup"],
+   "mv2_only": ["executeScript", "insertCSS", "removeCSS"],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "theme": {
+   "manifest": [2, 3],
+   "members": ["getCurrent", "onUpdated", "reset", "update"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "topSites": {
+   "manifest": [2, 3],
+   "members": ["get"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "types": {
+   "manifest": [2, 3],
+   "members": ["LevelOfControl", "SettingScope"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "userScripts": {
+   "manifest": [2, 3],
+   "members": [],
+   "mv2_only": ["onBeforeScript"],
+   "mv3_only": ["ExecutionWorld", "configureWorld", "execute", "getScripts", "getWorldConfigurations", "register", "resetWorldConfiguration", "unregister", "update"],
+   "unsupported": []
+  },
+  "webNavigation": {
+   "manifest": [2, 3],
+   "members": ["TransitionQualifier", "TransitionType", "getAllFrames", "getFrame", "onBeforeNavigate", "onCommitted", "onCompleted", "onCreatedNavigationTarget", "onDOMContentLoaded", "onErrorOccurred", "onHistoryStateUpdated", "onReferenceFragmentUpdated", "onTabReplaced"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "webRequest": {
+   "manifest": [2, 3],
+   "members": ["CertificateTransparencyStatus", "MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES", "OnAuthRequiredOptions", "OnBeforeRedirectOptions", "OnBeforeRequestOptions", "OnBeforeSendHeadersOptions", "OnCompletedOptions", "OnHeadersReceivedOptions", "OnResponseStartedOptions", "OnSendHeadersOptions", "ResourceType", "TransportWeaknessReasons", "UrlClassificationFlags", "filterResponseData", "getSecurityInfo", "handlerBehaviorChanged", "onAuthRequired", "onBeforeRedirect", "onBeforeRequest", "onBeforeSendHeaders", "onCompleted", "onErrorOccurred", "onHeadersReceived", "onResponseStarted", "onSendHeaders"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  },
+  "windows": {
+   "manifest": [2, 3],
+   "members": ["CreateType", "WINDOW_ID_CURRENT", "WINDOW_ID_NONE", "WindowState", "WindowType", "create", "get", "getAll", "getCurrent", "getLastFocused", "onCreated", "onFocusChanged", "onRemoved", "remove", "update"],
+   "mv2_only": [],
+   "mv3_only": [],
+   "unsupported": []
+  }
+ },
+ "permissions": ["activeTab", "alarms", "bookmarks", "browserSettings", "browsingData", "captivePortal", "clipboardRead", "clipboardWrite", "contextMenus", "contextualIdentities", "cookies", "declarativeNetRequest", "declarativeNetRequestFeedback", "declarativeNetRequestWithHostAccess", "devtools", "dns", "downloads", "downloads.open", "find", "geolocation", "history", "identity", "idle", "management", "menus", "menus.overrideContext", "nativeMessaging", "notifications", "pkcs11", "privacy", "proxy", "publicSuffix", "scripting", "search", "sessions", "storage", "tabGroups", "tabHide", "tabs", "theme", "topSites", "unlimitedStorage", "webNavigation", "webRequest", "webRequestAuthProvider", "webRequestBlocking", "webRequestFilterResponse", "webRequestFilterResponse.serviceWorkerScript"],
+ "permissions_without_prompt": ["activeTab", "alarms", "captivePortal", "contextMenus", "contextualIdentities", "cookies", "declarativeNetRequestWithHostAccess", "dns", "identity", "idle", "menus", "menus.overrideContext", "publicSuffix", "scripting", "search", "storage", "tabGroups", "theme", "unlimitedStorage", "webRequest", "webRequestAuthProvider", "webRequestBlocking", "webRequestFilterResponse", "webRequestFilterResponse.serviceWorkerScript"],
+ "optional_permissions": ["activeTab", "bookmarks", "browserSettings", "browsingData", "clipboardRead", "clipboardWrite", "cookies", "declarativeNetRequestFeedback", "devtools", "downloads", "downloads.open", "find", "geolocation", "history", "idle", "management", "menus.overrideContext", "nativeMessaging", "notifications", "pkcs11", "privacy", "proxy", "publicSuffix", "scripting", "search", "sessions", "tabGroups", "tabHide", "tabs", "topSites", "userScripts", "webNavigation", "webRequest", "webRequestAuthProvider", "webRequestBlocking", "webRequestFilterResponse", "webRequestFilterResponse.serviceWorkerScript"],
+ "optional_only_permissions": ["userScripts"],
+ "manifest_keys": {
+  "action": [3, 3],
+  "applications": [2, 2],
+  "author": [2, 3],
+  "background": [2, 3],
+  "browser_action": [2, 2],
+  "browser_specific_settings": [2, 3],
+  "builtin_widget": [2, 3],
+  "chrome_settings_overrides": [2, 3],
+  "chrome_url_overrides": [2, 3],
+  "commands": [2, 3],
+  "content_scripts": [2, 3],
+  "content_security_policy": [2, 3],
+  "declarative_net_request": [2, 3],
+  "default_locale": [2, 3],
+  "description": [2, 3],
+  "developer": [2, 3],
+  "devtools_page": [2, 3],
+  "experiment_apis": [2, 3],
+  "granted_host_permissions": [2, 3],
+  "hidden": [2, 3],
+  "homepage_url": [2, 3],
+  "host_permissions": [3, 3],
+  "icons": [2, 3],
+  "incognito": [2, 3],
+  "install_origins": [2, 3],
+  "l10n_resources": [2, 3],
+  "manifest_version": [2, 3],
+  "minimum_chrome_version": [2, 3],
+  "minimum_opera_version": [2, 3],
+  "name": [2, 3],
+  "omnibox": [2, 3],
+  "optional_host_permissions": [3, 3],
+  "optional_permissions": [2, 3],
+  "options_page": [2, 3],
+  "options_ui": [2, 3],
+  "page_action": [2, 3],
+  "permissions": [2, 3],
+  "protocol_handlers": [2, 3],
+  "sandbox": [2, 3],
+  "short_name": [2, 3],
+  "sidebar_action": [2, 3],
+  "theme_experiment": [2, 3],
+  "user_scripts": [2, 2],
+  "version": [2, 3],
+  "web_accessible_resources": [2, 3]
+ },
+ "manifest_objects": {
+  "action": ["browser_style", "default_area", "default_icon", "default_popup", "default_title", "theme_icons"],
+  "background": ["page", "persistent", "preferred_environment", "scripts", "service_worker", "type"],
+  "chrome_settings_overrides": ["homepage", "search_provider"],
+  "chrome_url_overrides": ["newtab"],
+  "content_scripts": ["all_frames", "css", "css_origin", "exclude_globs", "exclude_matches", "include_globs", "js", "match_about_blank", "match_origin_as_fallback", "matches", "run_at", "world"],
+  "declarative_net_request": ["rule_resources"],
+  "options_ui": ["browser_style", "chrome_style", "open_in_tab", "page"],
+  "page_action": ["browser_style", "default_icon", "default_popup", "default_title", "hide_matches", "pinned", "show_matches"],
+  "sandbox": ["content_security_policy", "pages"],
+  "search_provider": ["encoding", "favicon_url", "is_default", "keyword", "name", "search_url", "search_url_get_params", "search_url_post_params", "suggest_url", "suggest_url_get_params", "suggest_url_post_params"],
+  "sidebar_action": ["browser_style", "default_icon", "default_panel", "default_title", "open_at_install"]
+ }
+}
