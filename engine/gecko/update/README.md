@@ -17,7 +17,8 @@ builds need no key: they have no updater.
 
 Only the project owner should do this, on their own computer.
 
-**1. Make the key.** Open the Terminal on a Mac (or Git Bash on Windows) and paste this line:
+**1. Make the key.** Open the Terminal on a Mac and paste this line. (Git Bash on Windows works too, after
+`export MSYS_NO_PATHCONV=1`. Otherwise it takes the name in the line for a folder.)
 
 ```bash
 (umask 077 && mkdir -p ~/brizo-update-key && cd ~/brizo-update-key && openssl req -x509 -newkey rsa:4096 -sha384 -nodes -days 7300 -subj "/CN=Brizo Beta updates 1" -keyout beta-private-key.pem -outform DER -out beta.der && ls -l)

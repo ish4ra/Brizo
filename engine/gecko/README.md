@@ -208,7 +208,8 @@ both platforms, and publishes nothing. Without it, the workflow
 5. publishes: first a hidden draft whose files are fetched back and compared, then the pre-release, and at
    the very end the small files that browsers read (`publish`, the only job that can write).
 
-If a job fails for a passing reason, **Re-run failed jobs** continues without building again.
+If a job fails for a passing reason, **Re-run failed jobs** continues without repeating what worked. The most
+common one: GitHub has no free Mac for 15 minutes ("The job was not acquired by Runner").
 
 ## Runners (all standard, free for public repositories)
 
