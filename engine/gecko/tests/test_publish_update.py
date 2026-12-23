@@ -1,6 +1,7 @@
 """publish_update.py against a stand-in for GitHub on this computer. The stand-in keeps the rules that
 matter: who may write, that a draft is not public, that files live on a second server which must not
-get the token, and that GitHub shows an old copy of a changed file for a while."""
+get the token, that a workflow cannot release a commit with other workflow files than main, and that
+GitHub shows an old copy of a changed file for a while."""
 import base64
 import contextlib
 import hashlib
@@ -31,6 +32,7 @@ class FakeGitHub:
     def __init__(self):
         self.refs, self.objects, self.releases, self.log, self.problems = {}, {}, [], [], []
         self.users = {"octo": {"name": "Octo Person"}}
+        self.workflows = {None: {"release.yml": "1"}, "c" * 40: {"release.yml": "1"}}  # None is main, as it is now
         self.damage = None      # the name of a file that arrives damaged
         self.fail = None        # (method, part of the path): this request fails once
         self.old_copies = 0     # how often the public address still shows what was there before
@@ -138,6 +140,8 @@ class FakeGitHub:
     def api(self, method, path, query, body, login, headers):
         if match := re.fullmatch(r"/users/(\w+)", path):
             return self.users.get(match[1])
+        if path == "/contents/.github/workflows":
+            return [{"name": name, "sha": sha} for name, sha in self.workflows[query.get("ref")].items()]
         if match := re.fullmatch(r"/contents/(.+)", path):
             text = self.branch(query["ref"]).get(match[1])
             return None if text is None else {"content": base64.encodebytes(text.encode()).decode()}
@@ -161,6 +165,8 @@ class FakeGitHub:
         if (method, path) == ("GET", "/releases"):
             return [self.show(release) for release in self.releases if login or not release["draft"]]
         if (method, path) == ("POST", "/releases"):
+            if self.workflows[body["target_commitish"]] != self.workflows[None]:
+                return 403, b"Resource not accessible by integration", {}
             self.releases.append({**body, "id": len(self.releases) + 1, "assets": []})
             return self.show(self.releases[-1])
         if match := re.fullmatch(r"(?:/releases|/upload)/(\d+)(/assets)?", path):
@@ -330,6 +336,17 @@ class Publish(Publishing):
             self.assertEqual(self.github.branch(), {})
         self.github.damage = None
         self.publish(folder)
+
+    def test_main_got_other_workflows_during_the_builds(self):
+        folder = self.prepare()
+        for now in ({"release.yml": "2"}, {"release.yml": "1", "another.yml": "1"}, {}):
+            self.github.workflows[None] = now
+            self.refused("were changed on main after this release was started", "publish", "beta", folder)
+        self.assertEqual([line for line in self.github.log if not line.startswith("GET")], [])
+        self.github.workflows[None] = {"release.yml": "1"}
+        self.publish(folder)
+        self.github.workflows[None] = {"release.yml": "2"}
+        self.publish(folder)  # nothing is left to do, so it does not matter
 
     def test_one_version_is_one_build(self):
         self.publish(self.prepare())

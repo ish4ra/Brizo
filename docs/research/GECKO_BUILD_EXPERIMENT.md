@@ -425,9 +425,9 @@ Not reported yet: the version of macOS and the rest of the [checklist](../OWNER_
 package has not been tried on a real PC. So no platform is "supported".
 
 **Where the colours came from.** Not from the wallpaper: on macOS, Firefox only lets the desktop shine through
-with its *native* theme, and the built-in dark theme switches that off, so Brizo's window was opaque. It is the
-design of Firefox 161 itself, called "Nova" in the source code (`browser.nova.enabled`). The built-in dark theme
-has no colours of its own, it only says "dark". Nova then paints
+with its *native* theme, and that is off there by default (`browser.theme.native-theme`), so Brizo's window was
+opaque. It is the design of Firefox 161 itself, called "Nova" in the source code (`browser.nova.enabled`). The
+built-in dark theme has no colours of its own, it only says "dark". Nova then paints
 `linear-gradient(96deg, #3e315f 50 %, #701c07 50 %)` over the bar (`--toolbox-background-gradient`), draws the active
 tab with a border from `#b89cff` to `#ff9565` (`--tab-border-color-accent`), and uses the same violet
 (`--color-accent-primary`) for the focus ring, the buttons and the new tab page.

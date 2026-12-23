@@ -225,6 +225,17 @@ def person(github):
     return {"name": user.get("name") or login, "email": f"{number}+{login}@users.noreply.github.com"}
 
 
+def same_workflows(github, commit):
+    """GitHub refuses a release from a commit whose workflow files are not those of the default branch, if
+    a workflow asks for it. Its own answer would be "Resource not accessible by integration"."""
+    built, now = ({file["name"]: file["sha"] for file in github.call("GET", "/contents/.github/workflows" + ref)}
+                  for ref in (f"?ref={commit}", ""))
+    if built != now:
+        raise PublishError("the files in .github/workflows were changed on main after this release was started, and "
+                           "GitHub then refuses to publish it. Take that change back on main, choose \"Re-run failed "
+                           "jobs\" here, and merge the change again afterwards")
+
+
 def make_release(github, channel, values, commit, files, text):
     """The public release with exactly these files. A draft may be left from an earlier attempt."""
     tag = updates.settings(values, channel)["RELEASE_TAG"]
@@ -233,6 +244,8 @@ def make_release(github, channel, values, commit, files, text):
     known = [release for release in github.call("GET", "/releases?per_page=100") if release["tag_name"] == tag]
     if len(known) > 1:
         raise PublishError(f"there are {len(known)} releases or drafts for {tag}; delete the wrong ones on GitHub")
+    if not known or known[0]["draft"]:
+        same_workflows(github, commit)
     if not known:
         if github.call("GET", f"/git/ref/tags/{tag}", absent=True):
             raise PublishError(f"the tag {tag} exists already")
