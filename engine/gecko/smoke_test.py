@@ -44,13 +44,20 @@ import time
 import zipfile
 
 import brand
+import brizo_theme
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BIDI_PORT, MARIONETTE_PORT = 9222, 2828
 SYSTEM = {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
 FOREIGN_NAME = re.compile(r"firefox|nightly|mozilla", re.I)
 UBLOCK = "uBlock0@raymondhill.net"
-DARK_THEME = "firefox-compact-dark@mozilla.org"
+THEME = "default-theme@mozilla.org"  # it carries Brizo's colours, see brizo_theme.py
+# What gives the window its look. The smoke test reads the final values from the running browser.
+LOOK = ("--toolbox-background-color", "--toolbox-background-color-inactive", "--toolbar-background-color",
+        "--toolbar-field-background-color", "--toolbar-field-border-color-focus", "--tab-background-color-selected",
+        "--tab-border-color-selected-leading", "--tab-border-color-selected-trailing", "--focus-outline-color",
+        "--color-accent-primary", "--button-background-color-primary", "--link-color", "--toolbox-text-color",
+        "--toolbarbutton-icon-fill", "--sidebar-background-color", "--chrome-content-separator-color")
 SIGNED_BY_MOZILLA = 2           # AddonManager.SIGNEDSTATE_SIGNED
 POLICIES_ACTIVE = 1             # nsIEnterprisePolicies.ACTIVE
 # In policies.json because the owner asked for it, but this Firefox no longer has the policy.
@@ -173,8 +180,30 @@ def check_settings(actual, wanted, category, themes):
                 if actual.get(name) != value or isinstance(actual.get(name), bool) != isinstance(value, bool)]
     if category != "strict":
         problems.append(f"tracking protection is {category!r}, not strict")
-    if themes != [DARK_THEME]:
+    if themes != [THEME]:
         problems.append(f"the active theme is {themes}")
+    return problems
+
+
+def check_look(look):
+    """Problems with the look of a new profile's window: Brizo's dark blue, and nothing of Firefox's
+    purple and orange, of the wallpaper or of an empty bookmarks toolbar."""
+    problems = []
+    if look["mode"] != 1 or not look["dark"]:
+        problems.append(f"a new profile does not start in dark mode ({look['mode']!r}, dark: {look['dark']})")
+    for name in LOOK:
+        colour = look["colours"].get(name)
+        if not colour:
+            problems.append(f"{name} has no value")
+        elif colour[3] and not brizo_theme.in_palette(*colour[:3]):
+            problems.append(f"{name} is {colour}, which is not a Brizo colour")
+    red, green, blue, alpha = look["frame"]["colour"]
+    if alpha != 255 or max(red, green, blue) > 70:
+        problems.append(f"the window frame is {look['frame']['colour']}: not solid, or not dark")
+    if "gradient" in look["frame"]["image"] or "url" in look["frame"]["image"]:
+        problems.append(f"the window frame has a background picture: {look['frame']['image']}")
+    if not look["bookmarks_toolbar_hidden"]:
+        problems.append("the bookmarks toolbar is visible")
     return problems
 
 
@@ -581,7 +610,7 @@ def automated_session(program, report):
 # ------------------------------------------------- 2. first start, 3. second start of the profile
 
 READ_IDENTITY = """
-  const [names] = arguments;
+  const [names, tokens] = arguments;
   return (async () => {
     const {AddonManager} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
     const {AddonSettings} = ChromeUtils.importESModule("resource://gre/modules/addons/AddonSettings.sys.mjs");
@@ -600,6 +629,28 @@ READ_IDENTITY = """
     const [about] = await new Localization(["branding/brand.ftl", "browser/aboutDialog.ftl"])
       .formatMessages([{id: "aboutDialog-title"}]);
     const upload = "datareporting.healthreport.uploadEnabled";
+    const canvas = new OffscreenCanvas(1, 1).getContext("2d", {willReadFrequently: true});
+    const paint = colour => {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = colour;
+      canvas.fillRect(0, 0, 1, 1);
+      return [...canvas.getImageData(0, 0, 1, 1).data];
+    };
+    const probe = document.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    document.documentElement.append(probe);
+    const resolve = token => {
+      probe.style.color = `var(${token})`;
+      return paint(getComputedStyle(probe).color);
+    };
+    const frame = getComputedStyle(document.body);
+    const look = {
+      mode: read("ui.systemUsesDarkTheme"),
+      dark: matchMedia("(prefers-color-scheme: dark)").matches,
+      frame: {colour: paint(frame.backgroundColor), image: frame.backgroundImage},
+      colours: Object.fromEntries(tokens.map(token => [token, resolve(token)])),
+      bookmarks_toolbar_hidden: document.getElementById("PersonalToolbar").collapsed,
+    };
+    probe.remove();
     return {
       name: Services.appinfo.name,
       vendor: Services.appinfo.vendor,
@@ -622,6 +673,7 @@ READ_IDENTITY = """
       settings: Object.fromEntries(names.map(name => [name, read(name)])),
       category: read("browser.contentblocking.category"),
       themes: (await AddonManager.getAddonsByTypes(["theme"])).filter(t => t.isActive).map(t => t.id),
+      look,
       site_isolation: Services.appinfo.fissionAutostart,
       signatures: {preference: read("xpinstall.signatures.required"), enforced: AddonSettings.REQUIRE_SIGNING},
     };
@@ -692,7 +744,12 @@ def second_start(program, args, profile, env, report):
         m = Marionette(MARIONETTE_PORT)
         m.cmd("WebDriver:NewSession", {"capabilities": {}})
         m.cmd("Marionette:SetContext", {"value": "chrome"})
-        info = m.chrome_js(READ_IDENTITY, [sorted(brizo_defaults())])
+        info = m.chrome_js(READ_IDENTITY, [sorted(brizo_defaults()), list(LOOK)])
+        try:
+            with open(os.path.join(report.out, "window.png"), "wb") as f:
+                f.write(base64.b64decode(m.cmd("WebDriver:TakeScreenshot", {"full": False})["value"]))
+        except Exception as e:  # noqa: BLE001
+            print(f"no picture of the window: {e}")
         m.quit("eAttemptQuit")
         return info
     finally:
@@ -771,9 +828,13 @@ def user_session(program, names, stand_in, folders, report):
             report.record("policies_active", "not-verified" if stand_in else "fail", "the package has no policies.json")
         if stand_in:
             report.record("default_settings", "not-verified", "Mozilla's Firefox does not have Brizo's default settings")
+            report.record("look", "not-verified", "Mozilla's Firefox has its own colours")
         else:
             report.judge("default_settings", check_settings(info["settings"], brizo_defaults(), info["category"], info["themes"]),
-                         f"{len(info['settings'])} preferences, strict tracking protection, dark theme")
+                         f"{len(info['settings'])} preferences, strict tracking protection, Brizo's theme")
+            report.judge("look", check_look(info["look"]),
+                         f"dark mode, frame {info['look']['frame']['colour']}, {len(LOOK)} colours in the palette, "
+                         "bookmarks toolbar hidden (see window.png)")
         report.judge("site_isolation", [] if info["site_isolation"] is True else ["Fission is off"], "Fission is on")
         report.judge("addon_signatures_required",
                      [] if info["signatures"] == {"preference": True, "enforced": True} else [f"{info['signatures']}"],

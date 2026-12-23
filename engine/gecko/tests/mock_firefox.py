@@ -8,6 +8,7 @@ apply-patches.sh stop if a text has changed.
 import importlib.util
 import json
 import os
+import re
 import struct
 import sys
 
@@ -17,6 +18,7 @@ REPO = os.path.dirname(os.path.dirname(GECKO))
 sys.path.insert(0, GECKO)
 
 import brand  # noqa: E402
+import brizo_theme  # noqa: E402
 import generate_placeholder_icons as icons  # noqa: E402
 
 
@@ -112,6 +114,33 @@ BRANDING_TEXTS = {
 }
 
 
+TOKEN_SHEETS = (brizo_theme.TOKENS, "browser/themes/shared/tabbrowser/tab.tokens.css",
+                "toolkit/content/widgets/moz-box/moz-box.tokens.css")
+LAYERS = ("@layer tokens-foundation, tokens-browser-theme, tokens-foundation-brand, tokens-foundation-nova, "
+          "tokens-browser-theme-nova, tokens-foundation-brand-nova, tokens-prefers-contrast, "
+          "tokens-prefers-contrast-nova, tokens-forced-colors, tokens-forced-colors-nova;\n")
+
+
+def create_theme(root):
+    """The places with colours. Like the preferences below, they come from Brizo's own lists: whether
+    Firefox really has them is checked with the real source, by every build."""
+    texts = {name: [old for old, _ in replacements] for name, replacements in brizo_theme.edits(brand.load()).items()}
+    texts.update({name: list(colours) for name, colours in brizo_theme.RECOLOUR.items()})
+    tokens = re.findall(r"^\s*(--[\w-]+):", brizo_theme.read("tokens.css"), re.M)
+    texts[brizo_theme.TOKENS] = [f"    {name}: {'#764edd' if name == '--color-violet-50' else '#8f5fd9'};"
+                                 for name in dict.fromkeys(tokens)]
+    for name, lines in texts.items():
+        write(root, name, "\n".join(lines) + "\n")
+    for name in TOKEN_SHEETS:
+        rest = "\n".join(texts.get(name, []))
+        write(root, name, f"{LAYERS}\n:root {{\n  @layer tokens-foundation {{\n{rest}\n  }}\n}}\n")
+    colours = {name: "#7b5ed7" for name in json.loads(brizo_theme.read("private-window.json"))}
+    write(root, brizo_theme.PRIVATE_WINDOW, json.dumps({
+        "name": "Firefox Nova Private Window", "description": "Nova theme for Private Window",
+        "browser_specific_settings": {"gecko": {"id": "firefox-privatewindow@mozilla.org"}},
+        "theme": {"colors": {}}, "dark_theme": {"colors": colours}}, indent=2))
+
+
 def picture(name):
     """The first bytes of an image file, with Firefox's dimensions and nothing else."""
     if name in icons.PNG_FILES:
@@ -141,6 +170,7 @@ def create(root, apply_branding):
     for name in icons.output_names() + sorted(icons.NOT_SHIPPED):
         write(root, unofficial + name, picture(name))
 
+    create_theme(root)
     # Which preferences and policies exist in Firefox was checked against the real source.
     prefs = "".join(f'pref("{name}", true);\n' for name in apply_branding.pref_names())
     write(root, "browser/app/profile/firefox.js", prefs)

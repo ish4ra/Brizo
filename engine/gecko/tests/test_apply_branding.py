@@ -100,7 +100,7 @@ class Overlay(unittest.TestCase):
         with open(os.path.join(mock.GECKO, "policies", "policies.json"), encoding="utf-8") as f:
             self.assertEqual(self.text("browser/app/distribution/policies.json"), f.read())
         prefs = self.text("browser/branding/brizo/pref/firefox-branding.js")
-        self.assertIn('pref("extensions.activeThemeID", "firefox-compact-dark@mozilla.org");', prefs)
+        self.assertIn('pref("browser.toolbars.bookmarks.visibility", "never");', prefs)
         self.assertIn('pref("app.update.url.manual", "https://github.com/ish4ra/Brizo");', prefs)
         self.assertIn('pref("app.feedback.baseURL", "https://github.com/ish4ra/Brizo/issues");', prefs)
 

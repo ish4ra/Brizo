@@ -75,7 +75,15 @@ pref("privacy.globalprivacycontrol.enabled", true);
 pref("browser.tabs.unloadOnLowMemory", true);
 pref("browser.lowMemoryResponseMask", 3);
 
-// Dark browser interface, with Gecko's built-in dark theme. Websites are not recoloured. As in
-// Firefox with this theme, sites that offer a dark version are told that dark is preferred;
-// Settings > Appearance changes that.
-pref("extensions.activeThemeID", "firefox-compact-dark@mozilla.org");
+// Look: Firefox's default theme carries Brizo's colours (brizo_theme.py), and a new profile starts in
+// its dark mode (patches/0006-start-new-profiles-in-dark-mode.patch). Websites are not recoloured, but
+// sites that offer a dark version are told that dark is preferred; Settings > Appearance changes that.
+// The window frame is always Brizo's: no wallpaper or accent colour of Windows shines through, and
+// Linux does not mix in the colours of the desktop.
+pref("widget.windows.mica", false);
+pref("browser.theme.windows.accent-color-in-tabs.enabled", false);
+pref("browser.theme.native-theme", false);
+
+// The bookmarks toolbar stays hidden while there is nothing on it. Importing bookmarks shows it, and
+// so do Ctrl+Shift+B and View > Toolbars.
+pref("browser.toolbars.bookmarks.visibility", "never");

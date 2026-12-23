@@ -1,0 +1,90 @@
+Subject: Start new profiles in dark mode
+
+Firefox 161 keeps the theme (the colours) apart from the mode (Light, Dark or Device), and stores the
+mode in ui.systemUsesDarkTheme. "Device" removes the user's value, so a default value of 1 would turn
+"Device" into "Dark". This patch writes 1 as an ordinary user value into a new profile instead, before
+the first window is painted. Existing profiles are not touched, and all three choices keep working.
+
+On Windows, Firefox paints a placeholder window before the browser is loaded. It only knew the mode of
+Windows itself, so a dark Brizo on a light Windows would have started with a white flash.
+
+diff --git a/browser/components/BrowserGlue.sys.mjs b/browser/components/BrowserGlue.sys.mjs
+index ea26e8e..4bab62d 100644
+--- a/browser/components/BrowserGlue.sys.mjs
++++ b/browser/components/BrowserGlue.sys.mjs
+@@ -327,6 +327,15 @@ BrowserGlue.prototype = {
+ 
+         break;
+       case "app-startup": {
++        // Brizo: a new profile starts in dark mode, exactly as if "Dark" had been
++        // picked under Themes. It is an ordinary user value, so "Light" and
++        // "Device" work there. This comes before the first window is painted.
++        if (
++          !Services.prefs.prefHasUserValue("browser.migration.version") &&
++          !Services.prefs.prefHasUserValue("ui.systemUsesDarkTheme")
++        ) {
++          Services.prefs.setIntPref("ui.systemUsesDarkTheme", 1);
++        }
+         this._earlyBlankFirstPaint(subject);
+         // The "taskbar-tab" flag and its param will be handled in
+         // TaskbarTabCmd.sys.mjs
+diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
+index acd570a..2cacd24 100644
+--- a/toolkit/xre/nsAppRunner.cpp
++++ b/toolkit/xre/nsAppRunner.cpp
+@@ -312,6 +312,7 @@ static const char kPrefSetDefaultBrowserUserChoicePref[] =
+ 
+ #if defined(XP_WIN)
+ static const char kPrefThemeId[] = "extensions.activeThemeID";
++static const char kPrefThemeMode[] = "ui.systemUsesDarkTheme";
+ #  if defined(MOZ_DEFAULT_BROWSER_AGENT)
+ static const char kPrefBrowserStartupBlankWindow[] =
+     "browser.startup.blankWindow";
+@@ -2376,6 +2377,20 @@ static void SetupAlteredPrefetchPref() {
+ static LazyLogModule gSkeletonLog("PreXULSkeletonUI");
+ #  define SKELETON_LOG(str, ...) \
+     MOZ_LOG(gSkeletonLog, LogLevel::Debug, (str, ##__VA_ARGS__))
++// Brizo: the default theme has a light and a dark mode of its own, which can
++// differ from Windows' setting. Without this the start-up window would flash in
++// the wrong one.
++static ThemeMode DefaultThemeMode() {
++  switch (Preferences::GetInt(kPrefThemeMode, -1)) {
++    case 0:
++      return ThemeMode::Light;
++    case 1:
++      return ThemeMode::Dark;
++    default:
++      return ThemeMode::Default;
++  }
++}
++
+ static void ReflectSkeletonUIPrefToRegistry(const char* aPref, void* aData) {
+   (void)aPref;
+   (void)aData;
+@@ -2401,7 +2416,7 @@ static void ReflectSkeletonUIPrefToRegistry(const char* aPref, void* aData) {
+     nsCString themeId;
+     Preferences::GetCString(kPrefThemeId, themeId);
+     if (themeId.EqualsLiteral("default-theme@mozilla.org")) {
+-      (void)SetPreXULSkeletonUIThemeId(ThemeMode::Default);
++      (void)SetPreXULSkeletonUIThemeId(DefaultThemeMode());
+     } else if (themeId.EqualsLiteral("firefox-compact-dark@mozilla.org")) {
+       (void)SetPreXULSkeletonUIThemeId(ThemeMode::Dark);
+     } else if (themeId.EqualsLiteral("firefox-compact-light@mozilla.org")) {
+@@ -2414,7 +2429,7 @@ static void ReflectSkeletonUIPrefToRegistry(const char* aPref, void* aData) {
+       shouldBeEnabled = false;
+     }
+   } else if (shouldBeEnabled) {
+-    (void)SetPreXULSkeletonUIThemeId(ThemeMode::Default);
++    (void)SetPreXULSkeletonUIThemeId(DefaultThemeMode());
+   }
+ 
+   SKELETON_LOG(
+@@ -2461,6 +2476,8 @@ static void SetupSkeletonUIPrefs() {
+   Preferences::RegisterCallback(&ReflectSkeletonUIPrefToRegistry,
+                                 kPrefBrowserStartupBlankWindow);
+   Preferences::RegisterCallback(&ReflectSkeletonUIPrefToRegistry, kPrefThemeId);
++  Preferences::RegisterCallback(&ReflectSkeletonUIPrefToRegistry,
++                                kPrefThemeMode);
+   Preferences::RegisterCallback(
+       &ReflectSkeletonUIPrefToRegistry,
+       nsDependentCString(StaticPrefs::GetPrefName_browser_tabs_inTitlebar()));

@@ -25,6 +25,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import brand  # noqa: E402
+import brizo_theme  # noqa: E402
 import generate_placeholder_icons as icons  # noqa: E402
 
 UPSTREAM_BRANDING = "browser/branding/unofficial"
@@ -190,6 +191,12 @@ class Tree:
             text = replace_once(text, old, new, name)
         write(self.path(name), text)
 
+    def write(self, name, text):
+        write(self.path(name), text)
+
+    def append(self, name, text):
+        write(self.path(name), read(self.path(name)) + text)
+
 
 # --------------------------------------------------------------------- steps
 
@@ -339,13 +346,15 @@ def apply(source, platform=None, values=None):
     for name, replacements in changes.items():
         tree.edit(name, replacements)
     replace_glyphs(tree)
+    colours, themed = brizo_theme.apply(tree)
     add_windows_manifest(tree)
     add_distribution(tree)
     if platform:
         write_mozconfig(tree, platform)
     return (f"{tree.values['APP_NAME']} {tree.values['BRAND_VERSION']} on Firefox "
             f"{tree.values['FIREFOX_VERSION']}: {count} icon files, {len(changes)} edited files, "
-            f"{len(pref_names())} default preferences, policies and distribution.ini")
+            f"{colours} colours in {themed} files, {len(pref_names())} default preferences, "
+            "policies and distribution.ini")
 
 
 def main(argv):
@@ -354,7 +363,7 @@ def main(argv):
         return 2
     try:
         print(apply(*argv))
-    except (OverlayError, brand.BrandError, OSError, ValueError) as e:
+    except (OverlayError, brizo_theme.ThemeError, brand.BrandError, OSError, ValueError) as e:
         print(f"::error::{e}", file=sys.stderr)
         return 1
     return 0

@@ -97,14 +97,31 @@ class Settings(unittest.TestCase):
         wanted = smoke.brizo_defaults()
         self.assertGreater(len(wanted), 30)
         self.assertIs(wanted["privacy.globalprivacycontrol.enabled"], True)
-        good = (dict(wanted), wanted, "strict", [smoke.DARK_THEME])
+        good = (dict(wanted), wanted, "strict", [smoke.THEME])
         self.assertEqual(smoke.check_settings(*good), [])
         for i, bad in ((0, {**wanted, "privacy.globalprivacycontrol.enabled": False}), (0, {}),
                        (0, {**wanted, "privacy.globalprivacycontrol.enabled": 1}), (2, "standard"), (2, None), (3, []),
-                       (3, ["default-theme@mozilla.org"])):
+                       (3, ["firefox-compact-dark@mozilla.org"])):
             values = list(good)
             values[i] = bad
             self.assertTrue(smoke.check_settings(*values), bad)
+
+    def test_look(self):
+        good = {"mode": 1, "dark": True, "frame": {"colour": [15, 24, 41, 255], "image": "none"},
+                "colours": {name: [111, 188, 235, 255] for name in smoke.LOOK}, "bookmarks_toolbar_hidden": True}
+        self.assertEqual(smoke.check_look(good), [])
+        see_through = {**good["colours"], smoke.LOOK[0]: [0, 0, 0, 0]}
+        self.assertEqual(smoke.check_look({**good, "colours": see_through}), [])
+        for change in ({"mode": None}, {"mode": 0}, {"dark": False}, {"bookmarks_toolbar_hidden": False},
+                       {"colours": {}},
+                       # Firefox's lavender focus ring, and the orange edge of its selected tab.
+                       {"colours": {**good["colours"], "--focus-outline-color": [181, 146, 255, 255]}},
+                       {"colours": {**good["colours"], "--tab-border-color-selected-trailing": [255, 149, 101, 255]}},
+                       # The frame of the first test build: purple to brown, and see-through.
+                       {"frame": {"colour": [15, 24, 41, 255], "image": "linear-gradient(96deg, #3e315f, #701c07)"}},
+                       {"frame": {"colour": [15, 24, 41, 128], "image": "none"}},
+                       {"frame": {"colour": [228, 236, 246, 255], "image": "none"}}):
+            self.assertTrue(smoke.check_look({**good, **change}), change)
 
     def test_ublock_origin(self):
         self.assertEqual(smoke.check_ublock(None)[0], "not-verified")

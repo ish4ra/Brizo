@@ -28,7 +28,7 @@ class Preferences(unittest.TestCase):
                 "datareporting.healthreport.uploadEnabled": False, "toolkit.telemetry.enabled": False,
                 "toolkit.telemetry.unified": False, "privacy.globalprivacycontrol.enabled": True,
                 "browser.tabs.unloadOnLowMemory": True, "browser.aboutwelcome.enabled": False,
-                "extensions.activeThemeID": "firefox-compact-dark@mozilla.org"}.items():
+                "browser.toolbars.bookmarks.visibility": "never"}.items():
             self.assertEqual(self.prefs[name], value, name)
 
     def test_developer_settings_of_private_builds_are_off(self):
@@ -38,6 +38,11 @@ class Preferences(unittest.TestCase):
 
     def test_a_real_firefox_keeps_the_note_of_its_uninstaller(self):
         self.assertIs(self.prefs["browser.disableResetPrompt"], True)
+
+    def test_nothing_of_the_desktop_shows_through_the_window_frame(self):
+        for name in ("widget.windows.mica", "browser.theme.native-theme",
+                     "browser.theme.windows.accent-color-in-tabs.enabled"):
+            self.assertIs(self.prefs[name], False, name)
 
     def test_websites_keep_their_own_light_or_dark_choice(self):
         self.assertFalse([name for name in self.prefs if "prefers-color-scheme" in name or "resistFingerprinting" in name])
