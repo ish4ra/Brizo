@@ -11,7 +11,7 @@ requirement needs, so every table has a status:
 | **Planned** | Agreed goal, not started |
 | **Research** | Feasibility unknown |
 
-**No requirement is complete.** No Brizo build has been tested on a physical device,
+**No requirement is complete.** On a physical device, only the first start of one build was tested,
 and "Gecko" describes the base, not a tested Brizo release.
 
 Priority: **P0** first usable build · **P1** early beta · **P2** later.
@@ -118,11 +118,11 @@ security protections are **never** reduced to save resources.
 | UX-6 | Bookmarks & history | P0 | Gecko |
 | UX-7 | Profiles | P1 | Gecko |
 | UX-8 | Password manager | P1 | Gecko |
-| UX-9 | Light & dark themes, customisation | P0 | Gecko; Brizo's dark-first default is In progress |
+| UX-9 | Light & dark themes, customisation | P0 | Gecko; Brizo Dark (default) and Brizo Light are In progress ([D-025](DECISIONS.md)) |
 | UX-10 | Picture-in-picture | P1 | Gecko |
 | UX-11 | Split-screen browsing | P2 | Gecko (split view, on by default in Firefox 161.0) |
 | UX-12 | Advanced download manager | P1 | Planned (see section C) |
 | UX-13 | Optional userscript manager | P2 | Available through add-ons; built-in is Planned |
-| UX-14 | Secure, signed automatic updates | P0 | Planned. Mozilla's updater is switched off so it can never replace Brizo with Firefox. **Until this exists, test builds do not update themselves** |
+| UX-14 | Secure, signed automatic updates | P0 | In progress for macOS arm64 and Windows x64: Firefox's updater with Brizo's own keys, channels and address ([D-026](DECISIONS.md)). Tested on Linux with throwaway keys. No Beta exists yet, and **test builds do not update themselves** |
 
 New features must be justified against the lightweight philosophy.

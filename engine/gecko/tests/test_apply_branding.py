@@ -172,6 +172,16 @@ class Overlay(unittest.TestCase):
         self.assertNotIn("MAR_CHANNEL", text)
         self.assertIs(json.loads(self.text("browser/app/distribution/policies.json"))["policies"]["DisableAppUpdate"], True)
 
+    def test_the_version_stands_there_once_and_feedback_goes_to_brizo(self):
+        ab.apply(self.tree)
+        self.assertEqual(self.text("browser/base/content/aboutDialog.js"),
+                         '    distroField.style.display = "block";\n  }\n    let channel = UpdateUtils.UpdateChannel;\n')
+        settings = self.text("browser/components/preferences/config/about-firefox.mjs")
+        self.assertIn("      distribution = distroAbout;\n", settings)
+        self.assertNotIn("distributionId", settings)
+        self.assertIn('href: "https://github.com/ish4ra/Brizo/issues",\n', settings)
+        self.assertNotIn("mozilla.org", settings)
+
     def test_a_browser_that_updates_itself(self):
         key, folder = mock.throwaway()
         with open(os.path.join(folder, "beta.der"), "rb") as f:
@@ -197,7 +207,8 @@ class Overlay(unittest.TestCase):
         self.assertEqual(defines, {"MAR_CHANNEL_ID": '"x"', "ACCEPTED_MAR_CHANNEL_IDS": '"x"',
                                    "MOZ_APP_VERSION": f'"{VERSION}.0.1.0.1"'})
         self.assertIn("update.buildID <= buildID", self.text("toolkit/mozapps/update/UpdateService.sys.mjs"))
-        self.assertEqual(self.text("browser/base/content/aboutDialog.js"), '    let channel = "beta";\n')
+        self.assertEqual(self.text("browser/base/content/aboutDialog.js"),
+                         '    distroField.style.display = "block";\n  }\n    let channel = "beta";\n')
         for name in ("menubar", "appmenu"):
             ftl = self.text(f"browser/locales/en-US/browser/{name}.ftl").encode("latin-1").decode()
             self.assertRegex(ftl, r"menu-about =\n.*\n.*\n(app)?menu-check-for-updates =\n    \.label = Check for Updates…\n")

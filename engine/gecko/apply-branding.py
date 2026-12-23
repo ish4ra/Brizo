@@ -112,6 +112,14 @@ def edits(v):
              f'#  define ROOT_UPDATE_DIR_NAME "{v["VENDOR"]}{UPDATE_FOLDER}"\n')],
         "toolkit/mozapps/installer/windows/nsis/common.nsh": [
             (f'StrCpy $0 "$0\\Mozilla{UPDATE_FOLDER}"\n', f'StrCpy $0 "$0\\{v["VENDOR"]}{UPDATE_FOLDER}"\n')],
+        # The About window and Settings show Brizo's version once, not again as "brizo - 0.1.0" below
+        # it. "Share ideas and feedback" leads to Brizo, not to Mozilla's forum.
+        "browser/base/content/aboutDialog.js": [
+            ('    let distroIdField = document.getElementById("distributionId");\n'
+             '    distroIdField.value = distroId;\n    distroIdField.style.display = "block";\n', "")],
+        "browser/components/preferences/config/about-firefox.mjs": [
+            ("      distributionId = distroString;\n", ""),
+            ('              href: "https://connect.mozilla.org/",\n', f'              href: "{v["SUPPORT_URL"]}",\n')],
         # Features that are part of the browser. Names of Mozilla's own services stay.
         "toolkit/locales/en-US/toolkit/branding/brandings.ftl": [
             (f"\n-{term}-brand-name = Firefox {feature}\n", f"\n-{term}-brand-name = {v['SHORT_NAME']} {feature}\n")
@@ -428,7 +436,9 @@ def apply(source, platform=None, channel=None, values=None):
     check_version(tree)
     check_prefs(tree)
     count = make_branding(tree)
-    changes = edits(tree.values) | (channel_edits(own) if channel else {})
+    changes = edits(tree.values)
+    for name, more in (channel_edits(own) if channel else {}).items():
+        changes[name] = changes.get(name, []) + more
     for name, replacements in changes.items():
         tree.edit(name, replacements)
     for name, icon in UPDATER_ICONS.items():

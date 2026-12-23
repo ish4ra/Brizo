@@ -100,7 +100,7 @@ class Signatures(unittest.TestCase):
         with self.assertRaisesRegex(mar.MarError, "already signed"):
             mar.sign(self.signed, self.key, self.certificate)
         mar.check_key(self.key, self.certificate)
-        with self.assertRaisesRegex(mar.MarError, "does not belong"):
+        with self.assertRaisesRegex(mar.MarError, "private key and stable.der do not belong together"):
             mar.check_key(self.key, self.other)
 
     def test_certificates_that_the_updater_could_not_use(self):

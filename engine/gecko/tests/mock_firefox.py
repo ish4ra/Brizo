@@ -103,7 +103,13 @@ FILES = {
     "toolkit/mozapps/update/updater/updater.ico": "two grey arrows",
     "toolkit/mozapps/update/updater/updater.png": "two grey arrows",
     "toolkit/mozapps/update/updater/macbuild/Contents/Resources/updater.icns": "two grey arrows",
-    "browser/base/content/aboutDialog.js": "    let channel = UpdateUtils.UpdateChannel;\n",
+    "browser/base/content/aboutDialog.js": (
+        '    distroField.style.display = "block";\n    let distroIdField = document.getElementById("distributionId");\n'
+        '    distroIdField.value = distroId;\n    distroIdField.style.display = "block";\n  }\n'
+        "    let channel = UpdateUtils.UpdateChannel;\n"),
+    "browser/components/preferences/config/about-firefox.mjs": (
+        "      distributionId = distroString;\n      distribution = distroAbout;\n"
+        '            controlAttrs: {\n              href: "https://connect.mozilla.org/",\n            },\n'),
     "browser/base/content/browser-menubar.inc.xhtml": (
         '      <menuseparator id="aboutSeparator"/>\n      <menuitem id="aboutName"\n'
         '                data-l10n-id="menu-about"\n                appmenu-data-l10n-id="appmenu-about"/>\n'),

@@ -271,7 +271,7 @@ class CommandLine(WithKeys):
         self.assertIn("does not belong to the channel stable", quietly("ready", "stable")[2])
         self.assertEqual(self.run_with_key("key", "beta")[0], 0)
         status, _, problem = self.run_with_key("key", "beta", key=self.keys["stable"])
-        self.assertEqual((status, "does not belong to beta.der" in problem), (1, True))
+        self.assertEqual((status, "the private key and beta.der do not belong together" in problem), (1, True))
         os.unlink(self.path("update", "beta.der"))
         status, _, problem = quietly("ready", "beta")
         self.assertEqual(status, 1)

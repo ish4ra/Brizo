@@ -88,6 +88,8 @@ Construction rules:
 `#111A2E`, `#1E2B44`, `#475569`, `#A9B8CC`, `#C7D9EE`, `#24344F` are **proposed** supporting neutrals
 (owner approval pending). They do not replace any brand colour.
 
+The browser has its own list with more shades, built on this one: `engine/gecko/theme/tokens.css` (D-025).
+
 ### Measured contrast (WCAG 2.x)
 
 | Foreground | on `#FFFFFF` | on `#F4F8FC` | on `#0B1220` |

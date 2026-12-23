@@ -231,7 +231,13 @@ def sign(mar, private_key, certificate):
 def check_key(private_key, certificate):
     """Raise MarError unless the private key and the certificate belong together."""
     question = b"Do this key and this certificate belong together?"
-    _verify(question, _sign(question, private_key), certificate)
+    answer = _sign(question, private_key)
+    public_key(certificate)  # says by itself what is wrong with a certificate
+    try:
+        _verify(question, answer, certificate)
+    except MarError:
+        raise MarError(f"the private key and {os.path.basename(certificate)} do not belong together. "
+                       "They have to come from the same run of the command that makes them") from None
 
 
 def throwaway_key(certificate):

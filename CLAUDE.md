@@ -116,11 +116,11 @@ Usage limits can end a session at any moment. Therefore:
 | `docs/` | Vision, requirements, roadmap, decisions, state, research plan, branding |
 | `assets/readme/` | Source-independent README artwork (generated; do not hand-edit) |
 | `scripts/brand/` | Reproducible asset generation & validation (Node ≥ 20) |
-| `engine/gecko/` | Gecko build pipeline: `brand.json` (all names), `VERSION` (Firefox pin), icons and pictures, theme, patches, default settings, smoke test, gate |
+| `engine/gecko/` | Gecko build pipeline: `brand.json` (all names), `VERSION` (Firefox pin), icons and pictures, theme, patches, default settings, updates, smoke test, gate. `update/` holds public certificates only: the private keys belong to the owner (D-026) |
 | `features/crx-bridge/` | Phase 5 core: checks and converts Chrome extension packages. Standalone, not connected to the browser |
 | `features/media-grabber/` | Phase 6 core: finds and saves media without DRM. Standalone, not connected to the browser |
 | `branding-private/` | **Git-ignored.** Private logo master + exports |
-| `.github/workflows/` | `validate.yml` on every push (documents, artwork, all offline tests); `gecko-*.yml` are multi-hour browser builds, started by hand only |
+| `.github/workflows/` | `validate.yml` on every push (documents, artwork, all offline tests); `gecko-*.yml` are multi-hour browser builds, started by hand only. `gecko-release-beta.yml` **publishes** a Beta when its switch `rehearsal` is off: only with the owner's explicit approval |
 
 Common commands:
 

@@ -33,7 +33,8 @@ It makes a folder `brizo-update-key` in your home folder with two files:
 2. Under **Deployment branches and tags**, choose **Selected branches and tags**, then add the
    branch `main`. Without this, a workflow on any branch could read the key.
 3. Under **Environment secrets**, choose **Add environment secret**. The name is
-   `BRIZO_MAR_SIGNING_KEY`. For the value, copy the whole file with this command and paste it:
+   `BRIZO_MAR_SIGNING_KEY`. For the value, copy the whole file with this command and paste it (in
+   Git Bash on Windows, write `clip` instead of `pbcopy`):
 
 ```bash
 pbcopy < ~/brizo-update-key/beta-private-key.pem
@@ -45,14 +46,19 @@ Then empty the clipboard:
 pbcopy < /dev/null
 ```
 
+Optional, for more safety: tick **Required reviewers** in the same environment and add yourself. GitHub then asks
+you each time before a workflow can read the key: at the start of a release, and after its builds.
+
 **3. Put `beta.der` into this folder.** On the GitHub page of this folder, choose **Add file >
-Upload files**, drop `beta.der` there, and commit. Check twice that it is not the `.pem` file.
+Upload files**, drop `beta.der` there, and commit it to a new branch with a pull request, or to one that is
+already open. Check twice that it is not the `.pem` file. The certificate has to be on `main` before the first Beta.
 
 **4. Keep a copy of the private key** in a safe place that is not this computer, such as a password
 manager. GitHub never shows a secret again.
 
-Then start **Actions > Brizo Beta release > Run workflow** on `main`. Its first job checks in a
-minute that the secret and the certificate belong together, before anything is built.
+Then start **Actions > Brizo Beta release > Run workflow** on `main`. The switch **rehearsal** is on at first:
+the workflow checks that the secret and the certificate belong together, tries all steps without the
+long compile, and publishes nothing. When that is green, start it again with the switch off.
 
 ## Replace a key
 

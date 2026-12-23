@@ -1,4 +1,4 @@
-# Test checklist for Brizo v0.1 test builds
+# Test checklist for Brizo v0.1
 
 For the project owner, on the **M1 Mac** and the **Windows PC**. GitHub's checks have already started each
 build, opened websites and read its settings. They can't judge what a person sees and hears, or what
@@ -6,24 +6,34 @@ macOS and Windows do with a downloaded app. **No platform counts as supported be
 completed on a real device.**
 
 > These builds are for testing only. They are based on Firefox 161.0.1, which lacks Mozilla's newest
-> security fixes, and they don't update themselves. Don't use them for banking or important accounts.
+> security fixes. Don't use them for banking or important accounts.
+
+There are two kinds of builds. A **test build** comes from GitHub Actions and never updates itself. A **Beta** comes
+from the project's Releases page and does. No Beta exists yet.
 
 ## 1. Download
 
+**A Beta:** open [Releases](https://github.com/ish4ra/Brizo/releases), and download the `.dmg` (M1 Mac) or the `.zip`
+(Windows PC) of the newest pre-release, and `SHA256SUMS.txt`. The `.mar` files are for the updater. Go on with step 3.
+
+**A test build:**
 1. Open the build's page on GitHub (**Actions**), signed in. Continue only if it has a green check mark.
 2. Under **Artifacts**, download the package. GitHub keeps it for 30 days.
 
    | Device | Artifact |
    | --- | --- |
-   | M1 Mac | `brizo-0.1.0-alpha-gecko161.0.1-macos-arm64` |
-   | Windows PC | `brizo-0.1.0-alpha-gecko161.0.1-windows-x64` |
+   | M1 Mac | `brizo-<version>-gecko161.0.1-macos-arm64` |
+   | Windows PC | `brizo-<version>-gecko161.0.1-windows-x64` |
 
-   If the name ends in `-DIAGNOSTIC-security-unverified`, or says `gecko161.0-` without the last `.1`, don't use
-   it. The builds of Firefox 161.0 were refused.
-3. Unpack it. Inside are the package and `SHA256SUMS.txt`. Check that the download is complete, in the folder
-   with both files:
+   The version is `0.1.0-alpha` in the builds of 2026-12-23, and `0.1.0-beta.1` in the next ones. If the name ends in
+   `-DIAGNOSTIC-security-unverified`, or says `gecko161.0-` without the last `.1`, don't use it. The builds of Firefox
+   161.0 were refused.
 
-   Mac (Terminal). It has to say `OK`:
+**Both:**
+
+3. Check that the download is complete, in the folder with the package and `SHA256SUMS.txt`:
+
+   Mac (Terminal). It has to say `OK` for the `.dmg`. For a Beta it also names files that you did not download:
 
    ```bash
    shasum -a 256 -c SHA256SUMS.txt
@@ -32,7 +42,7 @@ completed on a real device.**
    Windows (PowerShell). The long number has to match the one in `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash .\brizo-0.1.0-alpha-gecko161.0.1-windows-x64.zip
+   Get-FileHash .\brizo-*-windows-x64.zip
    ```
 
 ## 2. Install and first start
@@ -57,7 +67,10 @@ Leave the protections of macOS and Windows switched on.
       sailboat: on a dark plate on the Mac, on its own on Windows.
 - [ ] No fox and no Firefox logo on any page: New Tab, Settings, `about:addons`, a private window, a wrong
       address.
-- [ ] The About window shows `0.1.0-alpha (test build)` and `161.0.1`, and offers no update.
+- [ ] The About window shows the version of the download, and `161.0.1`. A test build says `(test build)` and offers no
+      update. A Beta says that it is on the **beta** update channel.
+- [ ] The window is dark slate, also behind the tabs: no colour of the wallpaper shines through. Everything that is
+      selected or active is blue, not purple, brown or orange. There is no empty bookmarks toolbar.
 - [ ] No welcome tour, and no question about the default browser.
 - [ ] Firefox and Brizo can run at the same time. Firefox still has its own bookmarks and settings.
 - [ ] `about:support` › **Profile Folder** opens a folder below
@@ -67,7 +80,7 @@ Leave the protections of macOS and Windows switched on.
 
 - [ ] `about:support`: **Fission Windows** says *Enabled by default*. **Enterprise Policies** says *Active*.
       Under **Sandbox**, both levels of the content process are 3 (Mac) or 9 (Windows).
-- [ ] `about:policies` lists `DisableTelemetry` and `DisableAppUpdate` as `true`.
+- [ ] `about:policies` lists `DisableTelemetry` as `true`, and in a test build also `DisableAppUpdate`.
 - [ ] `about:config`: `xpinstall.signatures.required` is `true`, and `toolkit.telemetry.enabled` is `false`.
 - [ ] **Settings › Privacy and security** shows **Strict**. (It also says that your organization manages the
       browser. That is Firefox's text for any browser with built-in rules.)
@@ -90,7 +103,20 @@ Leave the protections of macOS and Windows switched on.
 - [ ] Open the same 10 pages in Brizo and, after closing it, in Firefox. Wait 5 minutes and note the memory of
       each (Activity Monitor or Task Manager, all processes of the browser together).
 
-## 6. Remove it
+## 6. Updates (only a Beta)
+
+- [ ] **Help › Check for Updates** (also in the menu ☰ › **Help**) says that Brizo is up to date.
+- [ ] When the next Beta is out, start the older one and choose **Check for Updates**. It finds the new version, loads it
+      and offers to restart. After the restart, the About window shows the new version. Bookmarks, settings, open tabs
+      and uBlock Origin are still there.
+- [ ] Mac: the updated app also starts from **Applications**, without a new warning. If macOS asks whether Brizo may
+      change apps, or asks again for the camera or the microphone, write down the text.
+- [ ] Windows: the update needs no administrator, and Windows shows no new warning.
+- [ ] **Settings › About Brizo** offers a choice between automatic and manual installation.
+- [ ] Without internet, **Check for Updates** says that it failed, and Brizo goes on normally.
+- [ ] Left open for a day, an older Beta finds the update by itself.
+
+## 7. Remove it
 
 Delete the app or its folder. Brizo's data is in the folder named in section 3, and in
 `~/Library/Caches/Brizo` (Mac) or `%LOCALAPPDATA%\Brizo` (Windows).
@@ -106,6 +132,7 @@ Delete the app or its folder. Brizo's data is in the folder named in section 3, 
 | Section 3: identity | | |
 | Section 4: protection | | |
 | Section 5: everyday use | | |
+| Section 6: updates | | |
 | Memory with 10 pages, Brizo / Firefox | | |
 | Problems | | |
 

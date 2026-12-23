@@ -6,6 +6,17 @@ releases yet, so there are no version numbers.
 
 ## [Unreleased]
 
+### Added — Task 004: signed updates, and a workflow for Betas
+- Brizo can update itself on macOS arm64 and Windows x64 (D-026): with Help > Check for Updates, in the About window
+  and in Settings, and by itself twice a day. It is Firefox's own updater with Brizo's keys. It asks Brizo's page on
+  GitHub and never Mozilla's update server. Test builds still have no updater.
+- Two separate channels, `beta` and `stable`, each with its own key. The updater of one refuses files of the other, and
+  everything that is older than itself, changed or wrongly signed.
+- A workflow that makes a Beta: it builds, signs, shows the update to the real updaters on macOS and Windows, and only
+  then publishes a pre-release. It has not run yet, because the project owner has to make the key first.
+- A rehearsal now compiles Brizo's updater and lets it judge a right update file and five wrong ones.
+- Settings > About Brizo: "Share ideas and feedback" leads to Brizo's issue page instead of Mozilla's forum.
+
 ### Changed — Task 004: the sailboat, and Brizo's own colours
 - The sailboat is the app icon on macOS, Windows and Linux and the logo inside the browser (D-024). It also
   replaces Firefox's logo and fox in 53 pictures on its pages and panels. The diamond placeholders are gone.

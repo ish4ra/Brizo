@@ -6,7 +6,8 @@ Brizo has **no released software**. The repository holds a build pipeline for a
 Gecko-based browser, documentation and tooling. Builds made by the pipeline are
 short-lived test artifacts for the project owner. They have **no automatic
 updates** and can lag behind Mozilla's security releases, so they must not be
-used for everyday browsing.
+used for everyday browsing. Signed updates are written
+([D-026](docs/DECISIONS.md)), but no published version uses them yet.
 
 A vulnerability in Firefox itself should go to
 [Mozilla's security team](https://www.mozilla.org/security/), not to Brizo.

@@ -84,6 +84,7 @@ policy touches them.
 
 - Settings shows "Your browser is being managed by your organization", because Firefox says that
   whenever a policy file is active.
+- "Get help" and "Learn more" links open Mozilla's help pages, which are about Firefox.
 - Google Safe Browsing (phishing and malware warnings) needs an API key of Brizo's own. Without
   one, those lists are not loaded. Tracker blocking doesn't depend on it.
 - Telemetry is off, but Firefox still talks to servers that its functions depend on. A first start
