@@ -47,6 +47,12 @@ class Preferences(unittest.TestCase):
     def test_websites_keep_their_own_light_or_dark_choice(self):
         self.assertFalse([name for name in self.prefs if "prefers-color-scheme" in name or "resistFingerprinting" in name])
 
+    def test_mozillas_update_server_is_never_asked(self):
+        """aus5.mozilla.org. The updates of the browser itself are in test_apply_branding.py."""
+        self.assertIs(self.prefs["extensions.systemAddon.update.enabled"], False)
+        self.assertEqual(self.prefs["media.gmp-manager.url"], "")
+        self.assertNotIn("media.gmp-manager.allowLocalSources", self.prefs)  # Firefox's own list has to stay
+
     def test_security_settings_are_left_alone(self):
         self.assertEqual([name for name in self.prefs if PROTECTED.search(name)], [])
 

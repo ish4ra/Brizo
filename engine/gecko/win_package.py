@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Select, verify, copy and extract the Windows browser package (Python stdlib only).
 
-    win_package.py collect <dist-dir> <package-log> <out-dir> <metrics-dir>
+    win_package.py collect <dist-dir> <package-log> <out-dir> <metrics-dir> [<channel>]
     win_package.py extract <package-zip> <dest-dir>
 
 All names come from brand.json and VERSION (see brand.py).
@@ -14,7 +14,8 @@ actions/setup-python, which every Windows run so far has used successfully.
 
 collect: picks exactly the zip that `mach package` makes for this version, cross-checks mach's
 "Created package:" line, requires > 20 MiB, and checks the contents: one top folder, the browser
-program with its embedded manifest, Brizo's own policies, and no program under Firefox's name.
+program with its embedded manifest, Brizo's own policies (they depend on the update channel), and
+no program under Firefox's name.
 Records every dist/*.zip, copies the package to <out-dir>/<artifact>-windows-x64.zip, writes
 SHA256SUMS.txt and appends pkg=<path> to $GITHUB_OUTPUT (if set).
 extract: unzips into <dest-dir> and requires the browser program to exist afterwards.
@@ -28,8 +29,8 @@ import sys
 import zipfile
 
 import brand
+import updates
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 MIN_BYTES = 20 * 2**20
 # "Made for Windows 10 and 11", from the manifest inside the program. Without the manifest Windows
 # treats it as an old program: blurry on high-resolution screens, and with the wrong version checks.
@@ -53,7 +54,7 @@ def browser_exe(names):
     return f"{names['PACKAGE_DIR']}/{names['WINDOWS_EXE']}"
 
 
-def check_contents(package, names):
+def check_contents(package, names, channel):
     """Return a list of problems with the files inside an opened package."""
     members = [n for n in package.namelist() if not n.endswith("/")]
     top, exe = names["PACKAGE_DIR"], browser_exe(names)
@@ -67,16 +68,14 @@ def check_contents(package, names):
     if names["WINDOWS_EXE"] != "firefox.exe" and f"{top}/firefox.exe" in members:
         problems.append("there is still a firefox.exe")
     policies = f"{top}/distribution/policies.json"
-    with open(os.path.join(HERE, "policies", "policies.json"), "rb") as f:
-        expected = f.read().replace(b"\r\n", b"\n")
     if policies not in members:
         problems.append(f"{policies} is missing")
-    elif package.read(policies).replace(b"\r\n", b"\n") != expected:
+    elif package.read(policies).replace(b"\r\n", b"\n") != updates.policies(channel).encode():
         problems.append(f"{policies} differs from engine/gecko/policies/policies.json")
     return problems
 
 
-def collect(dist, package_log, out, metrics):
+def collect(dist, package_log, out, metrics, channel=None):
     names = brand.load()
     name = names["MACH_PACKAGE_WINDOWS"]
     os.makedirs(out, exist_ok=True)
@@ -108,7 +107,7 @@ def collect(dist, package_log, out, metrics):
         with zipfile.ZipFile(pkg) as z:
             with open(os.path.join(metrics, "package-listing.txt"), "w", encoding="utf-8") as f:
                 f.write("\n".join(z.namelist()) + "\n")
-            problems = check_contents(z, names)
+            problems = check_contents(z, names, channel)
     except zipfile.BadZipFile as e:
         fail(f"{name} is not a valid zip: {e}")
     if problems:
@@ -143,8 +142,8 @@ def extract(pkg, dest):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 6 and sys.argv[1] == "collect":
-        collect(*sys.argv[2:])
+    if len(sys.argv) in (6, 7) and sys.argv[1] == "collect":
+        collect(*(value or None for value in sys.argv[2:]))
     elif len(sys.argv) == 4 and sys.argv[1] == "extract":
         extract(*sys.argv[2:])
     else:

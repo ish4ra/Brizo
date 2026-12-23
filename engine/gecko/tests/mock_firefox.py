@@ -5,12 +5,16 @@ independently of the scripts, plus empty pictures with the right dimensions. It 
 in seconds without a 5 GB download. The real tree is checked by every build: apply-branding.py and
 apply-patches.sh stop if a text has changed.
 """
+import atexit
+import functools
 import importlib.util
 import json
 import os
 import re
+import shutil
 import struct
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 GECKO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +25,7 @@ import brand  # noqa: E402
 import brizo_pictures  # noqa: E402
 import brizo_theme  # noqa: E402
 import generate_icons as icons  # noqa: E402
+import mar  # noqa: E402
 
 
 def load_script(name):
@@ -78,6 +83,40 @@ FILES = {
         "-translations-brand-name = Firefox Translations\n-relay-brand-name = Firefox Relay\n"
         "-firefox-suggest-brand-name = Firefox Suggest\n-firefox-home-brand-name = Firefox Home\n"
         "-firefoxview-brand-name = Firefox View\n-firefoxlabs-brand-name = Firefox Labs\n"),
+    # The updater.
+    "build/application.ini.in": (
+        "#if MOZ_UPDATER\n[AppUpdate]\nURL=https://@MOZ_APPUPDATE_HOST@/update/6/%PRODUCT%/%VERSION%/%BUILD_ID%/%BUILD_TARGET%/"
+        "%LOCALE%/%CHANNEL%/%OS_VERSION%/%SYSTEM_CAPABILITIES%/%DISTRIBUTION%/%DISTRIBUTION_VERSION%/update.xml\n#endif\n"),
+    "toolkit/mozapps/update/common/commonupdatedir.cpp": (
+        '#  define OLD_ROOT_UPDATE_DIR_NAME "Mozilla"\n'
+        '#  define ROOT_UPDATE_DIR_NAME "Mozilla-1de4eec8-1241-4177-a864-e594e8d1fb38"\n'),
+    "toolkit/mozapps/installer/windows/nsis/common.nsh": (
+        '      StrCpy $0 "$0\\Mozilla-1de4eec8-1241-4177-a864-e594e8d1fb38"\n'
+        " *       (Typically c:\\ProgramData\\Mozilla-1de4eec8-1241-4177-a864-e594e8d1fb38)\n"),
+    "toolkit/mozapps/update/updater/updater-common.build": (
+        "for var in (\n    \"MAR_CHANNEL_ID\",\n    \"MOZ_APP_VERSION\",\n    \"ACCEPTED_MAR_CHANNEL_IDS\",\n):\n"
+        "    DEFINES[var] = '\"%s\"' % CONFIG[var]\n"),
+    "toolkit/mozapps/update/UpdateService.sys.mjs": (
+        "  return (\n    versionComparison < 0 ||\n    (versionComparison == 0 && update.buildID == buildID)\n  );\n"),
+    "toolkit/mozapps/update/updater/release_primary.der": "Mozilla's first certificate",
+    "toolkit/mozapps/update/updater/release_secondary.der": "Mozilla's second certificate",
+    "toolkit/mozapps/update/updater/updater.ico": "two grey arrows",
+    "toolkit/mozapps/update/updater/updater.png": "two grey arrows",
+    "toolkit/mozapps/update/updater/macbuild/Contents/Resources/updater.icns": "two grey arrows",
+    "browser/base/content/aboutDialog.js": "    let channel = UpdateUtils.UpdateChannel;\n",
+    "browser/base/content/browser-menubar.inc.xhtml": (
+        '      <menuseparator id="aboutSeparator"/>\n      <menuitem id="aboutName"\n'
+        '                data-l10n-id="menu-about"\n                appmenu-data-l10n-id="appmenu-about"/>\n'),
+    "browser/base/content/browser-menubar.js": (
+        '        case "aboutName":\n          openAboutDialog();\n          break;\n'),
+    "browser/components/customizableui/content/panelUI.js": (
+        '  ["feedbackPage", "helpSwitchDevice"],\n  ["aboutName", "menu_referralsPage"],\n];\n'
+        '      case "appMenu_aboutName":\n        openAboutDialog();\n        break;\n'),
+    "browser/locales/en-US/browser/menubar.ftl": (
+        "menu-quit =\n    .label = Quit\n\nmenu-about =\n    .label = About { -brand-shorter-name }\n    .accesskey = A\n\n"),
+    "browser/locales/en-US/browser/appmenu.ftl": (
+        "appmenu-help-and-report-header =\n    .title = Help and Report\nappmenu-about =\n"
+        "    .label = About { -brand-shorter-name }\n    .accesskey = A\n# The next entry\n"),
 }
 
 BRANDING_TEXTS = {
@@ -195,6 +234,14 @@ def create(root, apply_branding):
               for name, value in policies.items()}
     write(root, apply_branding.POLICY_SCHEMA, json.dumps({"properties": schema}))
     return root
+
+
+@functools.lru_cache(maxsize=None)
+def throwaway(name="beta"):
+    """A signing key that exists only while the tests run: (key, folder with <name>.der)."""
+    folder = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, folder)
+    return mar.throwaway_key(os.path.join(folder, name + ".der")), folder
 
 
 def contents(root):

@@ -21,8 +21,8 @@ def checks(platform, **changes):
 
 
 class Gate(unittest.TestCase):
-    def accepted(self, platform="macos-arm64", stages=None, rehearsal=False, **changes):
-        result = acceptance.evaluate({**GOOD_STAGES, **(stages or {})}, checks(platform, **changes), platform, rehearsal)
+    def accepted(self, platform="macos-arm64", stages=None, rehearsal=False, channel="beta", **changes):
+        result = acceptance.evaluate({**GOOD_STAGES, **(stages or {})}, checks(platform, **changes), platform, rehearsal, channel)
         return result["accepted"]
 
     def test_everything_passed(self):
@@ -34,6 +34,11 @@ class Gate(unittest.TestCase):
             for outcome in ("failure", "skipped", "cancelled", ""):
                 self.assertFalse(self.accepted(stages={stage: outcome}), f"{stage}: {outcome!r}")
 
+    def test_a_test_build_has_no_update_file(self):
+        self.assertTrue(self.accepted(channel=None, stages={"update": "skipped"}))
+        self.assertFalse(self.accepted(channel="beta", stages={"update": "skipped"}))
+        self.assertFalse(self.accepted(channel=None, updates="fail"))  # an updater in a test build
+
     def test_every_required_check_counts_even_if_it_never_ran(self):
         required = acceptance.security_checks("linux-x64") + acceptance.FUNCTION + acceptance.IDENTITY + acceptance.IDENTITY_BRIZO_ONLY
         for name in required:
@@ -44,7 +49,8 @@ class Gate(unittest.TestCase):
         required = set(acceptance.SECURITY + acceptance.FUNCTION + acceptance.IDENTITY + acceptance.IDENTITY_BRIZO_ONLY)
         self.assertLessEqual({"launch", "https_navigation", "certificate_validation", "tabs_open_close",
                               "settings_page_runtime", "extension_manager_page_runtime", "content_sandbox_level",
-                              "brand_name", "release_build", "profile_location", "policies_active", "look"}, required)
+                              "brand_name", "release_build", "profile_location", "policies_active", "look",
+                              "updates"}, required)
 
     def test_a_missing_store_does_not_block_but_a_broken_extension_does(self):
         self.assertTrue(self.accepted(ublock_origin="not-verified"))
@@ -62,6 +68,8 @@ class Gate(unittest.TestCase):
         stages = {"package_upload": "skipped"}
         self.assertTrue(self.accepted(rehearsal=True, stages=stages, default_settings="not-verified", package_identity=None))
         self.assertFalse(self.accepted(rehearsal=True), "a rehearsal package must never be uploaded")
+        for channel in (None, "beta"):  # a rehearsal always tries the update file
+            self.assertFalse(self.accepted(rehearsal=True, stages={**stages, "update": "failure"}, channel=channel))
         self.assertFalse(self.accepted(rehearsal=True, stages=stages, site_isolation=None))
         self.assertIn("REHEARSAL", acceptance.table(acceptance.evaluate(stages, [], "macos-arm64", True)))
 

@@ -40,9 +40,9 @@ the browser instead of downloads from GitHub Actions.
 | 7.1 | Record the build results and the M1 test | Done |
 | 7.2 | Real sailboat logo in every icon and on every page (D-024) | **Done in the overlay** |
 | 7.3 | Brizo Dark (default) and Brizo Light in the ocean-blue palette; no empty bookmarks toolbar | **Done in the overlay** (D-025, `engine/gecko/theme/`, `brizo_theme.py`, patch 0006). Seen in a real Firefox 161.0.1 with Brizo's files on Linux; not yet built. Cause: the "Nova" colours of Firefox 161, [details](research/GECKO_BUILD_EXPERIMENT.md#first-test-on-a-real-computer-m1-mac) |
-| 7.4 | In-app "Check for Updates" with signed updates for macOS arm64 and Windows x64; `beta` and `stable` strictly apart; never Mozilla's servers | Pending |
+| 7.4 | In-app "Check for Updates" with signed updates for macOS arm64 and Windows x64; `beta` and `stable` strictly apart; never Mozilla's servers | **In progress.** Written and tested: update files and signatures (`mar.py`, `updates.py`), the overlay for a channel build, the checks in the smoke test and the gate, `prove_update.py`. Mozilla's own Linux updater refused every wrong file and applied the right one, with throwaway keys |
 | 7.5 | GitHub workflow for Beta pre-releases. No release or tag without the owner's go | Pending |
-| 7.6 | Look at the result in a real Firefox 161.0.1 with Brizo's files; test the updater with throwaway keys | Pending |
+| 7.6 | Look at the result in a real Firefox 161.0.1 with Brizo's files; test the updater with throwaway keys | Pending: a whole update inside the browser, and the updaters of macOS and Windows |
 
 Rules for this part: no private key in Git, logs or artifacts. If the updater needs a key from the owner first, stop
 before starting any build and write down the exact steps.

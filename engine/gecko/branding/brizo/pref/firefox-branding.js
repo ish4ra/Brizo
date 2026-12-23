@@ -9,12 +9,13 @@ pref("startup.homepage_override_url", "");
 pref("startup.homepage_welcome_url", "");
 pref("startup.homepage_welcome_url.additional", "");
 
-// Mozilla's updater is not built into @APP_NAME@ (see policies/policies.json). These values only
-// make sure that nothing in the interface points to a Mozilla download page.
-pref("app.update.interval", 86400);
+// A browser with an update channel looks for a new version twice a day (engine/gecko/updates.py).
+// The badge on the menu button appears at once, a reminder to restart after a day. The addresses
+// are for downloading by hand, so nothing in the interface points to a Mozilla download page.
+pref("app.update.interval", 43200);
 pref("app.update.promptWaitTime", 86400);
-pref("app.update.url.manual", "@HOMEPAGE_URL@");
-pref("app.update.url.details", "@HOMEPAGE_URL@");
+pref("app.update.url.manual", "@REPOSITORY_URL@/releases");
+pref("app.update.url.details", "@REPOSITORY_URL@/releases");
 pref("app.update.checkInstallTime.days", 63);
 pref("app.update.badgeWaitTime", 0);
 pref("app.releaseNotesURL.aboutDialog", "@HOMEPAGE_URL@/blob/main/CHANGELOG.md");

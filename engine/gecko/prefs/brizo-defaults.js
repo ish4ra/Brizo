@@ -23,6 +23,13 @@ pref("toolkit.telemetry.bhrPing.enabled", false);
 pref("toolkit.telemetry.user_characteristics_ping.opt-out", true);
 pref("browser.newtabpage.activity-stream.telemetry.privatePing.enabled", false);
 
+// Every day, Firefox asks Mozilla's update server for newer versions of its built-in add-ons and of
+// two media plug-ins, and tells it the version, the build and the system. Brizo never asks it.
+// Built-in add-ons come with the next version of Brizo. For the plug-ins, Firefox then uses the list
+// that it carries itself, with the addresses of their makers and checksums.
+pref("extensions.systemAddon.update.enabled", false);
+pref("media.gmp-manager.url", "");
+
 // Builds that Mozilla did not make itself start with developer settings: Browser Toolbox and remote
 // debugging allowed, and messages from web pages and from the browser's own code written to the
 // terminal. These are the values of a downloaded Firefox.

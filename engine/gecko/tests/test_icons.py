@@ -202,12 +202,13 @@ class Icons(unittest.TestCase):
 
 class NoDependencies(unittest.TestCase):
     def test_build_scripts_use_the_standard_library_only(self):
-        for name in ("brand", "apply-branding", "brizo_pictures", "brizo_theme", "generate_icons"):
+        own = {"brand", "brizo_pictures", "brizo_theme", "generate_icons", "mar", "updates"}
+        for name in (*sorted(own), "apply-branding", "prove_update"):
             with open(os.path.join(mock.GECKO, name + ".py"), encoding="utf-8") as f:
                 tree = ast.parse(f.read())
             used = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
             used |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-            self.assertLessEqual(used - {"brand", "brizo_pictures", "brizo_theme", "generate_icons"}, sys.stdlib_module_names, name)
+            self.assertLessEqual(used - own, sys.stdlib_module_names, name)
 
 
 if __name__ == "__main__":

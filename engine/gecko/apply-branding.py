@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn an unpacked Firefox source tree into the source tree of Brizo.
 
-    apply-branding.py <source-dir> [<platform>]
+    apply-branding.py <source-dir> [<platform> [<channel>]]
 
 Everything that Brizo changes without a patch happens here:
   1. a branding folder, copied from Firefox's own "unofficial" branding, with Brizo's texts from
@@ -10,7 +10,9 @@ Everything that Brizo changes without a patch happens here:
   3. Brizo's pictures in place of Firefox's logo and mascot (brizo_pictures.py) and Brizo's colours
      (brizo_theme.py);
   4. Brizo's default preferences, policies and distribution.ini;
-  5. <source-dir>/mozconfig, if a platform is given (mozconfig.common + mozconfig.<platform>).
+  5. <source-dir>/mozconfig, if a platform is given (mozconfig.common + mozconfig.<platform>);
+  6. with a channel (beta or stable), the updater: Firefox's own, with Brizo's keys, channel and
+     address (updates.py). Without a channel the result is a test build that has no updater.
 
 All names come from brand.json. The result is the same for every run, and running it again on the
 same tree is safe. If Firefox changes a text that Brizo replaces, or drops a preference or policy
@@ -29,12 +31,19 @@ import brand  # noqa: E402
 import brizo_pictures  # noqa: E402
 import brizo_theme  # noqa: E402
 import generate_icons as icons  # noqa: E402
+import mar  # noqa: E402
+import updates  # noqa: E402
 
 UPSTREAM_BRANDING = "browser/branding/unofficial"
 POLICY_SCHEMA = "browser/components/enterprisepolicies/schemas/policies-schema.json"
 # Firefox 161 has no brand.dtd any more. The template is only used if upstream still has the file.
 ONLY_IF_UPSTREAM_HAS_IT = {"locales/en-US/brand.dtd"}
 PLATFORMS = ("linux-x64", "macos-arm64", "windows-x64")
+UPDATE_FOLDER = "-1de4eec8-1241-4177-a864-e594e8d1fb38"
+UPDATER = "toolkit/mozapps/update/updater/"
+# The updater is a program of its own, with a small window. It gets the icons of the app.
+UPDATER_ICONS = {"updater.ico": "firefox.ico", "updater.png": "default48.png",
+                 "macbuild/Contents/Resources/updater.icns": "firefox.icns"}
 
 
 class OverlayError(Exception):
@@ -97,12 +106,58 @@ def edits(v):
         "browser/components/shell/WindowsDefaultBrowser.cpp": [
             ('#define APP_REG_NAME_BASE L"Firefox-"\n',
              f'#define APP_REG_NAME_BASE L"{v["PROFILE_NAME"]}-"\n')],
+        # Folder for downloaded updates and lock files, below C:\ProgramData. Not Firefox's.
+        "toolkit/mozapps/update/common/commonupdatedir.cpp": [
+            (f'#  define ROOT_UPDATE_DIR_NAME "Mozilla{UPDATE_FOLDER}"\n',
+             f'#  define ROOT_UPDATE_DIR_NAME "{v["VENDOR"]}{UPDATE_FOLDER}"\n')],
+        "toolkit/mozapps/installer/windows/nsis/common.nsh": [
+            (f'StrCpy $0 "$0\\Mozilla{UPDATE_FOLDER}"\n', f'StrCpy $0 "$0\\{v["VENDOR"]}{UPDATE_FOLDER}"\n')],
         # Features that are part of the browser. Names of Mozilla's own services stay.
         "toolkit/locales/en-US/toolkit/branding/brandings.ftl": [
             (f"\n-{term}-brand-name = Firefox {feature}\n", f"\n-{term}-brand-name = {v['SHORT_NAME']} {feature}\n")
             for term, feature in (("firefox-home", "Home"), ("firefoxview", "View"), ("firefox-suggest", "Suggest"),
                                   ("firefoxlabs", "Labs"), ("screenshots", "Screenshots"),
                                   ("translations", "Translations"))],
+    }
+
+
+def channel_edits(channel):
+    """More replacements, for a build that updates itself. `channel` is updates.settings()."""
+    about = "\n{}-about =\n    .label = About {{ -brand-shorter-name }}\n    .accesskey = A\n"
+    item = utf8("{}-check-for-updates =\n    .label = Check for Updates…\n    .accesskey = C\n")
+    return {
+        # The only address that the updater asks. Firefox's own is a server of Mozilla, and tells it
+        # the version, the system and its abilities. This one is the same for everybody.
+        "build/application.ini.in": [
+            ("URL=https://@MOZ_APPUPDATE_HOST@/update/6/%PRODUCT%/%VERSION%/%BUILD_ID%/%BUILD_TARGET%/%LOCALE%/"
+             "%CHANNEL%/%OS_VERSION%/%SYSTEM_CAPABILITIES%/%DISTRIBUTION%/%DISTRIBUTION_VERSION%/update.xml\n",
+             f"URL={channel['UPDATE_URL']}\n")],
+        # The updater refuses signed files that are older than itself. It has to know Brizo's version
+        # for that, because two versions of Brizo can have the same version of Firefox inside.
+        "toolkit/mozapps/update/updater/updater-common.build": [
+            ("    DEFINES[var] = '\"%s\"' % CONFIG[var]\n",
+             "    DEFINES[var] = '\"%s\"' % {\"MOZ_APP_VERSION\": \"" + channel["UPDATE_VERSION"] + "\"}.get(var, CONFIG[var])\n")],
+        # Firefox takes any other build of the same version for an update, even an older one.
+        "toolkit/mozapps/update/UpdateService.sys.mjs": [
+            ("    (versionComparison == 0 && update.buildID == buildID)\n",
+             "    (versionComparison == 0 && update.buildID <= buildID)\n")],
+        # The About window names the channel. For the rest of the browser this is a Firefox Release.
+        "browser/base/content/aboutDialog.js": [
+            ("    let channel = UpdateUtils.UpdateChannel;\n", f"    let channel = \"{channel['CHANNEL']}\";\n")],
+        # Help > Check for Updates. The About window looks for an update as soon as it opens.
+        "browser/base/content/browser-menubar.inc.xhtml": [
+            ('      <menuitem id="aboutName"\n',
+             '      <menuitem id="menu_checkForUpdates"\n                data-l10n-id="menu-check-for-updates"\n'
+             '                appmenu-data-l10n-id="appmenu-check-for-updates"/>\n      <menuitem id="aboutName"\n')],
+        "browser/base/content/browser-menubar.js": [
+            ('        case "aboutName":\n', '        case "menu_checkForUpdates":\n        case "aboutName":\n')],
+        "browser/components/customizableui/content/panelUI.js": [
+            ('  ["aboutName", "menu_referralsPage"],\n', '  ["menu_checkForUpdates", "aboutName", "menu_referralsPage"],\n'),
+            ('      case "appMenu_aboutName":\n', '      case "appMenu_menu_checkForUpdates":\n      case "appMenu_aboutName":\n')],
+        "browser/locales/en-US/browser/menubar.ftl": [
+            (about.format("menu"), about.format("menu") + item.format("menu"))],
+        "browser/locales/en-US/browser/appmenu.ftl": [
+            (about.format("appmenu"), about.format("appmenu") + item.format("appmenu"))],
     }
 
 
@@ -135,6 +190,11 @@ def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="latin-1", newline="") as f:
         f.write(text)
+
+
+def utf8(text):
+    """Text of ours that is not ASCII, in the form that read() and write() use."""
+    return text.encode().decode("latin-1")
 
 
 def replace_once(text, old, new, name):
@@ -186,6 +246,12 @@ class Tree:
             os.makedirs(os.path.dirname(kept), exist_ok=True)
             shutil.copyfile(self.path(name), kept)
         return read(kept)
+
+    def restore(self):
+        """Undo an earlier run. It may have been for another channel, which edits other files."""
+        kept = self.path(".brizo/upstream")
+        for name in files_below(kept):
+            shutil.copyfile(os.path.join(kept, *name.split("/")), self.path(name))
 
     def edit(self, name, replacements):
         text = self.upstream(name)
@@ -293,12 +359,12 @@ def add_windows_manifest(tree):
     write(tree.path(f"browser/app/{tree.values['WINDOWS_EXE']}.manifest"), text)
 
 
-def add_distribution(tree):
+def add_distribution(tree, channel):
     folder = "browser/app/distribution/"
     tree.upstream(folder + "distribution.ini")
     write(tree.path(folder + "distribution.ini"),
           template(os.path.join(HERE, "policies", "distribution.ini"), tree.values))
-    policies = read(os.path.join(HERE, "policies", "policies.json"))
+    policies = updates.policies(channel)
     known = json.loads(read(tree.path(POLICY_SCHEMA)))["properties"]
     for name, value in json.loads(policies)["policies"].items():
         if name not in known:
@@ -337,42 +403,60 @@ def check_prefs(tree):
         raise OverlayError("prefs/brizo-defaults.js: Firefox no longer knows " + ", ".join(sorted(missing)))
 
 
-def write_mozconfig(tree, platform):
-    parts = [template(os.path.join(HERE, "mozconfig." + part), tree.values) for part in ("common", platform)]
-    write(tree.path("mozconfig"), "\n".join(parts))
+def write_mozconfig(tree, platform, channel):
+    names = ("common", platform, "updates" if channel else "no-updates")
+    write(tree.path("mozconfig"),
+          "\n".join(template(os.path.join(HERE, "mozconfig." + name), tree.values) for name in names))
 
 
-def apply(source, platform=None, values=None):
+def add_updater(tree, channel):
+    """The updater trusts two keys. Firefox takes them from these two files (see its moz.build)."""
+    for name, certificate in zip(("release_primary.der", "release_secondary.der"), updates.certificates(channel)):
+        tree.upstream(UPDATER + name)
+        tree.write(UPDATER + name, read(certificate))
+
+
+def apply(source, platform=None, channel=None, values=None):
     values = values or brand.load()
     width, shape = wordmark(values)
-    tree = Tree(source, {**values, "WORDMARK_WIDTH": width, "WORDMARK": shape})
     if platform is not None and platform not in PLATFORMS:
         raise OverlayError(f"unknown platform {platform!r}; use one of {', '.join(PLATFORMS)}")
+    own = updates.settings(values, channel, platform) if channel else {}
+    tree = Tree(source, {**values, "WORDMARK_WIDTH": width, "WORDMARK": shape,
+                         "MAR_CHANNEL_ID": own.get("MAR_CHANNEL_ID", ""), "KIND": "" if channel else " (test build)"})
+    tree.restore()
     check_version(tree)
     check_prefs(tree)
     count = make_branding(tree)
-    changes = edits(tree.values)
+    changes = edits(tree.values) | (channel_edits(own) if channel else {})
     for name, replacements in changes.items():
         tree.edit(name, replacements)
+    for name, icon in UPDATER_ICONS.items():
+        tree.upstream(UPDATER + name)
+        tree.write(UPDATER + name, read(tree.path(f"{tree.values['BRANDING_DIR']}/{icon}")))
+    if channel:
+        add_updater(tree, channel)
     pictures = brizo_pictures.apply(tree)
     colours, themed = brizo_theme.apply(tree)
     add_windows_manifest(tree)
-    add_distribution(tree)
+    add_distribution(tree, channel)
     if platform:
-        write_mozconfig(tree, platform)
-    return (f"{tree.values['APP_NAME']} {tree.values['BRAND_VERSION']} on Firefox "
+        write_mozconfig(tree, platform, channel)
+    kind = f"updates from the channel {channel}" if channel else "a test build without updates"
+    return (f"{tree.values['APP_NAME']} {tree.values['BRAND_VERSION']}, {kind}, on Firefox "
             f"{tree.values['FIREFOX_VERSION']}: {count} icon files, {pictures} pictures, "
             f"{len(changes)} edited files, {colours} colours in {themed} files, {len(pref_names())} default preferences, "
             "policies and distribution.ini")
 
 
 def main(argv):
-    if len(argv) not in (1, 2):
+    if len(argv) not in (1, 2, 3):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     try:
-        print(apply(*argv))
-    except (OverlayError, brizo_pictures.PictureError, brizo_theme.ThemeError, brand.BrandError, OSError, ValueError) as e:
+        print(apply(argv[0], *(value or None for value in argv[1:])))
+    except (OverlayError, brizo_pictures.PictureError, brizo_theme.ThemeError, brand.BrandError, updates.UpdateError,
+            mar.MarError, OSError, ValueError) as e:
         print(f"::error::{e}", file=sys.stderr)
         return 1
     return 0

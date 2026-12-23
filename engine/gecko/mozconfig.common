@@ -20,9 +20,7 @@ ac_add_options --enable-update-channel=release
 # exactly as Mozilla's own CI does.
 ac_add_options --enable-bootstrap
 
-# Mozilla's updater would replace this browser with Firefox, and Mozilla's crash reporter would
-# send Brizo's crashes to Mozilla. Neither belongs in Brizo, so neither is built.
-ac_add_options --disable-updater
+# Mozilla's crash reporter would send Brizo's crashes to Mozilla.
 ac_add_options --disable-crashreporter
 
 # Do not build test-only programs. The browser itself is not affected.

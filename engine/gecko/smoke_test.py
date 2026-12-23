@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Smoke, security and identity test for a packaged Brizo build (v3).
 
-    smoke_test.py [--stand-in] <path-to-browser-program> <out-dir>
+    smoke_test.py [--stand-in] [--channel <name>] <path-to-browser-program> <out-dir>
 
 Starts the packaged browser three times, always headless:
 
@@ -14,7 +14,7 @@ Starts the packaged browser three times, always headless:
 2. The way a user starts it: no automation and no profile given. Shows where the browser keeps its
    profile, and whether uBlock Origin installs itself.
 3. The profile from step 2 again, with Marionette: name, user agent, release channel, policies,
-   default settings, site isolation and add-on signature checks.
+   updates, default settings, site isolation and add-on signature checks.
 
 Process-level evidence (Linux) is classified by Firefox process type; only web-content ("tab")
 processes are held to the content-sandbox gate. The fork server and utility processes have
@@ -22,6 +22,10 @@ different sandbox policies and are reported, not counted.
 
 --stand-in says that the program is Mozilla's own Firefox (a rehearsal, or a comparison). The same
 checks then expect Mozilla's name, and Brizo's default settings are not checked.
+
+--channel names the update channel (beta or stable) that the browser was built for. It must then
+get its updates from Brizo's own address. Without it, the browser is a test build and must not have
+an updater at all. That the updater itself works is shown by prove_update.py.
 
 Statuses: pass | fail | not-verified | blocked-by-environment. Nothing is assumed; every result
 carries its evidence. Exit 1 if any check failed. acceptance.py decides which checks must pass.
@@ -45,10 +49,12 @@ import zipfile
 
 import brand
 import brizo_theme
+import updates
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BIDI_PORT, MARIONETTE_PORT = 9222, 2828
 SYSTEM = {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
+PLATFORM = {"macos": "macos-arm64", "windows": "windows-x64"}.get(SYSTEM)  # those that have updates
 FOREIGN_NAME = re.compile(r"firefox|nightly|mozilla", re.I)
 UBLOCK = "uBlock0@raymondhill.net"
 THEME = "default-theme@mozilla.org"  # it carries Brizo's colours, see brizo_theme.py
@@ -88,8 +94,8 @@ def read_json(path):
         return json.load(f)
 
 
-def brizo_policies():
-    return read_json(os.path.join(HERE, "policies", "policies.json"))
+def brizo_policies(channel=None):
+    return json.loads(updates.policies(channel))
 
 
 def brizo_defaults():
@@ -167,10 +173,22 @@ def check_policies(info, wanted):
             problems.append(f"{name} is not active")
         elif isinstance(value, bool) and active[name] is not value:
             problems.append(f"{name} is {active[name]!r}")
-    if info["updates_allowed"] is not False:
-        problems.append("Mozilla's updater is not switched off")
     if info["upload"] != {"value": False, "locked": True}:
         problems.append(f"telemetry upload is {info['upload']}")
+    return problems
+
+
+def check_updates(info, program, address):
+    """Problems with the updates. `program` says whether the package holds an updater, and `address`
+    is where this channel has its updates; None for a test build, which must not have an updater."""
+    if address is None:
+        problems = ["a test build has an updater"] if info["built_in"] or program else []
+        return problems + (["updates are not switched off"] if info["allowed"] is not False else [])
+    problems = [] if info["built_in"] and program else ["there is no updater"]
+    if info["allowed"] is not True:
+        problems.append("updates are switched off")
+    if info["address"] != address:
+        problems.append(f"the browser looks for updates at {info['address']!r}, not at {address!r}")
     return problems
 
 
@@ -265,6 +283,12 @@ def package_identity(program, names):
                            ("CompanyName", names["VENDOR"])):
             seen[f"{key}"], wanted[f"{key}"] = strings.get(key), value
     return [f"{key} is {seen[key]!r}, not {value!r}" for key, value in wanted.items() if seen[key] != value], seen
+
+
+def has_updater(program):
+    """Is there an updater program in the package? On Linux it has no ending, on macOS an own app."""
+    folder = os.path.dirname(os.path.realpath(program))
+    return any(os.path.exists(os.path.join(folder, name)) for name in ("updater", "updater.exe", "updater.app"))
 
 
 def omni_entries(program):
@@ -614,7 +638,10 @@ READ_IDENTITY = """
   return (async () => {
     const {AddonManager} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
     const {AddonSettings} = ChromeUtils.importESModule("resource://gre/modules/addons/AddonSettings.sys.mjs");
+    const {AppConstants} = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
     const {UpdateUtils} = ChromeUtils.importESModule("resource://gre/modules/UpdateUtils.sys.mjs");
+    const updater = AppConstants.MOZ_UPDATER &&
+      Cc["@mozilla.org/updates/update-checker;1"].getService(Ci.nsIUpdateChecker);
     await window.delayedStartupPromise;  // before that, menus are incomplete
     const prefs = Services.prefs;
     const read = name => {
@@ -667,8 +694,12 @@ READ_IDENTITY = """
       policies: {
         status: Services.policies.status,
         active: Services.policies.getActivePolicies() ?? {},
-        updates_allowed: Services.policies.isAllowed("appUpdate"),
         upload: {value: read(upload), locked: prefs.prefIsLocked(upload)},
+      },
+      updates: {
+        built_in: AppConstants.MOZ_UPDATER,
+        allowed: Services.policies.isAllowed("appUpdate"),
+        address: updater ? await updater.getUpdateURL(updater.BACKGROUND_CHECK) : null,
       },
       settings: Object.fromEntries(names.map(name => [name, read(name)])),
       category: read("browser.contentblocking.category"),
@@ -791,7 +822,7 @@ class UserFolders:
             shutil.rmtree(folder, ignore_errors=True)
 
 
-def user_session(program, names, stand_in, folders, report):
+def user_session(program, names, stand_in, channel, folders, report):
     root, env = folders.root, folders.env
     has_policies = os.path.exists(os.path.join(resource_dir(program), "distribution", "policies.json"))
     profile, args = None, []
@@ -822,14 +853,18 @@ def user_session(program, names, stand_in, folders, report):
         report.judge("user_agent", check_user_agent(info["user_agent"], names), info["user_agent"])
         report.judge("release_build", check_release_build(info), "channel release, no developer commands")
         if has_policies:
-            report.judge("policies_active", check_policies(info["policies"], brizo_policies()["policies"]),
-                         f"{len(info['policies']['active'])} policies active, among them DisableTelemetry and DisableAppUpdate")
+            report.judge("policies_active", check_policies(info["policies"], brizo_policies(channel)["policies"]),
+                         f"{len(info['policies']['active'])} policies active, among them DisableTelemetry")
         else:
             report.record("policies_active", "not-verified" if stand_in else "fail", "the package has no policies.json")
         if stand_in:
             report.record("default_settings", "not-verified", "Mozilla's Firefox does not have Brizo's default settings")
             report.record("look", "not-verified", "Mozilla's Firefox has its own colours")
+            report.record("updates", "not-verified", "Mozilla's Firefox has Mozilla's updates")
         else:
+            address = updates.settings(names, channel, PLATFORM)["UPDATE_URL"] if channel else None
+            report.judge("updates", check_updates(info["updates"], has_updater(program), address),
+                         f"channel {channel}: {address}" if channel else "a test build without an updater")
             report.judge("default_settings", check_settings(info["settings"], brizo_defaults(), info["category"], info["themes"]),
                          f"{len(info['settings'])} preferences, strict tracking protection, Brizo's theme")
             report.judge("look", check_look(info["look"]),
@@ -846,7 +881,7 @@ def user_session(program, names, stand_in, folders, report):
 
 # --------------------------------------------------------------------------------- package files
 
-def package_checks(program, names, stand_in, report):
+def package_checks(program, names, stand_in, channel, report):
     try:
         entries = omni_entries(program)
         report.record("package_contains_settings_ui", "pass" if any(n.endswith("preferences/preferences.xhtml") for n in entries) else "fail")
@@ -859,7 +894,7 @@ def package_checks(program, names, stand_in, report):
         report.record("package_policies", "not-verified", "Mozilla's package has no policies.json")
     else:
         try:
-            same = read_json(policies) == brizo_policies()
+            same = read_json(policies) == brizo_policies(channel)
             report.judge("package_policies", [] if same else [f"{policies} differs from engine/gecko/policies/policies.json"], policies)
         except (OSError, ValueError) as e:
             report.record("package_policies", "fail", e)
@@ -874,11 +909,14 @@ def package_checks(program, names, stand_in, report):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(usage="smoke_test.py [--stand-in] <path-to-browser-program> <out-dir>")
+    parser = argparse.ArgumentParser(usage="smoke_test.py [--stand-in] [--channel <name>] <path-to-browser-program> <out-dir>")
     parser.add_argument("--stand-in", action="store_true")
+    parser.add_argument("--channel", choices=sorted(updates.CHANNELS))
     parser.add_argument("program")
     parser.add_argument("out")
     options = parser.parse_args(argv)
+    if options.channel and not PLATFORM:
+        parser.error(f"there are no updates for {SYSTEM}")
     os.makedirs(options.out, exist_ok=True)
     program, names, report = os.path.abspath(options.program), brand.load(), Report(options.out)
     if options.stand_in:
@@ -887,10 +925,10 @@ def main(argv=None):
     try:
         if automated_session(program, report):
             try:
-                user_session(program, names, options.stand_in, folders, report)
+                user_session(program, names, options.stand_in, options.channel, folders, report)
             except Exception as e:  # noqa: BLE001
                 report.record("user_session", "fail", f"{type(e).__name__}: {e}")
-            package_checks(program, names, options.stand_in, report)
+            package_checks(program, names, options.stand_in, options.channel, report)
     finally:
         folders.remove()
         report.save("smoke.json", report.results)

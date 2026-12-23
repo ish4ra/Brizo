@@ -14,6 +14,7 @@ import zipfile
 import mock_firefox as mock
 import brand
 import smoke_test as smoke
+import updates
 
 NAMES = brand.load()
 BRIZO, FIREFOX = smoke.expected_identity(NAMES, False), smoke.expected_identity(NAMES, True)
@@ -74,8 +75,7 @@ class Identity(unittest.TestCase):
 class Settings(unittest.TestCase):
     def setUp(self):
         self.wanted = smoke.brizo_policies()["policies"]
-        self.info = {"status": 1, "active": dict(self.wanted), "updates_allowed": False,
-                     "upload": {"value": False, "locked": True}}
+        self.info = {"status": 1, "active": dict(self.wanted), "upload": {"value": False, "locked": True}}
 
     def test_policies(self):
         self.assertEqual(smoke.check_policies(self.info, self.wanted), [])
@@ -84,9 +84,31 @@ class Settings(unittest.TestCase):
             active = {k: v for k, v in self.wanted.items() if k != name}
             self.assertIn(f"{name} is not active", smoke.check_policies({**self.info, "active": active}, self.wanted))
             self.assertTrue(smoke.check_policies({**self.info, "active": {**active, name: False}}, self.wanted))
-        for change in ({"status": 0}, {"status": 2}, {"updates_allowed": True}, {"active": {}},
+        for change in ({"status": 0}, {"status": 2}, {"active": {}},
                        {"upload": {"value": True, "locked": True}}, {"upload": {"value": False, "locked": False}}):
             self.assertTrue(smoke.check_policies({**self.info, **change}, self.wanted), change)
+
+    def test_a_channel_build_has_no_policy_against_updates(self):
+        beta = smoke.brizo_policies("beta")["policies"]
+        self.assertEqual(set(self.wanted) - set(beta), {"DisableAppUpdate"})
+        self.assertEqual(smoke.check_policies({**self.info, "active": beta}, beta), [])
+
+    def test_updates_of_a_test_build(self):
+        good = {"built_in": False, "allowed": False, "address": None}
+        self.assertEqual(smoke.check_updates(good, False, None), [])
+        self.assertEqual(len(smoke.check_updates(good, True, None)), 1)
+        self.assertEqual(len(smoke.check_updates({**good, "built_in": True}, False, None)), 1)
+        self.assertEqual(len(smoke.check_updates({**good, "allowed": True}, False, None)), 1)
+
+    def test_updates_of_a_channel_build(self):
+        address = updates.settings(NAMES, "beta", "macos-arm64")["UPDATE_URL"]
+        good = {"built_in": True, "allowed": True, "address": address}
+        self.assertEqual(smoke.check_updates(good, True, address), [])
+        self.assertEqual(smoke.check_updates(good, False, address), ["there is no updater"])
+        for change in ({"built_in": False}, {"allowed": False}, {"address": None},
+                       {"address": "https://aus5.mozilla.org/update/6/Firefox/update.xml"},
+                       {"address": address.replace("/beta/", "/stable/")}, {"address": address + "?force=1"}):
+            self.assertEqual(len(smoke.check_updates({**good, **change}, True, address)), 1, change)
 
     def test_the_policy_that_firefox_dropped_is_the_only_exception(self):
         active = {k: v for k, v in self.wanted.items() if k != "DisablePocket"}
@@ -179,6 +201,16 @@ class PackageFiles(unittest.TestCase):
             text = "".join(f"{key}={value}\n" if line.startswith(key + "=") else line + "\n" for line in self.INI.splitlines())
             mock.write(self.root, "app/application.ini", text)
             self.assertEqual(len(smoke.package_identity(program, NAMES)[0]), 1, key)
+
+    def test_is_there_an_updater(self):
+        for program, updater in (("app/brizo.exe", "app/updater.exe"), ("app/brizo", "app/updater"),
+                                 ("Brizo.app/Contents/MacOS/brizo", "Brizo.app/Contents/MacOS/updater.app/Contents/Info.plist")):
+            mock.write(self.root, program, b"x")
+            path = os.path.join(self.root, *program.split("/"))
+            self.assertFalse(smoke.has_updater(path), program)
+            mock.write(self.root, updater, b"x")
+            self.assertTrue(smoke.has_updater(path), program)
+            shutil.rmtree(os.path.join(self.root, program.split("/")[0]))
 
     def test_built_in_pages(self):
         with zipfile.ZipFile(os.path.join(self.root, "omni.ja"), "w") as z:

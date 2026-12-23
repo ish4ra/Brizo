@@ -8,7 +8,8 @@
   "macos_bundle_id": "io.github.ish4ra.brizo",
   "user_agent_name": "Firefox",
   "branding_dir": "browser/branding/brizo",
-  "version": "0.1.0-alpha",
+  "version": "0.1.0-beta.1",
   "homepage_url": "https://github.com/ish4ra/Brizo",
-  "support_url": "https://github.com/ish4ra/Brizo/issues"
+  "support_url": "https://github.com/ish4ra/Brizo/issues",
+  "repository_url": "https://github.com/ish4ra/Brizo"
 }

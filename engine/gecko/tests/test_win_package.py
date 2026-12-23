@@ -9,6 +9,7 @@ from unittest import mock as patching
 
 import mock_firefox as mock
 import brand
+import updates
 import win_package
 
 NAMES = brand.load()
@@ -65,7 +66,7 @@ class WindowsPackage(unittest.TestCase):
         code, text = self.collect()
         self.assertEqual(code, 0, text)
         final = NAMES["ARTIFACT_NAME"] + "-windows-x64.zip"
-        self.assertEqual(final, f"brizo-0.1.0-alpha-gecko{NAMES['FIREFOX_VERSION']}-windows-x64.zip")
+        self.assertEqual(final, f"brizo-0.1.0-beta.1-gecko{NAMES['FIREFOX_VERSION']}-windows-x64.zip")
         with open(self.output, encoding="utf-8") as f:
             package = f.read().strip().removeprefix("pkg=")
         self.assertEqual(os.path.basename(package), final)
@@ -80,6 +81,14 @@ class WindowsPackage(unittest.TestCase):
         policies = self.files["brizo/distribution/policies.json"].replace(b"\n", b"\r\n")
         self.pack({**self.files, "brizo/distribution/policies.json": policies})
         self.assertEqual(self.collect()[0], 0)
+
+    def test_policies_depend_on_the_channel(self):
+        self.pack({**self.files, "brizo/distribution/policies.json": updates.policies("beta").encode()})
+        self.refused("policies.json differs")
+        beta = (self.dist, self.log, self.out, self.metrics, "beta")
+        self.assertEqual(self.run_quietly(win_package.collect, *beta)[0], 0)
+        self.pack(self.files)
+        self.assertEqual(self.run_quietly(win_package.collect, *beta)[0], 1)
 
     def test_wrong_contents(self):
         for message, change in {

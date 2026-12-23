@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Final acceptance gate for a Brizo build job.
 
-    acceptance.py [--rehearsal] <metrics-dir> <platform>
+    acceptance.py [--rehearsal] [--channel <name>] <metrics-dir> <platform>
     acceptance.py --suffix [--rehearsal] <metrics-dir> <platform>
 
 Reads step outcomes from environment variables OUTCOME_<STEP> (GitHub step outcomes:
@@ -13,22 +13,24 @@ check that was never run from looking like one that passed.
 --suffix prints suffix=<text> for $GITHUB_OUTPUT: a label for packages whose security checks did
 not all pass, so that nobody takes such a package for a normal test build.
 
---rehearsal: Mozilla's Firefox stood in for Brizo and nothing was compiled. Two checks do not
+--rehearsal: Mozilla's Firefox stood in for Brizo and nothing was compiled. Some checks do not
 apply to it, and its package must not have been uploaded.
+--channel: the browser updates itself from this channel, so the job also had to make an update file
+from it. So does every rehearsal, which tries that file as well.
 """
 import argparse
 import json
 import os
 import sys
 
-STAGES = ("source", "configure", "compile", "package", "smoke", "metrics_upload", "package_upload")
+STAGES = ("source", "configure", "compile", "package", "smoke", "update", "metrics_upload", "package_upload")
 SECURITY = ("certificate_validation", "content_sandbox_level", "site_isolation", "addon_signatures_required")
 SECURITY_LINUX = ("linux_content_seccomp", "linux_content_user_namespaces")
 FUNCTION = ("launch", "https_navigation", "tabs_open_close", "firefox_sandbox_report",
             "settings_page_runtime", "extension_manager_page_runtime",
             "package_contains_settings_ui", "package_contains_addons_manager")
 IDENTITY = ("brand_name", "user_agent", "release_build", "profile_location", "package_policies", "policies_active")
-IDENTITY_BRIZO_ONLY = ("package_identity", "default_settings", "look")
+IDENTITY_BRIZO_ONLY = ("package_identity", "default_settings", "look", "updates")
 # Not listed anywhere: ublock_origin. It depends on addons.mozilla.org being reachable, so
 # "not-verified" is acceptable. Like every other check, it must not fail.
 DIAGNOSTIC = "-DIAGNOSTIC-security-unverified"
@@ -46,11 +48,13 @@ def not_passed(smoke, wanted):
             for name in wanted if name not in found or found[name]["status"] != "pass"]
 
 
-def evaluate(outcomes, smoke, platform, rehearsal=False):
+def evaluate(outcomes, smoke, platform, rehearsal=False, channel=None):
     identity = IDENTITY + (() if rehearsal else IDENTITY_BRIZO_ONLY)
-    stages = [s for s in STAGES if not (rehearsal and s == "package_upload")]
+    stages = [s for s in STAGES if not (rehearsal and s == "package_upload")
+              and not (s == "update" and not rehearsal and not channel)]
     result = {
         "platform": platform,
+        "channel": channel,
         "rehearsal": rehearsal,
         "stages": {s: outcomes.get(s) or "not-run" for s in STAGES},
         "security_failures": not_passed(smoke, security_checks(platform)),
@@ -68,7 +72,8 @@ def evaluate(outcomes, smoke, platform, rehearsal=False):
 
 
 def table(result):
-    title = f"## Acceptance gate: {result['platform']}" + (" (REHEARSAL with Mozilla's Firefox)" if result["rehearsal"] else "")
+    title = f"## Acceptance gate: {result['platform']}, {result['channel'] or 'test build without updates'}" + (
+        " (REHEARSAL with Mozilla's Firefox)" if result["rehearsal"] else "")
     lines = [title, "", "| Stage | Outcome |", "| --- | --- |"]
     lines += [f"| {s} | {outcome} |" for s, outcome in result["stages"].items()]
     lines += [f"| **security gate** | **{result['security_gate']}** |", f"| **ACCEPTED** | **{result['accepted']}** |", ""]
@@ -79,9 +84,11 @@ def table(result):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(usage="acceptance.py [--suffix] [--rehearsal] <metrics-dir> <platform>")
+    parser = argparse.ArgumentParser(
+        usage="acceptance.py [--suffix] [--rehearsal] [--channel <name>] <metrics-dir> <platform>")
     parser.add_argument("--suffix", action="store_true")
     parser.add_argument("--rehearsal", action="store_true")
+    parser.add_argument("--channel")
     parser.add_argument("metrics")
     parser.add_argument("platform")
     options = parser.parse_args(argv)
@@ -95,7 +102,7 @@ def main(argv=None):
         return 0
 
     outcomes = {s: os.environ.get(f"OUTCOME_{s.upper()}", "") for s in STAGES}
-    result = evaluate(outcomes, smoke, options.platform, options.rehearsal)
+    result = evaluate(outcomes, smoke, options.platform, options.rehearsal, options.channel)
     with open(os.path.join(options.metrics, "acceptance.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
     text = table(result)

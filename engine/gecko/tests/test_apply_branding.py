@@ -5,6 +5,7 @@ import re
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 import xml.etree.ElementTree as ET
 
 import mock_firefox as mock
@@ -13,6 +14,7 @@ import brand
 ab = mock.load_script("apply-branding")
 VERSION = brand.load()["FIREFOX_VERSION"]
 UNOFFICIAL = "browser/branding/unofficial/"
+UPDATER = "toolkit/mozapps/update/updater/"
 
 
 class Overlay(unittest.TestCase):
@@ -22,7 +24,7 @@ class Overlay(unittest.TestCase):
         self.tree = mock.create(os.path.join(self.root, "firefox"), ab)
 
     def text(self, name):
-        with open(os.path.join(self.tree, *name.split("/")), encoding="latin-1") as f:
+        with open(os.path.join(self.tree, *name.split("/")), encoding="latin-1", newline="") as f:
             return f.read()
 
     def change(self, name, old, new):
@@ -60,7 +62,7 @@ class Overlay(unittest.TestCase):
         for feature in ("Home", "View", "Suggest", "Labs", "Screenshots", "Translations"):
             self.assertIn(f" = Brizo {feature}\n", features)
         self.assertIn(" = Firefox Relay\n", features)  # Mozilla's own service keeps its name
-        self.assertIn("\nabout=Brizo 0.1.0-alpha (test build)\n",
+        self.assertIn("\nabout=Brizo 0.1.0-beta.1 (test build)\n",
                       self.text("browser/app/distribution/distribution.ini"))
 
     def test_firefox_build_files(self):
@@ -108,7 +110,7 @@ class Overlay(unittest.TestCase):
             self.assertEqual(self.text("browser/app/distribution/policies.json"), f.read())
         prefs = self.text("browser/branding/brizo/pref/firefox-branding.js")
         self.assertIn('pref("browser.toolbars.bookmarks.visibility", "never");', prefs)
-        self.assertIn('pref("app.update.url.manual", "https://github.com/ish4ra/Brizo");', prefs)
+        self.assertIn('pref("app.update.url.manual", "https://github.com/ish4ra/Brizo/releases");', prefs)
         self.assertIn('pref("app.feedback.baseURL", "https://github.com/ish4ra/Brizo/issues");', prefs)
 
     def test_same_result_every_time(self):
@@ -124,8 +126,10 @@ class Overlay(unittest.TestCase):
         new = {**brand.load_brand(), "app_name": "Zephyr Browser", "short_name": "Zephyr", "vendor": "Zephyr",
                "binary_name": "zephyr", "remoting_name": "zephyr", "profile_name": "Zephyr",
                "macos_bundle_id": "org.example.zephyr", "branding_dir": "browser/branding/zephyr",
-               "homepage_url": "https://example.org/z", "support_url": "https://example.org/z/help"}
-        ab.apply(self.tree, "windows-x64", brand.derive(new, brand.load_upstream()))
+               "homepage_url": "https://example.org/z", "support_url": "https://example.org/z/help",
+               "repository_url": "https://github.com/example/zephyr"}
+        with unittest.mock.patch.object(ab.updates, "CERTIFICATES", mock.throwaway()[1]):
+            ab.apply(self.tree, "windows-x64", "beta", brand.derive(new, brand.load_upstream()))
         for name, data in mock.contents(self.tree).items():
             for line in data.decode("latin-1").splitlines():
                 if not line.lstrip().startswith(("//", "#")):
@@ -156,6 +160,76 @@ class Overlay(unittest.TestCase):
             for option in options:
                 self.assertNotRegex(option, r"sandbox|unsigned|sideload|unverified|official-branding|signing|hardening")
         self.fails("unknown platform", platform="solaris")
+
+    def test_a_test_build_has_no_updater(self):
+        before = mock.contents(self.tree)
+        ab.apply(self.tree, "macos-arm64")
+        for name in ("build/application.ini.in", *(UPDATER + f"release_{which}.der" for which in ("primary", "secondary")),
+                     "browser/base/content/browser-menubar.inc.xhtml", "browser/locales/en-US/browser/menubar.ftl"):
+            self.assertEqual(self.text(name).encode("latin-1"), before[name], name)
+        text = self.text("mozconfig")
+        self.assertIn("\nac_add_options --disable-updater\n", text)
+        self.assertNotIn("MAR_CHANNEL", text)
+        self.assertIs(json.loads(self.text("browser/app/distribution/policies.json"))["policies"]["DisableAppUpdate"], True)
+
+    def test_a_browser_that_updates_itself(self):
+        key, folder = mock.throwaway()
+        with open(os.path.join(folder, "beta.der"), "rb") as f:
+            certificate = f.read()
+        with unittest.mock.patch.object(ab.updates, "CERTIFICATES", folder):
+            for platform in ("macos-arm64", "windows-x64"):
+                self.assertIn("updates from the channel beta", ab.apply(self.tree, platform, "beta"))
+                text = self.text("mozconfig")
+                self.assertNotIn("--disable-updater", text)
+                self.assertNotIn("@MAR", text)
+                self.assertIn("\nexport MAR_CHANNEL_ID=brizo-beta\nexport ACCEPTED_MAR_CHANNEL_IDS=brizo-beta\n", text)
+                # For telemetry and features this stays a Firefox Release, on both channels.
+                self.assertIn("\nac_add_options --enable-update-channel=release\n", text)
+                self.assertIn("\nac_add_options --disable-update-agent\n", text)
+                self.assertEqual(self.text("build/application.ini.in"), "#if MOZ_UPDATER\n[AppUpdate]\n"
+                                 f"URL=https://github.com/ish4ra/Brizo/raw/updates/beta/{platform}.xml\n#endif\n")
+        for which in ("primary", "secondary"):
+            self.assertEqual(self.text(UPDATER + f"release_{which}.der").encode("latin-1"), certificate)
+        # Firefox's build file is Python, so ask it which version it tells the updater.
+        code = self.text(UPDATER + "updater-common.build")
+        defines = {}
+        exec(code, {"DEFINES": defines, "CONFIG": dict.fromkeys(("MAR_CHANNEL_ID", "MOZ_APP_VERSION", "ACCEPTED_MAR_CHANNEL_IDS"), "x")})
+        self.assertEqual(defines, {"MAR_CHANNEL_ID": '"x"', "ACCEPTED_MAR_CHANNEL_IDS": '"x"',
+                                   "MOZ_APP_VERSION": f'"{VERSION}.0.1.0.1"'})
+        self.assertIn("update.buildID <= buildID", self.text("toolkit/mozapps/update/UpdateService.sys.mjs"))
+        self.assertEqual(self.text("browser/base/content/aboutDialog.js"), '    let channel = "beta";\n')
+        for name in ("menubar", "appmenu"):
+            ftl = self.text(f"browser/locales/en-US/browser/{name}.ftl").encode("latin-1").decode()
+            self.assertRegex(ftl, r"menu-about =\n.*\n.*\n(app)?menu-check-for-updates =\n    \.label = Check for Updates…\n")
+        self.assertIn('<menuitem id="menu_checkForUpdates"', self.text("browser/base/content/browser-menubar.inc.xhtml"))
+        self.assertIn('"menu_checkForUpdates", "aboutName"', self.text("browser/components/customizableui/content/panelUI.js"))
+        self.assertNotIn("DisableAppUpdate", self.text("browser/app/distribution/policies.json"))
+        self.assertIn("\nabout=Brizo 0.1.0-beta.1\n", self.text("browser/app/distribution/distribution.ini"))
+
+        # The same tree again, this time for a test build: nothing of the updater may be left.
+        ab.apply(self.tree, "macos-arm64")
+        fresh = mock.create(os.path.join(self.root, "fresh"), ab)
+        ab.apply(fresh, "macos-arm64")
+        self.assertEqual(mock.contents(self.tree), mock.contents(fresh))
+
+    def test_the_updater_looks_like_the_app_and_keeps_to_its_own_folder(self):
+        ab.apply(self.tree)
+        for name, icon in (("updater.ico", "firefox.ico"), ("updater.png", "default48.png"),
+                           ("macbuild/Contents/Resources/updater.icns", "firefox.icns")):
+            self.assertEqual(self.text(UPDATER + name), self.text("browser/branding/brizo/" + icon), name)
+        folder = "Brizo-1de4eec8-1241-4177-a864-e594e8d1fb38"
+        self.assertIn(f'#  define ROOT_UPDATE_DIR_NAME "{folder}"\n', self.text("toolkit/mozapps/update/common/commonupdatedir.cpp"))
+        self.assertIn(f'StrCpy $0 "$0\\{folder}"\n', self.text("toolkit/mozapps/installer/windows/nsis/common.nsh"))
+
+    def test_a_channel_needs_its_key_its_version_and_a_known_platform(self):
+        with tempfile.TemporaryDirectory() as empty, unittest.mock.patch.object(ab.updates, "CERTIFICATES", empty):
+            with self.assertRaisesRegex(ab.updates.UpdateError, r"beta\.der is missing.*README"):
+                ab.apply(self.tree, "macos-arm64", "beta")
+        for platform, channel, problem in (("macos-arm64", "stable", "0.1.0-beta.1 does not belong to the channel stable"),
+                                           ("macos-arm64", "nightly", "unknown channel"), ("linux-x64", "beta", "no updates for")):
+            with self.assertRaisesRegex(ab.updates.UpdateError, problem):
+                ab.apply(self.tree, platform, channel)
+        self.assertFalse(os.path.exists(os.path.join(self.tree, "mozconfig")))
 
     def test_brand_dtd_only_where_firefox_has_one(self):
         ab.apply(self.tree)
