@@ -113,9 +113,10 @@ they have developer settings.
 1. Physical-device tests: only the first start on an M1 Mac. The rest of the checklist and Windows are open.
 2. Name: "BRIZO" Class 9 registration reported (USPTO serial 98131038, not yet verified in TSDR).
    Mandatory check before any public release (D-023). Logo provenance unknown.
-3. macOS runners: the hardware of `macos-latest` varies, and sometimes GitHub has no free machine, which
-   ends a job after 15 minutes. Handing the compiler cache from stage to stage worked in rehearsals, but no
-   real build has needed it yet: all of them finished in the first stage.
+3. macOS runners: the hardware of `macos-latest` varies, and GitHub often has no free machine, which ends a job
+   after 15 minutes: 14 of 20 Mac jobs on 2026-12-22 and 23. **Re-run failed jobs** tries again. Handing the
+   compiler cache from stage to stage worked in rehearsals, but no real build has needed it yet: all of them
+   finished in the first stage.
 4. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) are not reachable from Claude's
    sandbox; job logs and annotations are. `archive.mozilla.org` is reachable since 2026-12-22 (allowed by the
    owner), so new Firefox hashes can be verified there.
