@@ -5,7 +5,7 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-22 · Task 004 (Brizo v0.1 Alpha): first Brizo builds refused because of one setting, fixed, second builds next_
+_Last updated: 2026-12-23 · Task 004 (Brizo v0.1 Alpha): first Brizo builds refused because of one setting, fixed, second builds started_
 
 ## Active state
 
@@ -26,10 +26,19 @@ trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux 
 | 4 | `features/crx-bridge/` | **Done**: package check, manifest converter, report, AMO lookup hook, command line, tests, [README](../features/crx-bridge/README.md). Not connected to the browser |
 | 5 | `features/media-grabber/` | **Done**: stream list per tab, DRM check, manifests, queue, program runner, native messaging host, tests, [README](../features/media-grabber/README.md). Tried by hand with the real aria2, FFmpeg and yt-dlp on Linux. Not connected to the browser |
 | 6 | CI wiring, local verification, draft PR, macOS + Windows builds started | **Done**, draft [PR #7](https://github.com/ish4ra/Brizo/pull/7). First builds (`af75ac3`): [Windows x64 51132204090](https://github.com/ish4ra/Brizo/actions/runs/51132204090) and [macOS arm64 51132445674](https://github.com/ish4ra/Brizo/actions/runs/51132445674) compiled in under 2 hours each and passed 19 of 20 checks. **The gate refused both**: Firefox recorded extended telemetry in memory (nothing was sent). Cause, fix and numbers: [GECKO_BUILD_EXPERIMENT](research/GECKO_BUILD_EXPERIMENT.md#task-004-the-first-brizo-builds-2026-12-22) |
-| 6b | Second builds: release channel, developer settings off, working compiler cache on Windows, Firefox 161.0.1 | **Fixed and tested offline.** Rehearsals and builds: see below |
+| 6b | Second builds: release channel, developer settings off, working compiler cache on Windows, Firefox 161.0.1 | **Fixed**, tested offline and in a Windows rehearsal. Builds started, **results not known yet**: see below |
 
 ### Second builds
-Not started yet. Order: push, wait for `Validate`, rehearse on both platforms, then start both real builds.
+Commit `2bb0db3`, Firefox 161.0.1.
+
+| | Windows x64 | macOS arm64 |
+| --- | --- | --- |
+| Rehearsal | [51195975985](https://github.com/ish4ra/Brizo/actions/runs/51195975985): **accepted**, 19 of 21 checks passed, 2 can't be judged with Mozilla's Firefox | [51195979864](https://github.com/ish4ra/Brizo/actions/runs/51195979864): cancelled. GitHub had no free Mac in three attempts, and the build should get the next one. Nothing Mac-specific changed since the last successful packaging |
+| Build | [51199235264](https://github.com/ish4ra/Brizo/actions/runs/51199235264): started 2026-12-22 23:36 UTC | [51199238783](https://github.com/ish4ra/Brizo/actions/runs/51199238783): started 2026-12-22 23:36 UTC, running since 2026-12-23 00:01 UTC (second attempt; GitHub had no free Mac at first) |
+
+What to look for in the results: `default_settings` and `release_build` have to pass, all 21 checks in total. On
+Windows the compiler cache should list about 5,000 misses instead of 830 (its first run fills it), and hardly any
+"multiple input files".
 
 ### Verification levels
 **CI-verified** = automated checks passed on a GitHub-hosted runner.
