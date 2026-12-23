@@ -171,6 +171,16 @@ class Workflows(unittest.TestCase):
                 if script.endswith(".sh"):
                     self.assertTrue(os.access(path, os.X_OK), f"{name}: {script} is not executable")
 
+    def test_machines_are_free_and_builds_run_on_apple_silicon(self):
+        """Standard machines cost nothing in a public repository. The ones called "large" always do."""
+        for name, text in workflows().items():
+            self.assertNotRegex(without_comments(text), r"-(x?large|\d+-cores?)\b", name)
+        self.assertEqual(re.findall(r"runs-on: (.+)", workflows()["gecko-stage-macos.yml"]),
+                         ["${{ inputs.rehearsal && inputs.runner || 'macos-latest' }}"])
+        self.assertIn("        options: [macos-latest, macos-26-intel]\n        default: macos-latest\n",
+                      workflows()["gecko-build-macos.yml"])
+        self.assertNotIn("runner:", workflows()[RELEASE])  # a Beta is rehearsed on what it will be built on
+
     def test_references_to_other_steps(self):
         for name, text in workflows().items():
             ids = set(re.findall(r"^\s+id: (\w+)$", text, re.M))

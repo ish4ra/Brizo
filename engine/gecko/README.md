@@ -194,6 +194,9 @@ One part of a rehearsal is real. Stage 1 prepares and configures a test build, s
 afterwards. Stage 2 then compiles Brizo's **updater** ([`build-updater.sh`](build-updater.sh), a few minutes),
 puts it into the stand-in, and lets it judge a right update file and five wrong ones.
 
+GitHub often has no free Mac with Apple Silicon. For a rehearsal, `runner` can therefore be `macos-26-intel`. It has
+the same macOS and Xcode. Only the updater is compiled for Intel instead, and Mozilla's Firefox contains both.
+
 ## Making a Beta
 
 Actions → **Brizo Beta release** → Run workflow, on `main` only. The project owner has to make a
@@ -213,10 +216,10 @@ both platforms, and publishes nothing. Without it, the workflow
 If a job fails for a passing reason, **Re-run failed jobs** continues without repeating what worked.
 
 The most common reason is that GitHub has no free Mac for 15 minutes ("The job was not acquired by Runner"). GitHub
-names "capacity constraints", and on 2026-12-22 and 23 it happened to 14 of 20 Mac jobs. If nothing else went
-wrong, `try-again.yml` with [`try_again.py`](try_again.py) repeats such jobs by itself, up to 20 times. It leaves real
-failures and runs that somebody stopped alone. GitHub uses it only once it is on `main`, so it has not been seen at work
-there yet. If it doesn't start, use **Re-run failed jobs** by hand.
+names "capacity constraints". On 2026-12-22 and 23 it happened to about 7 of 10 Mac jobs, whatever version of macOS
+they asked for. If nothing else went wrong, `try-again.yml` with [`try_again.py`](try_again.py) repeats such jobs by
+itself, up to 20 times. It leaves real failures and runs that somebody stopped alone. GitHub uses it only once it is on
+`main`, so it has not been seen at work there yet. If it doesn't start, use **Re-run failed jobs** by hand.
 
 Don't change anything in `.github/workflows/` on `main` while a release is running. GitHub lets a workflow
 publish a commit only if its workflow files are the same as those on `main`.
@@ -227,6 +230,7 @@ publish a commit only if its workflow files are the same as those on `main`.
 | --- | --- | --- |
 | Linux x64 | `ubuntu-latest` | 4 vCPU, 15.6 GiB, ~116 GiB free after cleanup |
 | macOS arm64 | `macos-latest` | 3 CPU (M1) and 7 GiB in some runs, 14 GiB in another; ~96 GiB free |
+| A rehearsal of macOS, if chosen | `macos-26-intel` | 4 CPU (Intel), 14 GiB, 132 GiB free |
 | Windows x64 | `windows-latest` | 4 vCPU, 16 GiB, D: ~220 GiB free |
 
 GitHub ends a job after 6 hours, so jobs are capped at 355 minutes and compiles at 285 (Linux: 300).

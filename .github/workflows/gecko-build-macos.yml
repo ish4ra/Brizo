@@ -9,9 +9,10 @@
 #
 # "rehearsal" tries every step except the compile, with Mozilla's own Firefox as a stand-in. It
 # takes minutes, publishes nothing, and says nothing about Brizo itself. Run it after changing
-# these workflows or the scripts they call.
+# these workflows or the scripts they call. It may also use an Intel Mac: those are often free when
+# GitHub has no Apple Silicon Mac left. A build never does, because nobody could test the result there.
 name: Brizo build (macOS arm64)
-run-name: Brizo build (macOS arm64)${{ inputs.rehearsal && ', rehearsal without a compile' || '' }}
+run-name: Brizo build (macOS arm64)${{ inputs.rehearsal && ', rehearsal without a compile' || '' }}${{ inputs.rehearsal && endsWith(inputs.runner, '-intel') && ' on an Intel Mac' || '' }}
 
 on:
   workflow_dispatch:
@@ -20,6 +21,11 @@ on:
         description: "Rehearsal: every step except the compile, with Mozilla's Firefox as a stand-in. Publishes nothing."
         type: boolean
         default: false
+      runner:
+        description: "Machine for a rehearsal. A build always uses macos-latest."
+        type: choice
+        options: [macos-latest, macos-26-intel]
+        default: macos-latest
   workflow_call:            # by gecko-release-beta.yml
     inputs:
       rehearsal: { type: boolean, required: false, default: false }
@@ -29,23 +35,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: gecko-build-macos${{ inputs.rehearsal && '-rehearsal' || '' }}
+  group: gecko-build-macos${{ inputs.rehearsal && format('-rehearsal-{0}', inputs.runner) || '' }}
   cancel-in-progress: false
 
 jobs:
   stage1:
     uses: ./.github/workflows/gecko-stage-macos.yml
-    with: { stage: 1, rehearsal: "${{ inputs.rehearsal }}", channel: "${{ inputs.channel }}" }
+    with: { stage: 1, rehearsal: "${{ inputs.rehearsal }}", channel: "${{ inputs.channel }}", runner: "${{ inputs.runner }}" }
   stage2:
     needs: stage1
     if: needs.stage1.outputs.state == 'continue'
     uses: ./.github/workflows/gecko-stage-macos.yml
-    with: { stage: 2, restore_from: sccache-macos-stage1, rehearsal: "${{ inputs.rehearsal }}", channel: "${{ inputs.channel }}" }
+    with: { stage: 2, restore_from: sccache-macos-stage1, rehearsal: "${{ inputs.rehearsal }}", channel: "${{ inputs.channel }}", runner: "${{ inputs.runner }}" }
   stage3:
     needs: stage2
     if: needs.stage2.outputs.state == 'continue'
     uses: ./.github/workflows/gecko-stage-macos.yml
-    with: { stage: 3, restore_from: sccache-macos-stage2, rehearsal: "${{ inputs.rehearsal }}", channel: "${{ inputs.channel }}" }
+    with: { stage: 3, restore_from: sccache-macos-stage2, rehearsal: "${{ inputs.rehearsal }}", channel: "${{ inputs.channel }}", runner: "${{ inputs.runner }}" }
   result:
     needs: [stage1, stage2, stage3]
     if: always()

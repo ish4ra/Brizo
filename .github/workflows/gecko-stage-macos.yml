@@ -13,6 +13,7 @@ on:
       restore_from: { type: string, required: false, default: "" }
       rehearsal: { type: boolean, required: false, default: false }
       channel: { type: string, required: false, default: "" }
+      runner: { type: string, required: false, default: "" }  # for a rehearsal only
     outputs:
       state:
         description: done, continue (time budget used up, the next stage goes on) or failed
@@ -30,7 +31,7 @@ env:
 
 jobs:
   stage:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.rehearsal && inputs.runner || 'macos-latest' }}
     timeout-minutes: 355
     outputs:
       state: ${{ steps.state.outputs.state }}
@@ -236,7 +237,7 @@ jobs:
         run: |
           kill "$(cat "$METRICS/monitor.pid")" 2>/dev/null || true
           df -h / | tee "$METRICS/disk-final.txt"
-          python -B engine/gecko/write_env.py "$METRICS" "macos-latest stage ${{ inputs.stage }}${{ inputs.rehearsal && ' (rehearsal)' || '' }}" "${{ steps.src.outputs.source_sha256 }}" "${{ steps.state.outputs.state }}" "${{ steps.pkg.outputs.pkg }}"
+          python -B engine/gecko/write_env.py "$METRICS" "${{ inputs.rehearsal && inputs.runner || 'macos-latest' }} stage ${{ inputs.stage }}${{ inputs.rehearsal && ' (rehearsal)' || '' }}" "${{ steps.src.outputs.source_sha256 }}" "${{ steps.state.outputs.state }}" "${{ steps.pkg.outputs.pkg }}"
           python -B engine/gecko/summarize.py "$METRICS"
 
       - name: Upload metrics and logs
