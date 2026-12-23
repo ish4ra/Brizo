@@ -8,6 +8,7 @@ import brand
 
 FOLDER = os.path.join(mock.REPO, ".github", "workflows")
 RELEASE = "gecko-release-beta.yml"
+AGAIN = "try-again.yml"
 SECRET = "secrets.BRIZO_MAR_SIGNING_KEY"
 
 
@@ -68,7 +69,7 @@ class Workflows(unittest.TestCase):
             if "-stage-" not in name:  # they get the permissions of their caller
                 self.assertRegex(text, r"(?m)^permissions:\n  contents: read$", name)
             self.assertNotRegex(text, r"write-all|secrets: inherit|toJSON\(secrets", name)
-            if name != RELEASE:
+            if name not in (RELEASE, AGAIN):
                 self.assertNotRegex(text, r"(?m)^\s+[\w-]+: write\b|secrets\.|environment:", name)
 
     def test_only_one_job_of_the_release_can_write(self):
@@ -81,6 +82,17 @@ class Workflows(unittest.TestCase):
                 self.assertLessEqual({action.split("@")[0] for action in re.findall(r"uses: (\S+)", job)},
                                      {"actions/checkout", "actions/download-artifact", "actions/upload-artifact"}, name)
                 self.assertNotRegex(job, r"pip3? install|npm |curl |setup-python", name)
+
+    def test_the_helper_can_only_repeat_runs_that_a_person_started(self):
+        text = workflows()[AGAIN]
+        names = [re.search(r"(?m)^name: (.+)$", workflows()[name])[1] for name in (RELEASE, "gecko-build-macos.yml")]
+        self.assertIn(f'on:\n  workflow_run:\n    workflows: ["{names[0]}", "{names[1]}"]\n    types: [completed]\n\n', text)
+        self.assertEqual(list(jobs(text)), ["again"])
+        self.assertIn("    if: github.event.workflow_run.event == 'workflow_dispatch' && ", text)
+        self.assertEqual(re.findall(r"(?m)^      ([\w-]+): (read|write)\b", text),
+                         [("contents", "read"), ("checks", "read"), ("actions", "write")])
+        self.assertNotRegex(text, r"secrets\.|environment:|ref:")  # it runs the script of main, never that of the run
+        self.assertEqual(re.findall(r"(?m)^        run: (.+)$", text), ['python3 -B engine/gecko/try_again.py "$RUN" "$ATTEMPT"'])
 
     def test_the_signing_key_is_seen_by_two_steps_only(self):
         text = workflows()[RELEASE]

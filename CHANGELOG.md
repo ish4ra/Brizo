@@ -15,6 +15,8 @@ releases yet, so there are no version numbers.
 - A workflow that makes a Beta: it builds, signs, shows the update to the real updaters on macOS and Windows, and only
   then publishes a pre-release. It has not run yet, because the project owner has to make the key first.
 - A rehearsal now compiles Brizo's updater and lets it judge a right update file and five wrong ones.
+- GitHub often has no free Mac and then ends a job after 15 minutes. A small workflow repeats such jobs by itself. It
+  leaves real failures alone, and works once it is on `main`.
 - Settings > About Brizo: "Share ideas and feedback" leads to Brizo's issue page instead of Mozilla's forum.
 
 ### Changed — Task 004: the sailboat, and Brizo's own colours

@@ -41,7 +41,7 @@ the browser instead of downloads from GitHub Actions.
 | 7.2 | Real sailboat logo in every icon and on every page (D-024) | **Done in the overlay** |
 | 7.3 | Brizo Dark (default) and Brizo Light in the ocean-blue palette; no empty bookmarks toolbar | **Done in the overlay** (D-025, `engine/gecko/theme/`, `brizo_theme.py`, patch 0006). Seen in a real Firefox 161.0.1 with Brizo's files on Linux; not yet built. Cause: the "Nova" colours of Firefox 161, [details](research/GECKO_BUILD_EXPERIMENT.md#first-test-on-a-real-computer-m1-mac) |
 | 7.4 | In-app "Check for Updates" with signed updates for macOS arm64 and Windows x64; `beta` and `stable` strictly apart; never Mozilla's servers | **Done in the overlay**, not yet built. Update files and signatures (`mar.py`, `updates.py`), the overlay for a channel build, the checks in the smoke test and the gate, `prove_update.py` |
-| 7.5 | GitHub workflow for Beta pre-releases. No release or tag without the owner's go | **Written, passes its offline tests.** `gecko-release-beta.yml` and `publish_update.py`. GitHub can run it only from `main`, so it has never run |
+| 7.5 | GitHub workflow for Beta pre-releases. No release or tag without the owner's go | **Written, passes its offline tests.** `gecko-release-beta.yml`, `publish_update.py`, and `try-again.yml` for missing Macs. GitHub can run them only from `main`, so they have never run |
 | 7.6 | Look at the result in a real Firefox 161.0.1 with Brizo's files; test the updater with throwaway keys | **Linux: done.** Mozilla's updater, and Brizo's own one compiled from the overlay, refused every wrong file and applied the right one. In a browser with Brizo's files, Help > Check for Updates found, checked and installed an update from a local stand-in for GitHub; a wrongly signed one changed nothing. **Windows:** in the first rehearsal ([51403994779](https://github.com/ish4ra/Brizo/actions/runs/51403994779), `0da2319`) Brizo's own updater refused all five wrong files and installed the right one, but its old program file stayed behind. Fixed in `56e75cd`, checked again in [51410489739](https://github.com/ish4ra/Brizo/actions/runs/51410489739). **macOS:** GitHub had no free machine for 51403990431 and 51407213664. Waiting: [51410484088](https://github.com/ish4ra/Brizo/actions/runs/51410484088) |
 
 Rules for this part: no private key in Git, logs or artifacts. If the updater needs a key from the owner first, stop
@@ -114,9 +114,10 @@ they have developer settings.
 2. Name: "BRIZO" Class 9 registration reported (USPTO serial 98131038, not yet verified in TSDR).
    Mandatory check before any public release (D-023). Logo provenance unknown.
 3. macOS runners: the hardware of `macos-latest` varies, and GitHub often has no free machine, which ends a job
-   after 15 minutes: 14 of 20 Mac jobs on 2026-12-22 and 23. **Re-run failed jobs** tries again. Handing the
-   compiler cache from stage to stage worked in rehearsals, but no real build has needed it yet: all of them
-   finished in the first stage.
+   after 15 minutes: 14 of 20 Mac jobs on 2026-12-22 and 23. GitHub names "capacity constraints". **Re-run failed
+   jobs** tries again, and `try-again.yml` does so by itself as soon as it is on `main` (not seen at work yet).
+   Handing the compiler cache from stage to stage worked in rehearsals, but no real build has needed it yet: all
+   of them finished in the first stage.
 4. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) are not reachable from Claude's
    sandbox; job logs and annotations are. `archive.mozilla.org` is reachable since 2026-12-22 (allowed by the
    owner), so new Firefox hashes can be verified there.

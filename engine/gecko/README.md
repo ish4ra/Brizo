@@ -210,9 +210,13 @@ both platforms, and publishes nothing. Without it, the workflow
 5. publishes: first a hidden draft whose files are fetched back and compared, then the pre-release, and at
    the very end the small files that browsers read (`publish`, the only job that can write).
 
-If a job fails for a passing reason, **Re-run failed jobs** continues without repeating what worked. The most
-common one: GitHub has no free Mac for 15 minutes ("The job was not acquired by Runner"). On 2026-12-22 and 23 that
-happened to 14 of 20 Mac jobs, so it can take several tries.
+If a job fails for a passing reason, **Re-run failed jobs** continues without repeating what worked.
+
+The most common reason is that GitHub has no free Mac for 15 minutes ("The job was not acquired by Runner"). GitHub
+names "capacity constraints", and on 2026-12-22 and 23 it happened to 14 of 20 Mac jobs. If nothing else went
+wrong, `try-again.yml` with [`try_again.py`](try_again.py) repeats such jobs by itself, up to 20 times. It leaves real
+failures and runs that somebody stopped alone. GitHub uses it only once it is on `main`, so it has not been seen at work
+there yet. If it doesn't start, use **Re-run failed jobs** by hand.
 
 Don't change anything in `.github/workflows/` on `main` while a release is running. GitHub lets a workflow
 publish a commit only if its workflow files are the same as those on `main`.

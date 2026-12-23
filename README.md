@@ -139,7 +139,7 @@ not mean that anyone has used the build on a real computer.
 | --- | --- |
 | Project documentation & rules | ✅ In place |
 | Licence | ✅ [MPL-2.0](LICENSE) |
-| Brand palette & tagline | ✅ Fixed by the owner (theme tokens are still a proposal) |
+| Brand palette & tagline | ✅ Fixed by the owner. The browser's colours are built on the palette ([D-025](docs/DECISIONS.md)) |
 | Logo & name | 🟡 Provisional mark; provenance & trademark **unresolved** |
 | Browser engine | ✅ Gecko, tracking Firefox Release ([D-020](docs/DECISIONS.md)) |
 | Unbranded engine builds | ✅ CI-verified on Linux x64, macOS arm64 and Windows x64 ([evidence](docs/research/GECKO_BUILD_EXPERIMENT.md)) |
