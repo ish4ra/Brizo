@@ -11,4 +11,7 @@ UPDATER=toolkit/mozapps/update/updater
 build() { ./mach --no-interactive build "$@"; }
 build pre-export export         # headers, and the settings that the updater reads
 build -C . "$UPDATER/target"    # the program, after everything that it needs
-build -C "$UPDATER" libs        # on a Mac: the small app around it
+# On a Mac, the program lives in a small app of its own. A full build makes the texts of that app before
+# "libs", from the top folder. The folder of the updater alone cannot make them.
+if [ "$(uname -s)" = Darwin ]; then build -C . "$UPDATER/InfoPlist.strings"; fi
+build -C "$UPDATER" libs        # on a Mac: put the small app together

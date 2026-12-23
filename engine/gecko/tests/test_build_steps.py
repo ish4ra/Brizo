@@ -205,15 +205,26 @@ class StandIn(Steps):
 class BuildUpdater(Steps):
     """Only the updater is compiled, with what it needs. `mach` only writes down what it was asked for."""
 
-    def test_it_asks_for_nothing_else(self):
+    UPDATER = "toolkit/mozapps/update/updater"
+
+    def asked(self, system, **env):
+        self.program("bin/uname", f"#!/bin/sh\necho {system}\n")
         self.program("source/mach", '#!/bin/sh\necho "$MOZCONFIG $*" >> "$TOOL_LOG"\n[ "$*" != "$FAILS" ]\n')
-        code, text = self.run_script("build-updater.sh", self.path("source"))
-        self.assertEqual(code, 0, text)
-        start, folder = f"{self.path('source')}/mozconfig --no-interactive build ", "toolkit/mozapps/update/updater"
-        wanted = [start + "pre-export export", start + f"-C . {folder}/target", start + f"-C {folder} libs"]
-        self.assertEqual(self.read("log").splitlines(), wanted)
-        self.assertNotEqual(self.run_script("build-updater.sh", self.path("source"), FAILS="--no-interactive build pre-export export")[0], 0)
-        self.assertEqual(len(self.read("log").splitlines()), 4, "it stops at the first problem")
+        mock.write(self.root, "log", "")
+        code, text = self.run_script("build-updater.sh", self.path("source"), **env)
+        self.assertEqual(code != 0, "FAILS" in env, text)
+        start = self.path("source/mozconfig") + " --no-interactive build "
+        return [line.replace(start, "") for line in self.read("log").splitlines()]
+
+    def test_it_asks_for_nothing_else(self):
+        self.assertEqual(self.asked("MINGW64_NT-10.0"), ["pre-export export", f"-C . {self.UPDATER}/target", f"-C {self.UPDATER} libs"])
+
+    def test_on_a_mac_the_small_app_gets_its_texts_before_it_is_put_together(self):
+        self.assertEqual(self.asked("Darwin"), ["pre-export export", f"-C . {self.UPDATER}/target",
+                                                f"-C . {self.UPDATER}/InfoPlist.strings", f"-C {self.UPDATER} libs"])
+
+    def test_it_stops_at_the_first_problem(self):
+        self.assertEqual(self.asked("Darwin", FAILS="--no-interactive build pre-export export"), ["pre-export export"])
 
 
 class OfficialFirefox(Steps):
