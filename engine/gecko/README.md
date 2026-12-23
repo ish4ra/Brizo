@@ -126,8 +126,10 @@ publishes. No other program touches the key, except `openssl`.
 - Firefox compares only its own version numbers, so the updater of 161.0.1 would accept any other signed file
   for 161.0.1, also an older Brizo. Brizo gives the updater a number that contains both versions.
 - The signature that macOS sees is "ad hoc" and changes with every version. macOS may therefore ask again for
-  permissions such as the camera. Firefox's helper for folders that the user cannot change needs an Apple
-  certificate, so such copies have to be updated by hand.
+  permissions such as the camera. It may also want Brizo to be allowed under System Settings > Privacy &
+  Security > App Management before Brizo can replace itself. No update was tried on a real Mac yet.
+- Firefox's helper for folders that the user cannot change needs an Apple certificate, so such copies have to be
+  updated by hand.
 
 ## Source acquisition (no upstream code is committed here)
 

@@ -251,7 +251,7 @@ browser, automatic updates for the beta channel, and strictly separate `beta` an
 - Automatic checks are on in both channels, twice a day, and can be changed in Settings. For all of Gecko's other
   decisions, Brizo stays a Firefox *Release*. Calling the build "beta" there would switch on telemetry.
 - **Limits:** without a paid certificate from Apple or Microsoft, the first installation still shows a warning,
-  and macOS may ask again for permissions such as the camera after an update. A copy in a folder that the user
-  cannot change has to be updated by hand.
+  and macOS may ask again for permissions such as the camera after an update, or want a permission before Brizo can
+  replace itself (App Management). A copy in a folder that the user cannot change has to be updated by hand.
 - **Not decided here:** a Beta on a public repository is a public release. D-023 (check of the name, and an owner
   and legal decision) still has to happen before the first one.

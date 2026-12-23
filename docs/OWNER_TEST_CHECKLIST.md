@@ -109,8 +109,10 @@ Leave the protections of macOS and Windows switched on.
 - [ ] When the next Beta is out, start the older one and choose **Check for Updates**. It finds the new version, loads it
       and offers to restart. After the restart, the About window shows the new version. Bookmarks, settings, open tabs
       and uBlock Origin are still there.
-- [ ] Mac: the updated app also starts from **Applications**, without a new warning. If macOS asks whether Brizo may
-      change apps, or asks again for the camera or the microphone, write down the text.
+- [ ] Mac: the updated app also starts from **Applications**, without a new warning. macOS may say that Brizo was
+      prevented from changing apps, because the project has no Apple certificate. Then allow Brizo under **System
+      Settings › Privacy & Security › App Management** and try again. Write down whether that happened, and whether
+      macOS asks again for the camera or the microphone.
 - [ ] Windows: the update needs no administrator, and Windows shows no new warning.
 - [ ] **Settings › About Brizo** offers a choice between automatic and manual installation.
 - [ ] Without internet, **Check for Updates** says that it failed, and Brizo goes on normally.
