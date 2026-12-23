@@ -6,6 +6,11 @@ releases yet, so there are no version numbers.
 
 ## [Unreleased]
 
+### Verified — Task 004: second Brizo builds
+- Brizo with Firefox 161.0.1 passed all 21 checks on macOS arm64 and Windows x64, and the acceptance gate.
+- First test on a real computer: the macOS build installs and starts on an M1 Mac. Icon, colours and the empty
+  bookmarks toolbar did not convince and are being replaced.
+
 ### Fixed — Task 004: what the first Brizo builds showed
 - The first builds collected extended telemetry in memory, because Firefox took them for the private build of a
   Firefox developer. Nothing was sent, and the acceptance gate refused both builds. Brizo now uses the

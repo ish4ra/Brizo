@@ -5,7 +5,7 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-23 · Task 004 (Brizo v0.1 Alpha): first Brizo builds refused because of one setting, fixed, second builds started_
+_Last updated: 2026-12-23 · Task 004: second builds accepted, first test on an M1 Mac. Now: real logo, Brizo theme, in-app updates_
 
 ## Active state
 
@@ -26,23 +26,31 @@ trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux 
 | 4 | `features/crx-bridge/` | **Done**: package check, manifest converter, report, AMO lookup hook, command line, tests, [README](../features/crx-bridge/README.md). Not connected to the browser |
 | 5 | `features/media-grabber/` | **Done**: stream list per tab, DRM check, manifests, queue, program runner, native messaging host, tests, [README](../features/media-grabber/README.md). Tried by hand with the real aria2, FFmpeg and yt-dlp on Linux. Not connected to the browser |
 | 6 | CI wiring, local verification, draft PR, macOS + Windows builds started | **Done**, draft [PR #7](https://github.com/ish4ra/Brizo/pull/7). First builds (`af75ac3`): [Windows x64 51132204090](https://github.com/ish4ra/Brizo/actions/runs/51132204090) and [macOS arm64 51132445674](https://github.com/ish4ra/Brizo/actions/runs/51132445674) compiled in under 2 hours each and passed 19 of 20 checks. **The gate refused both**: Firefox recorded extended telemetry in memory (nothing was sent). Cause, fix and numbers: [GECKO_BUILD_EXPERIMENT](research/GECKO_BUILD_EXPERIMENT.md#task-004-the-first-brizo-builds-2026-12-22) |
-| 6b | Second builds: release channel, developer settings off, working compiler cache on Windows, Firefox 161.0.1 | **Fixed**, tested offline and in a Windows rehearsal. Builds started, **results not known yet**: see below |
+| 6b | Second builds: release channel, developer settings off, working compiler cache on Windows, Firefox 161.0.1 | **Done.** Commit `2bb0db3`: [macOS arm64 51199238783](https://github.com/ish4ra/Brizo/actions/runs/51199238783) and [Windows x64 51199235264](https://github.com/ish4ra/Brizo/actions/runs/51199235264) were **ACCEPTED**, 21 of 21 checks each. Numbers: [GECKO_BUILD_EXPERIMENT](research/GECKO_BUILD_EXPERIMENT.md#task-004-the-second-brizo-builds-accepted-2026-12-23) |
+| 7 | Changes the owner asked for after testing on an M1 Mac (2026-12-23) | **In progress**, see below |
 
-### Second builds
-Commit `2bb0db3`, Firefox 161.0.1.
+### Part 7: what the owner asked for on 2026-12-23
 
-| | Windows x64 | macOS arm64 |
+The owner installed the macOS build on an M1 Mac. It starts, has its own profile, says "Brizo", and uBlock Origin
+installs itself. The owner rejected the icon, the colours and the empty bookmarks toolbar, and wants updates inside
+the browser instead of downloads from GitHub Actions.
+
+| Step | Content | Status |
 | --- | --- | --- |
-| Rehearsal | [51195975985](https://github.com/ish4ra/Brizo/actions/runs/51195975985): **accepted**, 19 of 21 checks passed, 2 can't be judged with Mozilla's Firefox | [51195979864](https://github.com/ish4ra/Brizo/actions/runs/51195979864): cancelled. GitHub had no free Mac in three attempts, and the build should get the next one. Nothing Mac-specific changed since the last successful packaging |
-| Build | [51199235264](https://github.com/ish4ra/Brizo/actions/runs/51199235264): started 2026-12-22 23:36 UTC | [51199238783](https://github.com/ish4ra/Brizo/actions/runs/51199238783): started 2026-12-22 23:36 UTC, running since 2026-12-23 00:01 UTC (second attempt; GitHub had no free Mac at first) |
+| 7.1 | Record the build results and the M1 test | Done |
+| 7.2 | Real sailboat logo in every icon (owner override of the placeholder rule in D-023) | Pending |
+| 7.3 | Brizo Dark (default) and Brizo Light in the ocean-blue palette; no empty bookmarks toolbar | Cause found: the "Nova" colours of Firefox 161, [details](research/GECKO_BUILD_EXPERIMENT.md#first-test-on-a-real-computer-m1-mac). Fix pending |
+| 7.4 | In-app "Check for Updates" with signed updates for macOS arm64 and Windows x64; `beta` and `stable` strictly apart; never Mozilla's servers | Pending |
+| 7.5 | GitHub workflow for Beta pre-releases. No release or tag without the owner's go | Pending |
+| 7.6 | Look at the result in a real Firefox 161.0.1 with Brizo's files; test the updater with throwaway keys | Pending |
 
-What to look for in the results: `default_settings` and `release_build` have to pass, all 21 checks in total. On
-Windows the compiler cache should list about 5,000 misses instead of 830 (its first run fills it), and hardly any
-"multiple input files".
+Rules for this part: no private key in Git, logs or artifacts. If the updater needs a key from the owner first, stop
+before starting any build and write down the exact steps.
 
 ### Verification levels
 **CI-verified** = automated checks passed on a GitHub-hosted runner.
-**Physical-device tests so far: 0.** No platform is supported.
+**Physical-device tests so far: 1, partial** (M1 Mac, 2026-12-23: installation and first start; the rest of the
+[checklist](OWNER_TEST_CHECKLIST.md) is open). Windows PC: not tested. No platform is supported.
 
 ### Repository
 | Item | State |
@@ -65,15 +73,12 @@ again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_ap
 
 ### Continuation steps (exact)
 1. `git fetch origin && git checkout claude/task-004-brizo-build-v0 && git pull`.
-2. Look at the two second builds linked above. If a macOS job ended with "not acquired by Runner", GitHub had
-   no free machine: use **Re-run failed jobs**, which goes on at that stage. That works for about 3 days.
-3. For every finished build, record compile time, checks, package size, SHA-256 and the compiler cache in
-   `docs/research/GECKO_BUILD_EXPERIMENT.md`, and the result here and in PR #7. Fix problems with new commits,
-   as the owner identity (CLAUDE.md §5a). Try changed packaging with a rehearsal first.
-4. Accepted builds go to the owner with the [test checklist](OWNER_TEST_CHECKLIST.md). No merge before that.
-5. Don't give the owner the packages of the first builds. They can be downloaded, but they have the developer
-   settings. The accepted, unbranded packages of Task 003 expire: Linux and macOS on 2026-12-25, Windows on
-   2027-01-11.
+2. Go on with the first open step of part 7 above. Commit as the owner identity (CLAUDE.md §5a) and push after
+   every step.
+3. Don't start builds before part 7 is finished, and not before the owner has set up the signing key if the updater
+   needs one.
+4. The packages of the second builds can be downloaded until 2027-01-22. Don't give out those of the first builds:
+   they have developer settings.
 
 ### Branding (current)
 - The README hero is the owner-selected **V2 sailing hero** (D-015), a permanent owner decision. Only
@@ -92,7 +97,7 @@ again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_ap
   (`npm run build:hero`).
 
 ### Open blockers
-1. No physical-device test on any platform.
+1. Physical-device tests: only the first start on an M1 Mac. The rest of the checklist and Windows are open.
 2. Name: "BRIZO" Class 9 registration reported (USPTO serial 98131038, not yet verified in TSDR).
    Mandatory check before any public release (D-023). Logo provenance unknown.
 3. macOS runners: the hardware of `macos-latest` varies, and sometimes GitHub has no free machine, which

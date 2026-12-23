@@ -1,7 +1,7 @@
 # Gecko Build Experiment: Measured Results (Tasks 003 and 004)
 
 Firefox **161.0** (`FIREFOX_161_0_RELEASE`), unmodified and unbranded, on standard free
-GitHub-hosted runners. The first two builds of **Brizo** itself are [at the end](#task-004-the-first-brizo-builds-2026-12-22). Method: [`engine/gecko/README.md`](../../engine/gecko/README.md).
+GitHub-hosted runners. The builds of **Brizo** itself are at the end: [the first two](#task-004-the-first-brizo-builds-2026-12-22), which were refused, and [the second two](#task-004-the-second-brizo-builds-accepted-2026-12-23), which were accepted. Method: [`engine/gecko/README.md`](../../engine/gecko/README.md).
 Every number below comes from the cited job log (attempts 1–2 checked on 2026-11-25; the
 final retries Linux #3, macOS #2 and Windows #1 checked on 2026-12-12 from their job logs and
 run annotations via the GitHub API).
@@ -9,8 +9,9 @@ A green step is never taken as proof: compile, package, runtime and security out
 recorded separately.
 
 > **Verification levels.** "CI-verified" means an automated check passed on a GitHub-hosted
-> runner. **No build has been tested on a physical device yet (0 device tests).** No platform
-> is "supported".
+> runner. One build has also been tried on a physical device: the owner started the second macOS build of
+> Brizo on an M1 Mac ([what was seen](#first-test-on-a-real-computer-m1-mac)). That was a first look and not the
+> complete checklist, so no platform is "supported".
 
 ## Corrections (2026-12-22, Task 004)
 
@@ -375,3 +376,58 @@ Visual Studio and the Windows SDK as separate words (`-vctoolsdir <folder>`). sc
 these flags and takes each folder for one more source file. Reproduced on Linux with `clang-cl` 18: separate
 words are never cached, joined ones (`-vctoolsdir<folder>`) are, and the machine code is identical. Patch 0005
 joins them. Firefox's own configure tests still pass with it, once they are told about the new spelling.
+
+## Task 004: the second Brizo builds, accepted (2026-12-23)
+
+Commit `2bb0db3`, Firefox **161.0.1** with Brizo's patches, branding and defaults. Both builds passed all
+**21 of 21** checks and the security gate, and the acceptance gate accepted both.
+
+| | Windows x64 [51199235264](https://github.com/ish4ra/Brizo/actions/runs/51199235264) | macOS arm64 [51199238783](https://github.com/ish4ra/Brizo/actions/runs/51199238783) |
+| --- | --- | --- |
+| Fetch and verify / prepare / configure | 143 s / 2 s / 216 s | 191 s / 2 s / 138 s |
+| **Compile** (stage 1, exit 0) | **6547 s** (1 h 49 m) | **5699 s** (1 h 35 m) |
+| Package / smoke test | 147 s / 54 s | 73 s with signing and disk image / 33 s |
+| Memory: total, peak, swap | 15.99, 8.98, 3.17 GiB | 7.0, 5.81, 0.81 GiB |
+| Compiler cache | 5,246 requests, 72 hits, 5,141 misses. 164 calls not cacheable | 4,961 requests, 2,729 hits (55.3 %), 2,210 misses. 268 calls not cacheable |
+| Package | `brizo-0.1.0-alpha-gecko161.0.1-windows-x64.zip`, 136,815,329 B, sha256 `e5238020c881e31ef31501392575ec7a8d486f9f143feffc6bce1acdf06d3048` | `brizo-0.1.0-alpha-gecko161.0.1-macos-arm64.dmg`, 100,463,114 B, sha256 `446166b9b9da62f624284e3c61f89417d2d16601350c8766f11097d9d088e82c` |
+| Signature | none | whole app, ad hoc, valid: 21 programs and libraries, all with the hardened runtime |
+| Checks | **21 of 21 passed** | **21 of 21 passed** |
+| Security gate | **pass** (content sandbox level 9) | **pass** (content sandbox level 3) |
+| uBlock Origin | version 1.78.0, installed itself and active | the same |
+| Acceptance gate | **ACCEPTED** | **ACCEPTED** |
+| Artifact | 17615905832, kept until 2027-01-22 | 17616251320, kept until 2027-01-22 |
+
+The macOS build is the second attempt of its run: GitHub had no free machine for the first one.
+
+- **The fix for the refused builds holds.** `default_settings` and `release_build` passed on both platforms.
+- **Patch 0005 works in a real Windows build.** Calls that sccache could not cache fell from 4,570 to 164, and
+  "multiple input files" is gone from its list of reasons. This build filled the cache, so the next one is the
+  first that can profit from it.
+- **macOS got 55 % of its compiles from the cache** of the build before and took 9 minutes less, although it moved
+  from Firefox 161.0 to 161.0.1.
+
+### First test on a real computer (M1 Mac)
+
+On 2026-12-23 the owner installed the macOS package on an Apple Silicon M1 Mac and sent screenshots. This is the
+first test of any Brizo build on a physical device.
+
+| Seen | |
+| --- | --- |
+| Installs, and opens after the usual Gatekeeper confirmation. No "damaged" message | works |
+| Own profile, separate from Firefox | works |
+| Name "Brizo" in the browser | works |
+| uBlock Origin installed itself and is active in the toolbar on the first start | works |
+| Icon: blue diamond placeholder | **rejected by the owner** |
+| Purple to brown bar at the top, orange border of the active tab, lavender focus ring and buttons | **rejected by the owner** |
+| Empty bookmarks toolbar with "Import bookmarks…" | **rejected by the owner** |
+
+Not reported yet: the version of macOS and the rest of the [checklist](../OWNER_TEST_CHECKLIST.md). The Windows
+package has not been tried on a real PC. So no platform is "supported".
+
+**Where the colours came from.** Not from the wallpaper: on macOS, Firefox only lets the desktop shine through
+with its *native* theme, and the built-in dark theme switches that off, so Brizo's window was opaque. It is the
+design of Firefox 161 itself, called "Nova" in the source code (`browser.nova.enabled`). The built-in dark theme
+has no colours of its own, it only says "dark". Nova then paints
+`linear-gradient(96deg, #3e315f 50 %, #701c07 50 %)` over the bar (`--toolbox-background-gradient`), draws the active
+tab with a border from `#b89cff` to `#ff9565` (`--tab-border-color-accent`), and uses the same violet
+(`--color-accent-primary`) for the focus ring, the buttons and the new tab page.
