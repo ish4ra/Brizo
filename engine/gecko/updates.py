@@ -370,7 +370,7 @@ def command(argv):
         path = os.path.join(CERTIFICATES, f"{args[0]}.der")
         with open(args[1], "xb") as f:
             f.write(mar.throwaway_key(path))
-        print(f"{path} now belongs to a throwaway key")
+        print(f"{path} now belongs to a throwaway key. Certificate format {mar.certificate_format(path)}")
     else:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2

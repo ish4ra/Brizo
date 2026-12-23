@@ -119,6 +119,20 @@ class Signatures(unittest.TestCase):
                 with self.assertRaisesRegex(mar.MarError, problem):
                     mar.public_key(path)
 
+    def test_the_format_of_a_certificate(self):
+        """Made in two ways. It depends on the openssl which way gives format 1, and which format 3."""
+        with tempfile.TemporaryDirectory() as folder:
+            key, request, second = (os.path.join(folder, name) for name in ("key.pem", "request.pem", "second.der"))
+            with open(key, "wb") as f:
+                f.write(self.key)
+            for command in (["req", "-new", "-key", key, "-subj", "/CN=x", "-out", request],
+                            ["x509", "-req", "-in", request, "-signkey", key, "-outform", "DER", "-out", second]):
+                subprocess.run(["openssl", *command], check=True, capture_output=True)
+            self.assertEqual(mar.certificate_format(self.certificate), 1, "a Mac makes format 1")
+            for path in (self.certificate, second):
+                text = mar.openssl("x509", "-inform", "DER", "-noout", "-text", "-in", path).decode()
+                self.assertIn(f"Version: {mar.certificate_format(path)} (", text)
+
     def test_the_key_stays_out_of_sight(self):
         """Not in the arguments, not in the environment, not on the disk, not in an error message."""
         seen, real = [], subprocess.run

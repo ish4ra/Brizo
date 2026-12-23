@@ -355,15 +355,20 @@ class Repository(unittest.TestCase):
         """What the owner is told to paste is what every rehearsal tries, also with the openssl of a Mac."""
         with open(os.path.join(mock.GECKO, "update", "README.md"), encoding="utf-8") as f:
             told, = re.findall(r"openssl (req .+?) && ls", f.read())
-        with unittest.mock.patch.object(mar, "openssl", side_effect=lambda *args: used.append(args)):
-            used = []
-            with self.assertRaises(FileNotFoundError):  # the key that openssl did not make
-                mar.throwaway_key("beta.der")
-        told, used = shlex.split(told), list(used[0])
-        for words in (told, used):
-            for option in ("-subj", "-keyout"):  # the name and the place are free
+        told, used = shlex.split(told), {}
+        for program in (b"LibreSSL 3.3.6", b"OpenSSL 3.0.13 30 Jan 2024", b"OpenSSL 3.2.0", b"OpenSSL 3.5.4", b"OpenSSL 4.0.0"):
+            with unittest.mock.patch.object(mar, "openssl", return_value=program) as openssl:
+                with self.assertRaises(FileNotFoundError):  # the key that openssl did not make
+                    mar.throwaway_key("beta.der")
+            used[program] = list(openssl.call_args.args)
+        for words in (told, *used.values()):
+            for option in ("-subj", "-keyout", *["-config"] * ("-config" in words)):  # the name and the places are free
                 del words[words.index(option) + 1]
-        self.assertEqual(told, used)
+        # OpenSSL needs a few words more to make the certificate that a Mac makes.
+        more = [[word for word in words if word not in told] for words in used.values()]
+        self.assertEqual(more, [[], ["-config"], *[["-config", "-x509v1"]] * 3])
+        for words in used.values():
+            self.assertEqual([word for word in words if word in told], told)
 
     def test_no_private_key_and_no_other_file_among_the_certificates(self):
         folder = os.path.join(mock.GECKO, "update")

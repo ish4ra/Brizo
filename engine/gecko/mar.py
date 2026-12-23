@@ -193,6 +193,12 @@ def public_key(certificate):
     return pem
 
 
+def certificate_format(certificate):
+    """1 or 3. The updater takes the public key only, but a new kind should not be a surprise."""
+    with open(certificate, "rb") as f:
+        return 3 if f.read(13)[8:] == b"\xa0\x03\x02\x01\x02" else 1  # format 1 has no such field
+
+
 def _sign(data, private_key):
     signature = openssl("dgst", "-sha384", "-sign", "KEY", data=data, key=private_key)
     if len(signature) != KEY_BITS // 8:
@@ -243,9 +249,16 @@ def check_key(private_key, certificate):
 def throwaway_key(certificate):
     """Make a key for a rehearsal or a test, and write its certificate. Nobody else trusts it. It is
     the command with which the project owner makes a real key (update/README.md)."""
+    # On a Mac (LibreSSL) it gives a certificate of the old format 1. OpenSSL gives format 3, like all of
+    # Mozilla's. So OpenSSL is asked for 1: a rehearsal on Windows shows its updater what the owner will have.
+    version = re.match(rb"OpenSSL (\d+)\.(\d+)", openssl("version"))
     with tempfile.TemporaryDirectory() as folder:
-        path = os.path.join(folder, "key.pem")
-        openssl("req", "-x509", "-newkey", f"rsa:{KEY_BITS}", "-sha384", "-nodes", "-days", "7300",
+        path, settings, like_a_mac = os.path.join(folder, "key.pem"), os.path.join(folder, "openssl.cnf"), []
+        if version:
+            with open(settings, "w", encoding="ascii") as f:
+                f.write("[req]\ndistinguished_name = name\n[name]\n")  # the usual ones ask for format 3
+            like_a_mac = ["-config", settings] + ["-x509v1"] * ((int(version[1]), int(version[2])) >= (3, 2))
+        openssl("req", "-x509", *like_a_mac, "-newkey", f"rsa:{KEY_BITS}", "-sha384", "-nodes", "-days", "7300",
                 "-subj", "/CN=throwaway", "-keyout", path, "-outform", "DER", "-out", certificate)
         with open(path, "rb") as f:
             key = f.read()
