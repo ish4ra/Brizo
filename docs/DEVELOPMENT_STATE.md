@@ -5,7 +5,7 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-23 · Task 004: second builds accepted, first test on an M1 Mac. Now: real logo, Brizo theme, in-app updates_
+_Last updated: 2026-12-23 · Task 004: real logo, Brizo theme and signed updates are finished in the overlay. Waiting for the owner: signing key, name check, merge of PR #7_
 
 ## Active state
 
@@ -27,7 +27,7 @@ trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux 
 | 5 | `features/media-grabber/` | **Done**: stream list per tab, DRM check, manifests, queue, program runner, native messaging host, tests, [README](../features/media-grabber/README.md). Tried by hand with the real aria2, FFmpeg and yt-dlp on Linux. Not connected to the browser |
 | 6 | CI wiring, local verification, draft PR, macOS + Windows builds started | **Done**, draft [PR #7](https://github.com/ish4ra/Brizo/pull/7). First builds (`af75ac3`): [Windows x64 51132204090](https://github.com/ish4ra/Brizo/actions/runs/51132204090) and [macOS arm64 51132445674](https://github.com/ish4ra/Brizo/actions/runs/51132445674) compiled in under 2 hours each and passed 19 of 20 checks. **The gate refused both**: Firefox recorded extended telemetry in memory (nothing was sent). Cause, fix and numbers: [GECKO_BUILD_EXPERIMENT](research/GECKO_BUILD_EXPERIMENT.md#task-004-the-first-brizo-builds-2026-12-22) |
 | 6b | Second builds: release channel, developer settings off, working compiler cache on Windows, Firefox 161.0.1 | **Done.** Commit `2bb0db3`: [macOS arm64 51199238783](https://github.com/ish4ra/Brizo/actions/runs/51199238783) and [Windows x64 51199235264](https://github.com/ish4ra/Brizo/actions/runs/51199235264) were **ACCEPTED**, 21 of 21 checks each. Numbers: [GECKO_BUILD_EXPERIMENT](research/GECKO_BUILD_EXPERIMENT.md#task-004-the-second-brizo-builds-accepted-2026-12-23) |
-| 7 | Changes the owner asked for after testing on an M1 Mac (2026-12-23) | **In progress**, see below |
+| 7 | Changes the owner asked for after testing on an M1 Mac (2026-12-23) | **Finished as far as possible without the owner's signing key**, see below. No Brizo build has them yet |
 
 ### Part 7: what the owner asked for on 2026-12-23
 
@@ -41,8 +41,8 @@ the browser instead of downloads from GitHub Actions.
 | 7.2 | Real sailboat logo in every icon and on every page (D-024) | **Done in the overlay** |
 | 7.3 | Brizo Dark (default) and Brizo Light in the ocean-blue palette; no empty bookmarks toolbar | **Done in the overlay** (D-025, `engine/gecko/theme/`, `brizo_theme.py`, patch 0006). Seen in a real Firefox 161.0.1 with Brizo's files on Linux; not yet built. Cause: the "Nova" colours of Firefox 161, [details](research/GECKO_BUILD_EXPERIMENT.md#first-test-on-a-real-computer-m1-mac) |
 | 7.4 | In-app "Check for Updates" with signed updates for macOS arm64 and Windows x64; `beta` and `stable` strictly apart; never Mozilla's servers | **Done in the overlay**, not yet built. Update files and signatures (`mar.py`, `updates.py`), the overlay for a channel build, the checks in the smoke test and the gate, `prove_update.py` |
-| 7.5 | GitHub workflow for Beta pre-releases. No release or tag without the owner's go | **In progress.** `gecko-release-beta.yml`, `publish_update.py` and the update step of the builds are written and pass their offline tests. Running since 18:14 UTC on `0da2319`: two short rehearsals, [macOS 51403990431](https://github.com/ish4ra/Brizo/actions/runs/51403990431) and [Windows 51403994779](https://github.com/ish4ra/Brizo/actions/runs/51403994779). They compile Brizo's own updater and test it |
-| 7.6 | Look at the result in a real Firefox 161.0.1 with Brizo's files; test the updater with throwaway keys | **Linux: done.** Mozilla's updater, and Brizo's own one compiled from the overlay, refused every wrong file and applied the right one. In a browser with Brizo's files, Help > Check for Updates found, checked and installed an update from a local stand-in for GitHub; a wrongly signed one changed nothing. **Open:** the updaters of macOS and Windows |
+| 7.5 | GitHub workflow for Beta pre-releases. No release or tag without the owner's go | **Written, passes its offline tests.** `gecko-release-beta.yml` and `publish_update.py`. GitHub can run it only from `main`, so it has never run |
+| 7.6 | Look at the result in a real Firefox 161.0.1 with Brizo's files; test the updater with throwaway keys | **Linux: done.** Mozilla's updater, and Brizo's own one compiled from the overlay, refused every wrong file and applied the right one. In a browser with Brizo's files, Help > Check for Updates found, checked and installed an update from a local stand-in for GitHub; a wrongly signed one changed nothing. **Windows:** in the first rehearsal ([51403994779](https://github.com/ish4ra/Brizo/actions/runs/51403994779), `0da2319`) Brizo's own updater refused all five wrong files and installed the right one, but its old program file stayed behind. Fixed in `56e75cd`, checked again in [51410489739](https://github.com/ish4ra/Brizo/actions/runs/51410489739). **macOS:** GitHub had no free machine for 51403990431 and 51407213664. Waiting: [51410484088](https://github.com/ish4ra/Brizo/actions/runs/51410484088) |
 
 Rules for this part: no private key in Git, logs or artifacts. If the updater needs a key from the owner first, stop
 before starting any build and write down the exact steps.
@@ -72,13 +72,25 @@ branding, policies and settings fit without a change. It needs the macOS SDK 27.
 again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_api.py`, rehearse and build.
 
 ### Continuation steps (exact)
-1. `git fetch origin && git checkout claude/task-004-brizo-build-v0 && git pull`.
-2. Go on with the first open step of part 7 above. Commit as the owner identity (CLAUDE.md §5a) and push after
-   every step.
-3. Don't start builds before part 7 is finished, and not before the owner has set up the signing key if the updater
-   needs one.
-4. The packages of the second builds can be downloaded until 2027-01-22. Don't give out those of the first builds:
-   they have developer settings.
+Part 7 needs the owner now. **No new build was started, and nothing is released.**
+1. Owner: make the signing key, give it to GitHub, and add `beta.der` to PR #7
+   ([guide](../engine/gecko/update/README.md), about 10 minutes).
+2. Owner: name check and decision (D-023), because a Beta on a public repository is a public release.
+3. Owner: review and merge PR #7. Merging starts no build and publishes nothing.
+4. On `main`: Actions > **Brizo Beta release**, first with the switch `rehearsal` on (about half an hour). If it is
+   green and the owner agrees, once more with the switch off. That takes hours: `main` cannot use the
+   compiler cache of this branch, so its first build starts without one.
+5. Owner: install that Beta by hand once, and go through the [checklist](OWNER_TEST_CHECKLIST.md). The older
+   test builds have no updater.
+6. The second Beta is the first real update: raise `version` in `engine/gecko/brand.json`, merge, start the release
+   again, and do section 6 of the checklist.
+
+To continue the work: `git fetch origin && git checkout claude/task-004-brizo-build-v0 && git pull`. Commit as the
+owner identity (CLAUDE.md §5a) and push after every step. Open work that needs no decision: what is still open in
+row 7.6, then Firefox 162 (above).
+
+The packages of the second builds can be downloaded until 2027-01-22. Don't give out those of the first builds:
+they have developer settings.
 
 ### Branding (current)
 - The README hero is the owner-selected **V2 sailing hero** (D-015), a permanent owner decision. Only
@@ -109,7 +121,8 @@ again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_ap
    owner), so new Firefox hashes can be verified there.
 
 ### Owner decisions pending
-Merge of PR #7 (after review and device tests) · whether HLS `AES-128` with a key that anybody can load stays
+**Before the first Beta:** the signing key (step 1 above) · the name check (D-023) · merge of PR #7.
+Later: whether HLS `AES-128` with a key that anybody can load stays
 allowed in the Media Grabber · an API key for Google Safe Browsing · trademark and provenance actions · whether to
 rewrite history to remove the historical Claude contributor entry (not recommended, needs explicit approval).
 

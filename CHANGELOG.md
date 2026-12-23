@@ -44,7 +44,7 @@ releases yet, so there are no version numbers.
 
 ### Added — Task 004: tests on every push, and a test checklist
 - `Validate` runs the offline tests of the build scripts, the extension bridge and the Media Grabber.
-- `docs/OWNER_TEST_CHECKLIST.md`: what the owner tests on an M1 Mac and a Windows PC. No device was tested yet.
+- `docs/OWNER_TEST_CHECKLIST.md`: what the owner tests on an M1 Mac and a Windows PC.
 - "Submit Feedback" in the About window leads to Brizo's issue page instead of Mozilla.
 
 ### Added — Task 004: Media Grabber, standalone core

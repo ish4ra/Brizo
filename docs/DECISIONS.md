@@ -246,8 +246,10 @@ browser, automatic updates for the beta channel, and strictly separate `beta` an
 - **No way back to old versions.** The updater refuses a correctly signed file that is older than itself.
   Firefox compares its own version only, so Brizo builds in a number that also contains Brizo's version.
 - **Proof before publishing.** On a Mac and on Windows, the real updater must refuse five kinds of wrong files
-  and turn an old copy into exactly the new app. Only then does the workflow publish, and browsers see it last.
-  Every rehearsal does the same with a freshly compiled updater and a key that is gone afterwards.
+  and turn an old copy into exactly the new app. (On Windows the old updater program stays in the folder
+  `tobedeleted` until the next update, because Windows cannot delete a running program.) Only then does the
+  workflow publish, and browsers see it last. Every rehearsal does the same with a freshly compiled updater and a
+  key that is gone afterwards.
 - Automatic checks are on in both channels, twice a day, and can be changed in Settings. For all of Gecko's other
   decisions, Brizo stays a Firefox *Release*. Calling the build "beta" there would switch on telemetry.
 - **Limits:** without a paid certificate from Apple or Microsoft, the first installation still shows a warning,
