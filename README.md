@@ -144,7 +144,7 @@ not mean that anyone has used the build on a real computer.
 | Browser engine | ✅ Gecko, tracking Firefox Release ([D-020](docs/DECISIONS.md)) |
 | Unbranded engine builds | ✅ CI-verified on Linux x64, macOS arm64 and Windows x64 ([evidence](docs/research/GECKO_BUILD_EXPERIMENT.md)) |
 | Brizo-branded v0.1 build | 🟡 First builds CI-verified on macOS arm64 and Windows x64 ([evidence](docs/research/GECKO_BUILD_EXPERIMENT.md)). The sailboat icons and Brizo's own colours are written and wait for the next build ([development state](docs/DEVELOPMENT_STATE.md)) |
-| Signed updates inside the browser | 🟡 Written, tested with throwaway keys ([D-026](docs/DECISIONS.md)); no Beta exists yet |
+| Signed updates inside the browser | 🟡 Written ([D-026](docs/DECISIONS.md)). The updater passed its tests with throwaway keys on macOS, Windows and Linux; no Beta exists yet |
 | Chrome `.crx` bridge | 🟡 [Standalone core](features/crx-bridge/) with tests; not connected to the browser |
 | Media Grabber | 🟡 [Standalone core](features/media-grabber/) with tests; not connected to the browser |
 | Tests on a physical device | 🟡 First start on an M1 Mac works; the [checklist](docs/OWNER_TEST_CHECKLIST.md) is not finished, and Windows is untested |

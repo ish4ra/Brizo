@@ -1,7 +1,7 @@
 # Gecko Build Experiment: Measured Results (Tasks 003 and 004)
 
 Firefox **161.0** (`FIREFOX_161_0_RELEASE`), unmodified and unbranded, on standard free
-GitHub-hosted runners. The builds of **Brizo** itself are at the end: [the first two](#task-004-the-first-brizo-builds-2026-12-22), which were refused, and [the second two](#task-004-the-second-brizo-builds-accepted-2026-12-23), which were accepted. Method: [`engine/gecko/README.md`](../../engine/gecko/README.md).
+GitHub-hosted runners. The builds of **Brizo** itself are at the end: [the first two](#task-004-the-first-brizo-builds-2026-12-22), which were refused, and [the second two](#task-004-the-second-brizo-builds-accepted-2026-12-23), which were accepted. The [last chapter](#task-004-updates-and-the-new-look-tried-without-a-full-build-2026-12-23) shows what was tried without a build. Method: [`engine/gecko/README.md`](../../engine/gecko/README.md).
 Every number below comes from the cited job log (attempts 1–2 checked on 2026-11-25; the
 final retries Linux #3, macOS #2 and Windows #1 checked on 2026-12-12 from their job logs and
 run annotations via the GitHub API).
@@ -431,3 +431,73 @@ built-in dark theme has no colours of its own, it only says "dark". Nova then pa
 `linear-gradient(96deg, #3e315f 50 %, #701c07 50 %)` over the bar (`--toolbox-background-gradient`), draws the active
 tab with a border from `#b89cff` to `#ff9565` (`--tab-border-color-accent`), and uses the same violet
 (`--color-accent-primary`) for the focus ring, the buttons and the new tab page.
+
+## Task 004: updates and the new look, tried without a full build (2026-12-23)
+
+No Brizo build has the new look or the updater yet, because the first one with an updater needs the owner's signing
+key. This is what could be tried without it.
+
+### The look
+
+Every file of the interface that Brizo changes (163 files) was put into Mozilla's Firefox 161.0.1 for Linux, to look at it
+and to run the smoke test. 18 of its 24 checks passed. The other six cannot pass there: three need the internet, and three
+look for a name that is compiled into the program. To see whether a build would contain the same files, Firefox's own build system processed the
+prepared source with `mach build faster`, which does everything except compiled code. It ended without an error or a
+warning, and **all 163 files were the same, byte for byte**.
+
+Some of Brizo's changes exist only on Windows, and only a full build gets to them. They were tried here with the tools
+that such a build uses, so that a slip doesn't end it after two hours:
+
+| Change | Tried with | Result |
+| --- | --- | --- |
+| Colours and dark mode of the window that Windows shows while Brizo starts (theme and patch 0006) | Clang 19 with the headers of Firefox 161.0.1, only the changed sections | compiles |
+| All eight icon files (`.ico`) | `llvm-rc`, the resource compiler | accepted |
+| Name, icon and pictures in the uninstaller | Firefox's own scripts and NSIS 3.09 | the program is made |
+
+Whether the icons look right on macOS and Windows can only be seen in a build for those systems.
+
+### The updater
+
+The second stage of a rehearsal now compiles Brizo's own updater, with a signing key that exists for that run only.
+`prove_update.py` then offers it five wrong update files and the right one, in the way the browser does.
+
+| Where | Commit | Certificate format | Configure | Compile the updater | Update file | Five wrong files | The right file |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Linux x64, by hand | `56e75cd` | 1 | 32 s | 124 s | 52 files, 106.6 MB | refused | **installed, every file identical** |
+| Windows x64, [51403994779](https://github.com/ish4ra/Brizo/actions/runs/51403994779) | `0da2319` | 3 | 251 s | 241 s | 76 files, 103.8 MB | refused | installed, but one old file stayed behind |
+| Windows x64, [51410489739](https://github.com/ish4ra/Brizo/actions/runs/51410489739) | `56e75cd` | 3 | 269 s | 183 s | 76 files, 103.8 MB | refused | **installed, every file identical** |
+| Windows x64, [51415960129](https://github.com/ish4ra/Brizo/actions/runs/51415960129) | `97a49df` | 1 | 264 s | 197 s | 76 files, 103.8 MB | refused | **installed, every file identical** |
+| macOS, Intel Mac, [51425719422](https://github.com/ish4ra/Brizo/actions/runs/51425719422) | `2d77b1b` | 1 | 442 s | 226 s | 109 files, 147.9 MB | refused | **installed, every file identical** |
+| macOS arm64, [51425768370](https://github.com/ish4ra/Brizo/actions/runs/51425768370) | `2d77b1b` | 1 | 177 s | 126 s | 109 files, 147.8 MB | refused | **installed, every file identical** |
+
+The five wrong files: without a signature, signed by somebody else, changed after signing (error 19 each), for another
+channel (22), and older than the browser (23). After each of them, every file of the browser was still the same.
+
+- **The first try on Windows** found a mistake. Everything was right except one file that stayed behind:
+  `tobedeleted/rep…`. Windows cannot delete a program while it runs, so the updater moves its old self into that folder.
+  Now every update for Windows begins by clearing the folder. At most one old updater is left, until the next update.
+- **Certificates have two formats.** The command for the owner's key was tried with LibreSSL, because macOS has it instead
+  of OpenSSL. It works, but the certificate has the old format 1. All of Mozilla's certificates for the updater have
+  format 3, and so had the first rehearsals on Windows. Rehearsals now use format 1 everywhere, like the owner's key.
+- **The first try on a Mac** ([51417804378](https://github.com/ish4ra/Brizo/actions/runs/51417804378), an Intel Mac) did not get as
+  far as the updater. The program compiled, but the shortcut that builds only the updater left out the texts of the
+  small app around it. A full build makes them: other helpers of the browser come from the same rule, and they were in the accepted
+  build. Fixed in `2d77b1b`, after the same error had been reproduced on Linux with the Mac's rules.
+- **Both kinds of Mac** then agreed: nothing changed by the wrong files, and the right one installed exactly. The seal of
+  the app's signature was still whole afterwards. Packing took long there because the stand-in holds the code for
+  both kinds of processor. GitHub's Macs may already have the permission "App Management". The Mac of a person may ask for it.
+- **An older release.** On Linux, the right file also turned an older copy of the browser, with such a leftover in it,
+  into exactly the new one. The release workflow repeats that with the Beta that people have at that time.
+- **In a browser.** On Linux, Help > Check for Updates found, checked and installed an update from a local stand-in
+  for GitHub, and a wrongly signed one changed nothing. No browser on macOS or Windows has done that yet.
+
+### GitHub's Macs
+
+GitHub ends a job when it finds no free machine for 15 minutes. On 2026-12-22 and 23, that happened to 23 of 33 jobs
+for Apple Silicon. Asking for another version of macOS did not help: a [probe](https://github.com/ish4ra/Brizo/actions/runs/51412834210)
+for `macos-latest`, `macos-26` and `macos-15` at the same time got none. An Intel Mac was there
+within seconds ([probe](https://github.com/ish4ra/Brizo/actions/runs/51417190686)) or minutes, so a rehearsal can now use `macos-26-intel`.
+`try_again.py` repeats jobs that got no machine. Started by hand, it did so with two real
+runs ([51410484088](https://github.com/ish4ra/Brizo/actions/runs/51410484088) and [51425768370](https://github.com/ish4ra/Brizo/actions/runs/51425768370)). The second one went on
+with stage 2 and did not repeat stage 1. The workflow that will start it, `try-again.yml`, works
+only on `main`.

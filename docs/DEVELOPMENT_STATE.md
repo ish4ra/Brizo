@@ -42,7 +42,7 @@ the browser instead of downloads from GitHub Actions.
 | 7.3 | Brizo Dark (default) and Brizo Light in the ocean-blue palette; no empty bookmarks toolbar | **Done in the overlay** (D-025, `engine/gecko/theme/`, `brizo_theme.py`, patch 0006). Seen in a real Firefox 161.0.1 with Brizo's files on Linux; not yet built. Cause: the "Nova" colours of Firefox 161, [details](research/GECKO_BUILD_EXPERIMENT.md#first-test-on-a-real-computer-m1-mac) |
 | 7.4 | In-app "Check for Updates" with signed updates for macOS arm64 and Windows x64; `beta` and `stable` strictly apart; never Mozilla's servers | **Done in the overlay**, not yet built. Update files and signatures (`mar.py`, `updates.py`), the overlay for a channel build, the checks in the smoke test and the gate, `prove_update.py` |
 | 7.5 | GitHub workflow for Beta pre-releases. No release or tag without the owner's go | **Written, passes its offline tests.** `gecko-release-beta.yml`, `publish_update.py`, and `try-again.yml` for missing Macs. GitHub can run them only from `main`, so they have never run |
-| 7.6 | Look at the result in a real Firefox 161.0.1 with Brizo's files; test the updater with throwaway keys | **Linux: done.** Mozilla's updater, and Brizo's own one compiled from the overlay, refused every wrong file and applied the right one. In a browser with Brizo's files, Help > Check for Updates found, checked and installed an update from a local stand-in for GitHub; a wrongly signed one changed nothing. **Windows:** in the first rehearsal ([51403994779](https://github.com/ish4ra/Brizo/actions/runs/51403994779), `0da2319`) Brizo's own updater refused all five wrong files and installed the right one, but its old program file stayed behind. Fixed in `56e75cd`, checked again in [51410489739](https://github.com/ish4ra/Brizo/actions/runs/51410489739). **macOS:** GitHub had no free machine for 51403990431 and 51407213664. Waiting: [51410484088](https://github.com/ish4ra/Brizo/actions/runs/51410484088) |
+| 7.6 | Look at the result in a real Firefox 161.0.1 with Brizo's files; test the updater with throwaway keys | **Done.** In a browser with Brizo's files on Linux, Help > Check for Updates found, checked and installed an update from a local stand-in for GitHub, and a wrongly signed one changed nothing. **Brizo's own updater**, compiled from the overlay, refused five wrong files and installed the right one exactly: on Linux by hand, on Windows in [51410489739](https://github.com/ish4ra/Brizo/actions/runs/51410489739) and [51415960129](https://github.com/ish4ra/Brizo/actions/runs/51415960129), on an Apple Silicon Mac ([51425768370](https://github.com/ish4ra/Brizo/actions/runs/51425768370)) and an Intel Mac ([51425719422](https://github.com/ish4ra/Brizo/actions/runs/51425719422)). The rehearsals found two mistakes, both fixed: on Windows the old program file stayed behind ([51403994779](https://github.com/ish4ra/Brizo/actions/runs/51403994779), fixed in `56e75cd`), and on a Mac the shortcut that builds only the updater was incomplete ([51417804378](https://github.com/ish4ra/Brizo/actions/runs/51417804378), fixed in `2d77b1b`). [Table](research/GECKO_BUILD_EXPERIMENT.md#task-004-updates-and-the-new-look-tried-without-a-full-build-2026-12-23). Not tried yet: a complete Brizo build with the updater, and an update of a Brizo that somebody uses |
 
 Rules for this part: no private key in Git, logs or artifacts. If the updater needs a key from the owner first, stop
 before starting any build and write down the exact steps.
@@ -77,17 +77,16 @@ Part 7 needs the owner now. **No new build was started, and nothing is released.
    ([guide](../engine/gecko/update/README.md), about 10 minutes).
 2. Owner: name check and decision (D-023), because a Beta on a public repository is a public release.
 3. Owner: review and merge PR #7. Merging starts no build and publishes nothing.
-4. On `main`: Actions > **Brizo Beta release**, first with the switch `rehearsal` on (about half an hour). If it is
-   green and the owner agrees, once more with the switch off. That takes hours: `main` cannot use the
-   compiler cache of this branch, so its first build starts without one.
+4. On `main`: Actions > **Brizo Beta release**, first with the switch `rehearsal` on (about half an hour if GitHub
+   has a free Mac). If it is green and the owner agrees, once more with the switch off. That takes hours: `main`
+   cannot use the compiler cache of this branch, so its first build starts without one.
 5. Owner: install that Beta by hand once, and go through the [checklist](OWNER_TEST_CHECKLIST.md). The older
    test builds have no updater.
 6. The second Beta is the first real update: raise `version` in `engine/gecko/brand.json`, merge, start the release
    again, and do section 6 of the checklist.
 
 To continue the work: `git fetch origin && git checkout claude/task-004-brizo-build-v0 && git pull`. Commit as the
-owner identity (CLAUDE.md §5a) and push after every step. Open work that needs no decision: what is still open in
-row 7.6, then Firefox 162 (above).
+owner identity (CLAUDE.md §5a) and push after every step. Open work that needs no decision: Firefox 162 (above).
 
 The packages of the second builds can be downloaded until 2027-01-22. Don't give out those of the first builds:
 they have developer settings.
@@ -115,7 +114,10 @@ they have developer settings.
    Mandatory check before any public release (D-023). Logo provenance unknown.
 3. macOS runners: the hardware of `macos-latest` varies, and GitHub often has no free machine, which ends a job
    after 15 minutes: about 7 of 10 Mac jobs on 2026-12-22 and 23. GitHub names "capacity constraints". **Re-run failed
-   jobs** tries again, and `try-again.yml` does so by itself as soon as it is on `main` (not seen at work yet).
+   jobs** tries again, and `try-again.yml` does so by itself as soon as it is on `main`. Its script has repeated real
+   runs when started by hand. An Intel Mac was there within minutes each time, so a rehearsal can use one (`runner`:
+   `macos-26-intel`). If the shortage lasts, Intel Macs could also compile for Apple Silicon; only the tests need the
+   right Mac. Not tried.
    Handing the compiler cache from stage to stage worked in rehearsals, but no real build has needed it yet: all
    of them finished in the first stage.
 4. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) are not reachable from Claude's

@@ -127,7 +127,10 @@ publishes. No other program touches the key, except `openssl`.
   for 161.0.1, also an older Brizo. Brizo gives the updater a number that contains both versions.
 - The signature that macOS sees is "ad hoc" and changes with every version. macOS may therefore ask again for
   permissions such as the camera. It may also want Brizo to be allowed under System Settings > Privacy &
-  Security > App Management before Brizo can replace itself. No update was tried on a real Mac yet.
+  Security > App Management before Brizo can replace itself. The updater did its work on GitHub's Macs (Apple
+  Silicon and Intel), but they may have that permission already. The question from the first start ("Open
+  Anyway") should not come back: the updater removes the download mark before it starts the new version. That
+  is what the source says. No Brizo that somebody uses has updated itself on a Mac yet.
 - Firefox's helper for folders that the user cannot change needs an Apple certificate, so such copies have to be
   updated by hand.
 - On Windows, a folder `tobedeleted` with one file stays behind after an update: the old updater, because Windows
