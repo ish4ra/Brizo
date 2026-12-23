@@ -38,7 +38,7 @@ the browser instead of downloads from GitHub Actions.
 | Step | Content | Status |
 | --- | --- | --- |
 | 7.1 | Record the build results and the M1 test | Done |
-| 7.2 | Real sailboat logo in every icon (D-024) | **In progress** |
+| 7.2 | Real sailboat logo in every icon and on every page (D-024) | **Done in the overlay** |
 | 7.3 | Brizo Dark (default) and Brizo Light in the ocean-blue palette; no empty bookmarks toolbar | **Done in the overlay** (D-025, `engine/gecko/theme/`, `brizo_theme.py`, patch 0006). Seen in a real Firefox 161.0.1 with Brizo's files on Linux; not yet built. Cause: the "Nova" colours of Firefox 161, [details](research/GECKO_BUILD_EXPERIMENT.md#first-test-on-a-real-computer-m1-mac) |
 | 7.4 | In-app "Check for Updates" with signed updates for macOS arm64 and Windows x64; `beta` and `stable` strictly apart; never Mozilla's servers | Pending |
 | 7.5 | GitHub workflow for Beta pre-releases. No release or tag without the owner's go | Pending |
@@ -86,7 +86,8 @@ again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_ap
   whitelists exactly those files and pins the boat's geometry and colours. Everything else (master,
   exports, icons, reference) stays private in the git-ignored `branding-private/`.
 - Official tagline: **Fast · Private · Lightweight · Open** (D-022).
-- App icons in Brizo builds are neutral placeholders, not the sailboat (D-023).
+- App icons and the logo inside the browser are the sailboat (D-024). Builds draw them from the hero; nothing
+  generated is committed. The builds up to run `51199238783` still have the old placeholders.
 - Provenance and trademark are **unresolved** (BRAND_PROVENANCE, D-014). Nothing is cleared.
 - No manual appearance controls (D-019); exactly one automatic, theme-aware hero banner.
 - Private review pages: v1 brand https://claude.ai/artifact/DV8wzGrqYP72w57aH4X7Yr ·

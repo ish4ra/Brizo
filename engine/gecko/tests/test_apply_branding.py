@@ -1,3 +1,4 @@
+import json
 import os
 import plistlib
 import re
@@ -47,9 +48,14 @@ class Overlay(unittest.TestCase):
         properties = self.text("browser/branding/brizo/locales/en-US/brand.properties")
         for key in ("brandShorterName", "brandShortName", "brandFullName"):
             self.assertIn(f"\n{key}=Brizo\n", properties)
+        with open(os.path.join(mock.GECKO, "branding", "wordmark.json"), encoding="utf-8") as f:
+            drawn = json.load(f)
+        self.assertEqual(drawn["text"], "Brizo")
         for name in ("about-wordmark.svg", "firefox-wordmark.svg"):
-            svg = ET.fromstring(self.text("browser/branding/brizo/content/" + name))
-            self.assertEqual("".join(svg.itertext()).split()[-1], "Brizo")
+            svg = self.text("browser/branding/brizo/content/" + name)
+            self.assertIn(f' d="{drawn["path"]}"', svg)
+            self.assertNotIn("<text", svg)  # it must look the same on every computer
+            self.assertEqual(ET.fromstring(svg).get("viewBox"), f"0 0 {drawn['width']:g} {drawn['height']}")
         features = self.text("toolkit/locales/en-US/toolkit/branding/brandings.ftl")
         for feature in ("Home", "View", "Suggest", "Labs", "Screenshots", "Translations"):
             self.assertIn(f" = Brizo {feature}\n", features)
@@ -83,7 +89,8 @@ class Overlay(unittest.TestCase):
 
     def test_no_firefox_logo_in_the_browser_pages(self):
         ab.apply(self.tree)
-        for name in ab.icons.INTERFACE_FILES:
+        pictures = ab.brizo_pictures
+        for name in (*pictures.BOAT, *pictures.SCENE, *pictures.SIGNS, *pictures.MASKS, *pictures.EMPTY):
             text = self.text(name)
             self.assertNotIn("Firefox", text, name)
             self.assertEqual(ET.fromstring(text).tag, "{http://www.w3.org/2000/svg}svg", name)
@@ -124,6 +131,9 @@ class Overlay(unittest.TestCase):
                 if not line.lstrip().startswith(("//", "#")):
                     self.assertNotIn("brizo", line.replace("obj-brizo", "").lower(), name)
         self.assertIn('MOZ_APP_DISPLAYNAME="Zephyr Browser"\n', self.text("browser/branding/zephyr/configure.sh"))
+        for name in ("about-wordmark.svg", "firefox-wordmark.svg"):  # plain text until it is drawn again
+            svg = ET.fromstring(self.text("browser/branding/zephyr/content/" + name))
+            self.assertIn("Zephyr Browser", "".join(svg.itertext()))
         # Firefox's build system refuses unsorted lists.
         entries = re.findall(r'"(.*)\.VisualElementsManifest\.xml"', self.text("browser/branding/branding-common.mozbuild"))
         self.assertEqual(entries, ["private_browsing", "zephyr"])

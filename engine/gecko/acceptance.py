@@ -28,7 +28,7 @@ FUNCTION = ("launch", "https_navigation", "tabs_open_close", "firefox_sandbox_re
             "settings_page_runtime", "extension_manager_page_runtime",
             "package_contains_settings_ui", "package_contains_addons_manager")
 IDENTITY = ("brand_name", "user_agent", "release_build", "profile_location", "package_policies", "policies_active")
-IDENTITY_BRIZO_ONLY = ("package_identity", "default_settings")
+IDENTITY_BRIZO_ONLY = ("package_identity", "default_settings", "look")
 # Not listed anywhere: ublock_origin. It depends on addons.mozilla.org being reachable, so
 # "not-verified" is acceptable. Like every other check, it must not fail.
 DIAGNOSTIC = "-DIAGNOSTIC-security-unverified"

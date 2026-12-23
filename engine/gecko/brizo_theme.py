@@ -45,11 +45,9 @@ def edits(v):
              "--chrome-content-separator-color: light-dark(var(--color-gray-20), var(--color-gray-65));"),
             ("--toolbox-background-color-inactive: light-dark(rgb(235, 235, 239), rgb(31, 30, 37));",
              "--toolbox-background-color-inactive: light-dark(var(--color-gray-10), #0d1524);")],
-        "browser/themes/shared/tabbrowser/content-area.css": [
-            ("--tabpanel-background-color: #f9f9fb;", "--tabpanel-background-color: #f4f8fc;"),
-            ("--tabpanel-background-color: #2b2a33;", "--tabpanel-background-color: #0b1220;"),
-            ("--selection-callout-edge-end: var(--color-orange-30);",
-             "--selection-callout-edge-end: var(--color-violet-40);")],
+        "browser/themes/shared/urlbar.css": [
+            ("light-dark(rgba(89, 57, 168, 0.15), rgba(152, 113, 255, 0.15))",
+             "light-dark(rgba(23, 78, 164, 0.15), rgba(0, 0, 0, 0.3))")],
         # The edge of the selected tab: from the rear sail's colour to the front sail's.
         "browser/themes/shared/tabbrowser/tab.tokens.css": [
             ("--tab-border-color-selected-trailing: var(--color-orange-30);",
@@ -58,22 +56,14 @@ def edits(v):
         "browser/components/sidebar/sidebar-opentabs.css": [(FIREFOX_EDGE, "var(--color-violet-40)")],
         # The coloured line in menus and notifications.
         "browser/themes/shared/customizableui/panelUI-shared.css": [(FIREFOX_ZAP, OCEAN)],
-        "toolkit/content/widgets/infobar.css": [(FIREFOX_ZAP, OCEAN)],
+        "toolkit/content/widgets/infobar.css": [(FIREFOX_ZAP, OCEAN), ("rgb(66, 65, 77)", "rgb(23, 35, 58)")],
         # Purple as one of several colours that tell things apart stays distinct from blue.
         "browser/components/contextualidentity/content/usercontext.css": [
             ("--identity-color: var(--color-violet-50);", "--identity-color: #764edd;")],
-        "browser/components/protections/content/protections.css": [
-            ("--social-color: var(--color-violet-50);", "--social-color: var(--color-green-40);"),
-            ("--social-highlight-color: var(--color-violet-60);", "--social-highlight-color: var(--color-green-50);"),
-            ("--social-highlight-color: var(--color-violet-50);", "--social-highlight-color: var(--color-green-40);")],
         "browser/components/protections/content/privacy-metrics-card.css": [
             ("fill: var(--color-violet-50);", "fill: var(--color-green-40);")],
         # Private windows.
         "browser/themes/shared/browser-shared.css": [("fill: #7338e2;", f"fill: {HULL};")],
-        "browser/themes/shared/privatebrowsing/pbm-logo.svg": [
-            ("context-fill #7338e2", f"context-fill {HULL}"), ('stop-color="#d7bfff"', 'stop-color="#a9d6f3"')],
-        "browser/themes/shared/privatebrowsing/favicon.svg": [
-            ('fill="#764edd"', f'fill="{HULL}"'), ('stop-color="#d7bfff"', 'stop-color="#a9d6f3"')],
         # The new tab page.
         NEW_TAB + "components/Widgets/FocusTimer/_FocusTimer.scss": [
             ("  .nova-enabled & {\n    --timer-focus-color: var(--color-orange-30, #FF8D5B);\n",
@@ -86,6 +76,7 @@ def edits(v):
              "    --timer-break-color: var(--color-violet-30, #6FBCEB);\n  }\n}\n"),
             ("--timer-celebration-leading: #B89CFF;", "--timer-celebration-leading: #6FBCEB;"),
             ("--timer-celebration-trailing: #FF9565;", "--timer-celebration-trailing: #1684D1;")],
+        NEW_TAB + "styles/_variables.scss": [("$newtab-wordmark-default-color: #20123A;", "$newtab-wordmark-default-color: #0B1220;")],
         NEW_TAB + "components/Spaces/_Spaces.scss": [
             ("--spaces-preview-border-color-trailing: var(--color-orange-30);",
              "--spaces-preview-border-color-trailing: var(--color-violet-40);")],
@@ -106,6 +97,10 @@ def edits(v):
              'value: "linear-gradient(135deg, #F4F8FC 0%, #D6EBF9 60%, #6FBCEB 100%)",'),
             ('value: "linear-gradient(96deg, #3E315F 39.84%, #701c07 101.72%)",',
              'value: "linear-gradient(135deg, #1F2D46 0%, #0F1829 60%, #0B1220 100%)",')],
+        # This list offers Mozilla's colourful themes for download. They are not Brizo's.
+        "toolkit/locales/en-US/toolkit/about/aboutAddons.ftl": [
+            ("aboutaddons-themes-picker-heading =\n    .heading = { -brand-product-name } themes\n",
+             "aboutaddons-themes-picker-heading =\n    .heading = More themes\n")],
         "browser/locales/en-US/browser/appExtensionFields.ftl": [
             ("extension-default-theme-name2 = Default\n", f"extension-default-theme-name2 = {name}\n"),
             ("extension-default-theme-description2 = A balanced, familiar grey-purple for a classic "
@@ -137,8 +132,56 @@ def edits(v):
     }
 
 
-# Pictures and C++: every use of a colour changes.
+# Pages, pictures and C++: every use of a colour changes.
+PRIVATE_GRADIENT = "linear-gradient(45deg, #722291 0%, #45278d 50%, #393473 100%)"
 RECOLOUR = {
+    # The area behind a page while it loads.
+    "browser/themes/shared/tabbrowser/content-area.css": {
+        PRIVATE_GRADIENT: "#060a13", "#f9f9fb": "#f4f8fc", "#2b2a33": "#0b1220",
+        "var(--color-orange-30)": "var(--color-violet-40)"},
+    "browser/themes/shared/privatebrowsing/aboutPrivateBrowsing.css": {
+        PRIVATE_GRADIENT: "#060a13", "#25003e": "#060a13", "#321c64": "#17233a", "rgb(149, 43, 185)": "rgb(44, 60, 86)",
+        "rgba(149, 43, 185, 0.5)": "rgba(44, 60, 86, 0.5)",
+        "#0060df": "#6fbceb", "rgba(0, 96, 223, 0.3)": "rgba(111, 188, 235, 0.3)", "rgb(0, 221, 255)": "rgb(111, 188, 235)",
+        "rgb(128, 235, 255)": "rgb(143, 203, 240)", "rgb(170, 242, 255)": "rgb(169, 214, 243)"},
+    # Pages and panels.
+    "browser/components/firefoxview/firefoxview.css": {
+        "light-dark(#0061e0, #00ddff)": "var(--color-accent-primary)", "#42414d": "#17233a", "#deddde": "#d8e5f3",
+        "#5d5c66": "#2c3c56", "#f9f9fb": "#f4f8fc", "#2b2a33": "#0b1220"},
+    "browser/components/firefoxview/history.css": {"#42414d": "#17233a"},
+    "browser/components/tabbrowser/content/opentabs.css": {
+        "#f0ebfd": "#e4ecf6", "#f7ebeb": "#e4ecf6", "#332a50": "#0f1829", "#3f2a2f": "#0f1829"},
+    "browser/components/tabbrowser/content/opentabs-splitview.css": {
+        "#f0ebfd": "#e4ecf6", "#f1ebf8": "#e4ecf6", "#332a50": "#0f1829", "#342a47": "#0f1829"},
+    "browser/components/search/content/contentSearchHandoffUI.css": {
+        "#f9f9fb": "#f4f8fc", "#2b2a33": "#0b1220", "#42414d": "#17233a"},
+    "browser/components/sidebar/sidebar-pins-promo.css": {
+        "#9059ff": "#1684d1", "#f4f0ff": "#dfe8f2", "#c7b2ff": "#a9d6f3", "#623ac3": "#174ea4", "#7844f0": "#1684d1",
+        "#c8b2f6": "#a9d6f3", "#3a0f6e": "#1f2d46"},
+    "browser/components/protections/content/protections.css": {
+        "--social-color: var(--color-violet-50);": "--social-color: var(--color-green-40);",
+        "--social-highlight-color: var(--color-violet-60);": "--social-highlight-color: var(--color-green-50);",
+        "--social-highlight-color: var(--color-violet-50);": "--social-highlight-color: var(--color-green-40);",
+        "#0250bb": "#174ea4", "#ab71ff": "#2a78c2", "#9059ff": "#1c63b0", "#7542e5": "#174ea4", "#592acb": "#123a7c",
+        "#7d43d1": "#2069ad", "#7740e6": "#18559b", "#4714b7": "#123f88", "#2b009d": "#0d2c63"},
+    "browser/themes/shared/controlcenter/panel.css": {
+        "#45278d": "#174ea4", "#321c64": "#123a7c", "#5a29cb": "#1668b0", "#7641e5": "#1684d1", "#e31587": "#2e9be0",
+        "#c60084": "#1684d1", "#ff298a": "#4fabe4", "#ffa436": "#6fbceb", "#e27f2e": "#4fabe4", "#ffd567": "#a9d6f3",
+        "#ffbd4f": "#6fbceb"},
+    "browser/themes/shared/migration/migration-wizard.css": {
+        "rgba(255, 189, 79, 0.57)": "rgba(22, 132, 209, 0.57)", "rgba(255, 74, 162, 0.79)": "rgba(22, 132, 209, 0.79)",
+        "rgb(144, 89, 255)": "rgb(111, 188, 235)"},
+    "browser/themes/shared/urlbar/view-nova.css": {"light-dark(#ddcfff, #4e2e9d)": "light-dark(#d6ebf9, #1c3a68)"},
+    "toolkit/content/xul.css": {
+        "light-dark(#f9f9fb, #2b2a33)": "light-dark(#f4f8fc, #17233a)", "light-dark(#67676c, #f9f9fb)": "light-dark(#8a9bb0, #53677f)"},
+    "toolkit/themes/shared/aboutSupport.css": {"#bfbfc9": "#c7d6e6", "#42414d": "#1f2d46"},
+    "toolkit/themes/shared/pictureinpicture/player.css": {"#2b2a33": "#17233a"},
+    "toolkit/themes/shared/aboutReader.css": {
+        "rgb(28, 27, 34)": "rgb(11, 18, 32)", "rgb(66, 65, 77)": "rgb(31, 45, 70)", "rgb(43, 42, 51)": "rgb(23, 35, 58)",
+        "rgb(82, 82, 94)": "rgb(44, 60, 86)", "rgb(91, 91, 102)": "rgb(83, 103, 127)", "rgb(0, 97, 224)": "rgb(23, 78, 164)",
+        "rgba(0, 97, 224, 0.3)": "rgba(22, 132, 209, 0.3)", "rgb(0, 221, 255)": "rgb(111, 188, 235)",
+        "rgba(0, 221, 255, 0.3)": "rgba(111, 188, 235, 0.3)"},
+    # Pictures.
     THEMES + "dark/preview.svg": {"#1C1B22": "#0F1829", "#42414D": "#17233A", "#2B2A33": "#141D2D",
                                   "#FBFBFE": "#DFE8F2", "#B8B7BB": "#A9B8CC"},
     THEMES + "dark/icon.svg": {"#42414D": "#1F2D46", "#1C1B22": "#0B1220"},
@@ -233,7 +276,7 @@ def apply(tree):
         text = tree.upstream(name)
         for old, new in colours.items():
             if old not in text:
-                raise ThemeError(f"{name}: the colour {old} is gone; review the picture")
+                raise ThemeError(f"{name}: the colour {old} is gone; review the file")
             text = text.replace(old, new)
         tree.write(name, text)
     private_window(tree)

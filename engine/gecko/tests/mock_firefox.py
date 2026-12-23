@@ -18,8 +18,9 @@ REPO = os.path.dirname(os.path.dirname(GECKO))
 sys.path.insert(0, GECKO)
 
 import brand  # noqa: E402
+import brizo_pictures  # noqa: E402
 import brizo_theme  # noqa: E402
-import generate_placeholder_icons as icons  # noqa: E402
+import generate_icons as icons  # noqa: E402
 
 
 def load_script(name):
@@ -72,11 +73,6 @@ FILES = {
         '!define BrandProductName      "Firefox"\n'),
     "browser/components/shell/WindowsDefaultBrowser.cpp": (
         '#include <windows.h>\n\n#define APP_REG_NAME_BASE L"Firefox-"\n'),
-    **{f"toolkit/themes/shared/illustrations/kit-{name}.svg": "<svg><!-- Firefox mascot --></svg>"
-       for name in ("concerned", "happy", "confetti", "holding-lock", "in-circle", "sympathetic")},
-    "browser/themes/shared/sidebar/firefox.svg": "<svg><!-- Firefox logo --></svg>",
-    "browser/themes/shared/icons/window-firefox.svg": "<svg><!-- Firefox logo --></svg>",
-    "browser/themes/shared/privatebrowsing/fox-tail.svg": "<svg><!-- Firefox logo --></svg>",
     "toolkit/locales/en-US/toolkit/branding/brandings.ftl": (
         "-mozilla-vpn-brand-name = Mozilla VPN\n-screenshots-brand-name = Firefox Screenshots\n"
         "-translations-brand-name = Firefox Translations\n-relay-brand-name = Firefox Relay\n"
@@ -141,6 +137,24 @@ def create_theme(root):
         "theme": {"colors": {}}, "dark_theme": {"colors": colours}}, indent=2))
 
 
+def create_pictures(root):
+    """Pictures with Firefox's logo or mascot. As with the colours, the names come from Brizo's list."""
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" %s><!-- Firefox mascot --><path fill="#ff7139" d="M1 1h9z"/></svg>\n'
+    sizes = ('width="52" height="64"', 'width="300" height="200" viewBox="0 0 150 100"', 'viewBox="28 15 162 159"')
+    for i, name in enumerate(brizo_pictures.BOAT + brizo_pictures.SCENE + brizo_pictures.EMPTY + tuple(brizo_pictures.SIGNS)):
+        write(root, name, svg % sizes[i % 3])
+    for name, (width, height) in brizo_pictures.SCENE_PNG.items():
+        write(root, name, b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", width, height))
+    for name in brizo_pictures.RECOLOURED:
+        write(root, name, '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><path fill="#ff7139" d="M1 1h9z"/>'
+                          '<path fill="#9059FF" d="M2 2h9z"/><path fill="#fff" d="M3 3h9z"/></svg>\n')
+    write(root, brizo_pictures.MASK, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20">\n'
+          '  <circle fill="#8000D7" cx="10" cy="10" r="9.5"/>\n  <path fill="#FFFFFF" d="M1 1h18v9H1z"/>\n'
+          '  <path fill="#8000D7" d="M4 4h3v3H4z"/>\n  <path fill="#8000D7" d="M12 4h3v3h-3z"/>\n</svg>\n')
+    for name, size in zip(brizo_pictures.MASKS, (48, 48, 16)):
+        write(root, name, svg % f'width="{size}" height="{size}" viewBox="0 0 {size} {size}"')
+
+
 def picture(name):
     """The first bytes of an image file, with Firefox's dimensions and nothing else."""
     if name in icons.PNG_FILES:
@@ -149,7 +163,7 @@ def picture(name):
     if name in icons.BMP_FILES:
         return b"BM" + bytes(16) + struct.pack("<ii", *icons.BMP_FILES[name])
     if name in icons.ICO_FILES:
-        sizes = icons.ICO_FILES[name][1]
+        sizes = icons.ICO_FILES[name][2]
         return struct.pack("<HHH", 0, 1, len(sizes)) + b"".join(bytes([n % 256]) + bytes(15) for n in sizes)
     return b"upstream artwork"
 
@@ -171,6 +185,7 @@ def create(root, apply_branding):
         write(root, unofficial + name, picture(name))
 
     create_theme(root)
+    create_pictures(root)
     # Which preferences and policies exist in Firefox was checked against the real source.
     prefs = "".join(f'pref("{name}", true);\n' for name in apply_branding.pref_names())
     write(root, "browser/app/profile/firefox.js", prefs)

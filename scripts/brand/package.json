@@ -10,7 +10,8 @@
     "build:readme": "node build-readme-assets.mjs",
     "build:hero": "node build-private-hero.mjs --public",
     "build:brand": "node build-brand-assets.mjs",
-    "validate": "node validate.mjs"
+    "build:wordmark": "node build-wordmark.mjs",
+    "validate": "node build-wordmark.mjs --check && node validate.mjs"
   },
   "devDependencies": {
     "@fontsource/inter": "5.2.8",

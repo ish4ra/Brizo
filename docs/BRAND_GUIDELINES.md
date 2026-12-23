@@ -133,8 +133,9 @@ Consequences:
 ## 6. Do not
 
 - Use proprietary assets or trade dress from Chrome, Firefox, Brave, Safari, Edge or others.
-- Add gradients or effects to the mark.
-- Publish the provisional logo outside the README hero files while provenance is unresolved (D-015).
+- Add gradients or effects to the mark. The dark plate of the macOS icon is behind it, not part of it.
+- Publish the provisional logo outside the README hero files (D-015) and Brizo's app icons (D-024) while
+  provenance is unresolved.
 - Write the tagline with full stops, or change its words or order (D-022).
 
 ## 7. Asset sources
@@ -143,5 +144,7 @@ Consequences:
 | --- | --- |
 | Generators | `scripts/brand/` (`build-brand-assets.mjs`, `build-readme-assets.mjs`) |
 | README artwork | `assets/readme/` (generated, public). Only the hero contains the provisional mark (D-015) |
-| Application icons | Neutral placeholders generated at build time by `engine/gecko/` (D-023). **Not** the sailboat mark |
+| Application icons and pictures inside the browser | The sailboat, drawn at build time by `engine/gecko/generate_icons.py` and `brizo_pictures.py` (D-024). Not committed |
+| Wordmark in the browser | `engine/gecko/branding/wordmark.json`, made by `npm run build:wordmark` |
+| Colours of the browser | `engine/gecko/theme/` (D-025) |
 | Logo master & exports | `branding-private/` (**git-ignored**) + the owner's private review page |

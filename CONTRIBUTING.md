@@ -21,8 +21,8 @@ valuable contributions right now are:
 - Do not describe planned features as implemented, and do not add benchmarks
   or compatibility claims without reproducible evidence.
 - Do not add proprietary assets (logos, icons, fonts) from other browsers or vendors.
-- Do not add the Brizo logo to tracked files while its provenance is unresolved
-  ([BRAND_PROVENANCE.md](docs/BRAND_PROVENANCE.md)).
+- Do not add the Brizo logo to further tracked files while its provenance is unresolved
+  ([BRAND_PROVENANCE.md](docs/BRAND_PROVENANCE.md)). Builds draw their icons from the published hero.
 - Generated assets in `assets/readme/` must come from `scripts/brand/`; run
   `npm run build:readme && npm run validate` in `scripts/brand/`.
 - Pull requests are merged only with owner approval.

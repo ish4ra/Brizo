@@ -185,18 +185,23 @@ before public release is a one-file change.
   Windows.
 - **Mandatory before any public release:** verify USPTO TSDR serial **98131038** (the reported
   Class 9 "BRIZO" registration, D-014) and get an owner and legal decision on the name.
-- App icons are **neutral geometric placeholders** in the Brizo palette. The provisional sailboat
-  mark is not used in application bundles (CLAUDE.md §4, D-015).
+- ~~App icons are neutral geometric placeholders in the Brizo palette. The provisional sailboat
+  mark is not used in application bundles.~~ Replaced by D-024.
 
 ## D-024 · 2026-12-23 · Accepted (owner decision): The sailboat is Brizo's app icon
 Replaces the last point of D-023 (placeholder icons) and the icon rule of CLAUDE.md §4. The owner tried
 the first accepted build on an M1 Mac and rejected the neutral diamond icons.
 - The approved three-shape sailboat (D-002) becomes the application icon on macOS, Windows and Linux, and
   the logo and favicon inside the browser.
-- Its geometry and colours stay as approved. Around it, an icon may add what a platform expects:
-  margins, a plain dark plate, a soft shadow. On sizes up to 32 px the small-size drawing is used.
-- The build draws all icon files from the three paths in the published hero (D-015). No generated icon
-  and no further copy of the mark is committed.
+- **macOS:** the boat on a dark ocean plate, on Apple's icon grid (824 of 1024, rounded corners, soft
+  shadow). **Windows and Linux:** the bare boat, which stays clear at 16 px. **Private windows:** the
+  one-colour boat on the same plate.
+- Its geometry and colours stay as approved. An icon may only add what a platform expects around it. On
+  sizes up to 32 px the hull sits a little lower, as BRAND_GUIDELINES describes.
+- **Inside the browser** the sailboat also takes the place of Firefox's logo and fox: empty lists, error
+  pages, Settings, side panels. Private windows show Firefox's older mask, which has no fox ears.
+- The build draws all of this from the three paths in the published hero (D-015), whose hash is checked. No
+  generated icon and no further copy of the mark is committed.
 - **Not changed by this decision:** the provenance and the trademark status of the mark are unresolved
   (D-004, D-014, D-015). It must not be described as cleared, owned or independently made. The checks that
   D-023 requires before a public release are still open.

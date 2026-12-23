@@ -5,11 +5,12 @@
 
 Everything that Brizo changes without a patch happens here:
   1. a branding folder, copied from Firefox's own "unofficial" branding, with Brizo's texts from
-     branding/brizo/ and generated placeholder icons on top, also in place of Firefox's logo in
-     the browser's own pages;
-  2. small, exact text replacements in Firefox's build files (EDITS below);
-  3. Brizo's default preferences, policies and distribution.ini;
-  4. <source-dir>/mozconfig, if a platform is given (mozconfig.common + mozconfig.<platform>).
+     branding/brizo/ and the icons that generate_icons.py draws from the sailboat;
+  2. small, exact text replacements in Firefox's build files (edits() below);
+  3. Brizo's pictures in place of Firefox's logo and mascot (brizo_pictures.py) and Brizo's colours
+     (brizo_theme.py);
+  4. Brizo's default preferences, policies and distribution.ini;
+  5. <source-dir>/mozconfig, if a platform is given (mozconfig.common + mozconfig.<platform>).
 
 All names come from brand.json. The result is the same for every run, and running it again on the
 same tree is safe. If Firefox changes a text that Brizo replaces, or drops a preference or policy
@@ -25,8 +26,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import brand  # noqa: E402
+import brizo_pictures  # noqa: E402
 import brizo_theme  # noqa: E402
-import generate_placeholder_icons as icons  # noqa: E402
+import generate_icons as icons  # noqa: E402
 
 UPSTREAM_BRANDING = "browser/branding/unofficial"
 POLICY_SCHEMA = "browser/components/enterprisepolicies/schemas/policies-schema.json"
@@ -50,7 +52,7 @@ def edits(v):
              f'imply_option("MOZ_APP_VENDOR", "{v["VENDOR"]}")\n'
              f'imply_option("MOZ_APP_UA_NAME", "{v["USER_AGENT_NAME"]}")\n')],
         # Assets.car is a compiled macOS icon catalogue with Mozilla's artwork. Without it and
-        # without CFBundleIconName, macOS uses firefox.icns, which is Brizo's placeholder icon.
+        # without CFBundleIconName, macOS uses firefox.icns, which generate_icons.py draws.
         "browser/app/moz.build": [
             ('        (f"{branding}/Assets.car", "Resources/Assets.car"),\n', "")],
         "browser/app/macbuild/Contents/Info.plist.in": [
@@ -268,10 +270,15 @@ def check_branding(target, before):
         raise OverlayError("Mozilla branding left over:\n  " + "\n  ".join(problems))
 
 
-def replace_glyphs(tree):
-    for name, drawing in icons.INTERFACE_FILES.items():
-        tree.upstream(name)
-        write(tree.path(name), drawing.decode())
+def wordmark(values):
+    """The name as an outline in Inter SemiBold: (width, SVG shape). If brand.json has another name
+    than the outline, it is plain text until `npm run build:wordmark` in scripts/brand was run."""
+    with open(os.path.join(HERE, "branding", "wordmark.json"), encoding="utf-8") as f:
+        drawn = json.load(f)
+    if drawn["text"] == values["APP_NAME"]:
+        return f"{drawn['width']:g}", f'<path transform="translate(0 {drawn["baseline"]:g})" d="{drawn["path"]}"/>'
+    return "372", ('<text y="86" font-family="system-ui, sans-serif" font-size="100" font-weight="600">'
+                   f"{values['APP_NAME']}</text>")
 
 
 def add_windows_manifest(tree):
@@ -336,7 +343,9 @@ def write_mozconfig(tree, platform):
 
 
 def apply(source, platform=None, values=None):
-    tree = Tree(source, values or brand.load())
+    values = values or brand.load()
+    width, shape = wordmark(values)
+    tree = Tree(source, {**values, "WORDMARK_WIDTH": width, "WORDMARK": shape})
     if platform is not None and platform not in PLATFORMS:
         raise OverlayError(f"unknown platform {platform!r}; use one of {', '.join(PLATFORMS)}")
     check_version(tree)
@@ -345,15 +354,15 @@ def apply(source, platform=None, values=None):
     changes = edits(tree.values)
     for name, replacements in changes.items():
         tree.edit(name, replacements)
-    replace_glyphs(tree)
+    pictures = brizo_pictures.apply(tree)
     colours, themed = brizo_theme.apply(tree)
     add_windows_manifest(tree)
     add_distribution(tree)
     if platform:
         write_mozconfig(tree, platform)
     return (f"{tree.values['APP_NAME']} {tree.values['BRAND_VERSION']} on Firefox "
-            f"{tree.values['FIREFOX_VERSION']}: {count} icon files, {len(changes)} edited files, "
-            f"{colours} colours in {themed} files, {len(pref_names())} default preferences, "
+            f"{tree.values['FIREFOX_VERSION']}: {count} icon files, {pictures} pictures, "
+            f"{len(changes)} edited files, {colours} colours in {themed} files, {len(pref_names())} default preferences, "
             "policies and distribution.ini")
 
 
@@ -363,7 +372,7 @@ def main(argv):
         return 2
     try:
         print(apply(*argv))
-    except (OverlayError, brizo_theme.ThemeError, brand.BrandError, OSError, ValueError) as e:
+    except (OverlayError, brizo_pictures.PictureError, brizo_theme.ThemeError, brand.BrandError, OSError, ValueError) as e:
         print(f"::error::{e}", file=sys.stderr)
         return 1
     return 0

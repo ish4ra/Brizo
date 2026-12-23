@@ -29,8 +29,10 @@ configure. Every step stops the build if Firefox changed something it relies on.
 | Step | What it does |
 | --- | --- |
 | [`apply-patches.sh`](apply-patches.sh) | Applies the files listed in [`patches/series`](patches/series), described below. An empty list is fine; a patch that doesn't apply completely stops the build |
-| [`apply-branding.py`](apply-branding.py) | Copies Firefox's `unofficial` branding to `browser/branding/brizo`, puts Brizo's texts ([`branding/brizo/`](branding/brizo)) and generated icons on top, makes a few exact text replacements in build files, and adds the defaults below |
-| [`generate_placeholder_icons.py`](generate_placeholder_icons.py) | Draws neutral placeholder icons (nested diamonds in Brizo's palette) in every format Firefox needs. The provisional sailboat is **not** used in builds (D-023) |
+| [`apply-branding.py`](apply-branding.py) | Copies Firefox's `unofficial` branding to `browser/branding/brizo`, puts Brizo's texts ([`branding/brizo/`](branding/brizo)) on top, makes a few exact text replacements in build files, and adds the defaults below. It also runs the next three |
+| [`generate_icons.py`](generate_icons.py) | Draws the sailboat in every icon format Firefox needs, from the paths in the published hero (D-024). Python only, no image library. The boat's hash is checked first |
+| [`brizo_pictures.py`](brizo_pictures.py) | Puts the sailboat in place of Firefox's logo and fox on the browser's own pages, and turns purple and orange pictures blue |
+| [`brizo_theme.py`](brizo_theme.py) | Gives Firefox's colour tokens Brizo's values from [`theme/`](theme) (D-025) |
 | `mozconfig.common` + `mozconfig.<platform>` | Build options. Mozilla's updater and crash reporter are not built. The update channel is `release`; see below |
 
 | Patch | Why |
@@ -255,7 +257,7 @@ only under the name `…-DIAGNOSTIC-security-unverified`.
 | --- | --- |
 | `brand.json`, `VERSION`, `brand.py` | Names and versions (see above) |
 | `fetch-source.sh`, `fetch-official-binary.sh` | Download and verify Mozilla's source, or Mozilla's Firefox as a stand-in |
-| `prepare-source.sh`, `apply-patches.sh`, `apply-branding.py`, `generate_placeholder_icons.py` | Turn the source into Brizo |
+| `prepare-source.sh`, `apply-patches.sh`, `apply-branding.py`, `generate_icons.py`, `brizo_pictures.py`, `brizo_theme.py` | Turn the source into Brizo |
 | `mac_package.sh`, `win_package.py` | Sign, pack and check the package |
 | `smoke_test.py`, `acceptance.py`, `install-apparmor-profile.sh`, `host-sandbox-facts.sh` | Test the package and decide |
 | `stand-in.sh` | Rehearsal |

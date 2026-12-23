@@ -53,8 +53,10 @@ Leave the protections of macOS and Windows switched on.
 
 ## 3. It is Brizo, and it leaves Firefox alone
 
-- [ ] The Dock or taskbar, the menus and the About window say **Brizo**, not Firefox or Nightly. The icon is a
-      blue diamond on a dark background (a placeholder).
+- [ ] The Dock or taskbar, the menus and the About window say **Brizo**, not Firefox or Nightly. The icon is the
+      sailboat: on a dark plate on the Mac, on its own on Windows.
+- [ ] No fox and no Firefox logo on any page: New Tab, Settings, `about:addons`, a private window, a wrong
+      address.
 - [ ] The About window shows `0.1.0-alpha (test build)` and `161.0.1`, and offers no update.
 - [ ] No welcome tour, and no question about the default browser.
 - [ ] Firefox and Brizo can run at the same time. Firefox still has its own bookmarks and settings.

@@ -6,6 +6,13 @@ releases yet, so there are no version numbers.
 
 ## [Unreleased]
 
+### Changed — Task 004: the sailboat, and Brizo's own colours
+- The sailboat is the app icon on macOS, Windows and Linux and the logo inside the browser (D-024). It also
+  replaces Firefox's logo and fox in 53 pictures on its pages and panels. The diamond placeholders are gone.
+- Brizo Dark is the default, with Brizo Light next to it (D-025): slate surfaces and ocean blue instead of
+  purple, brown and orange, and a solid window frame. The empty bookmarks toolbar is hidden.
+- Checked in Firefox 161.0.1 on Linux with Brizo's files added. A build for macOS or Windows has not shown it yet.
+
 ### Verified — Task 004: second Brizo builds
 - Brizo with Firefox 161.0.1 passed all 21 checks on macOS arm64 and Windows x64, and the acceptance gate.
 - First test on a real computer: the macOS build installs and starts on an M1 Mac. Icon, colours and the empty
