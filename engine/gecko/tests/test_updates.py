@@ -5,6 +5,7 @@ import json
 import lzma
 import os
 import re
+import shlex
 import shutil
 import tempfile
 import unittest
@@ -324,37 +325,21 @@ class CommandLine(WithKeys):
         self.assertEqual(compare(second.replace("0.1.0-beta.2", "0.1.0"), text), 1)       # a stable version in beta
         self.assertEqual(compare("<updates/>", text), 1)
 
-    def test_a_rehearsal_makes_its_own_key(self):
-        """With Mozilla's Firefox in place of Brizo. No key of the project is involved."""
-        stand_in = updates.stand_in(NAMES, "macos-arm64")
-        app = self.app(**{key: stand_in[key] for key in ("PROGRAM", "MAR_CHANNEL_ID", "UPDATE_VERSION")})
-        shutil.rmtree(self.path("update"))
-        with unittest.mock.patch.dict(os.environ):
-            os.environ.pop(updates.KEY_VARIABLE, None)
-            for argv in (("pack", app, "macos-arm64", "stand-in", self.path("a.mar")),
-                         ("sign", "macos-arm64", "stand-in", self.path("a.mar"), self.path("b.mar")),
-                         ("manifest", "macos-arm64", "stand-in", self.path("b.mar"), self.path("c.xml"))):
-                self.assertEqual(quietly(*argv)[0], 0, argv)
-        mar.verify(mar.read(self.path("b.mar")), self.path("throwaway.der"))
-        self.assertFalse([name for name in os.listdir(self.folder) if name.endswith(".pem")])
-        # Nothing for a rehearsal is ever taken for a release.
-        with self.assertRaises(updates.UpdateError):
-            updates.settings(NAMES, "stand-in", "macos-arm64")
-
-    def test_a_rehearsal_can_prepare_a_channel_that_has_no_key_yet(self):
-        path = self.path("update", "beta.der")
-        self.assertEqual(quietly("throwaway", "beta")[0], 0)
+    def test_a_rehearsal_has_a_key_of_its_own(self):
+        path, key = self.path("update", "beta.der"), self.path("key.pem")
+        with unittest.mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}):
+            self.assertEqual(quietly("throwaway", "beta", key)[0], 1, "it would replace the real certificate")
         with open(path, "rb") as f:
-            self.assertEqual(f.read(), self.certificates["beta"], "a real certificate must stay")
-        os.remove(path)
-        self.assertEqual(quietly("ready", "beta")[0], 1)
-        status, out, err = quietly("throwaway", "beta")
-        self.assertEqual((status, err), (0, ""))
-        self.assertNotIn("PRIVATE", out)
-        self.assertEqual(quietly("ready", "beta")[0], 0)
-        self.assertEqual(sorted(os.listdir(self.path("update"))), ["beta.der", "stable.der"])
-        self.assertEqual(self.run_with_key("key", "beta")[0], 1, "nothing can be signed for it")
-        self.assertEqual(quietly("throwaway", "nightly")[0], 1)
+            self.assertEqual(f.read(), self.certificates["beta"])
+        with unittest.mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            status, out, err = quietly("throwaway", "beta", key)
+            self.assertEqual((status, err), (0, ""))
+            self.assertNotIn("PRIVATE", out)
+            self.assertEqual(quietly("throwaway", "beta", key)[0], 1, "it never overwrites a key")
+            self.assertEqual(quietly("throwaway", "nightly", self.path("other.pem"))[0], 1)
+        with open(key, "rb") as f:
+            self.assertEqual(self.run_with_key("key", "beta", key=f.read())[0], 0)
+        self.assertEqual(self.run_with_key("key", "beta")[0], 1, "the real key signs nothing for it")
 
     def test_wrong_use(self):
         for argv in ((), ("sign",), ("pack", "a"), ("unknown", "beta")):
@@ -362,6 +347,20 @@ class CommandLine(WithKeys):
 
 
 class Repository(unittest.TestCase):
+    def test_the_guide_makes_the_same_kind_of_key_as_the_tests(self):
+        """What the owner is told to paste is what every rehearsal tries, also with the openssl of a Mac."""
+        with open(os.path.join(mock.GECKO, "update", "README.md"), encoding="utf-8") as f:
+            told, = re.findall(r"openssl (req .+?) && ls", f.read())
+        with unittest.mock.patch.object(mar, "openssl", side_effect=lambda *args: used.append(args)):
+            used = []
+            with self.assertRaises(FileNotFoundError):  # the key that openssl did not make
+                mar.throwaway_key("beta.der")
+        told, used = shlex.split(told), list(used[0])
+        for words in (told, used):
+            for option in ("-subj", "-keyout"):  # the name and the place are free
+                del words[words.index(option) + 1]
+        self.assertEqual(told, used)
+
     def test_no_private_key_and_no_other_file_among_the_certificates(self):
         folder = os.path.join(mock.GECKO, "update")
         for name in os.listdir(folder):

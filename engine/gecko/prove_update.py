@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Let the real updater of a packaged app judge update files, on the system the app is made for.
 
-    prove_update.py <app folder> <signed.mar> <platform> <channel> [<older app folder>]
+    prove_update.py <app folder> <signed.mar> <platform> [<older app folder>]
 
 Starts the updater program the way the browser does (toolkit/xre/nsUpdateDriver.cpp), always on
 copies of the app:
@@ -13,13 +13,10 @@ copies of the app:
     On macOS the seal of the app's signature must still be whole.
   * If an older app is given (the release that people have now), its own updater must do the same.
 
-With the channel `stand-in`, the app is Mozilla's own Firefox (a rehearsal). Its updater trusts
-only Mozilla, so a copy of it gets the certificate throwaway.der from the same folder instead.
 Python standard library only. Exit status 1 if the updater did anything else than expected.
 """
 import hashlib
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -129,30 +126,7 @@ def make_old(app):
         f.write(f'remove "{prefix}old.txt"\n')
 
 
-def trust(app, certificate, platform):
-    """Rehearsal only: put a throwaway certificate where Mozilla's certificates are in this copy."""
-    program = os.path.join(app, *updates.INSIDE[platform]["updater"].split("/"))
-    with open(program, "rb") as f:
-        code = f.read()
-    with open(certificate, "rb") as f:
-        new = f.read()
-    # A certificate starts with its length. This is the length of a throwaway one, and of Mozilla's.
-    start = b"\x30\x82" + (mar.THROWAWAY_BYTES - 4).to_bytes(2, "big")
-    old = {code[at.start():at.start() + len(new)] for at in re.finditer(re.escape(start), code)}
-    old = {data for data in old if b"MAR signing key" in data}
-    if len(old) != 2 or len(new) != mar.THROWAWAY_BYTES:
-        raise ProofError(f"found {len(old)} certificates of Mozilla in the updater, not 2")
-    for data in old:
-        code = code.replace(data, new)
-    with open(program, "wb") as f:
-        f.write(code)
-    if platform.startswith("macos"):
-        bundle = os.path.join(app, "Contents", "MacOS", "updater.app")
-        subprocess.run(["codesign", "--force", "--sign", "-", "--options", "runtime",
-                        "--preserve-metadata=identifier,entitlements", bundle], check=True)
-
-
-def prove(app, signed, platform, channel, older=None):
+def prove(app, signed, platform, older=None):
     app, folder = os.path.realpath(app), os.path.dirname(os.path.abspath(signed))
     with open(signed, "rb") as f:
         good = f.read()
@@ -174,8 +148,6 @@ def prove(app, signed, platform, channel, older=None):
             "older than the browser": (signed_wrongly("older"), OLDER),
         }
         own = Updater(app, os.path.join(work, "own"), platform)
-        if channel == updates.STAND_IN:
-            trust(own.app, os.path.join(folder, "throwaway.der"), platform)
         for name, (content, code) in bad.items():
             own.refuse(content, code)
             print(f"refused, nothing changed: an update file {name} (error {code})", flush=True)
@@ -198,7 +170,7 @@ def prove(app, signed, platform, channel, older=None):
 
 
 def main(argv):
-    if len(argv) not in (4, 5):
+    if len(argv) not in (3, 4):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     try:

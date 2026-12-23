@@ -3,8 +3,8 @@
 # every step after the compile can be tried in minutes instead of hours.
 #   stand-in.sh <macos-arm64|windows-x64> <official-dir> <dist-dir> <package-log>
 # <official-dir> comes from fetch-official-binary.sh. The result is Mozilla's program with Brizo's
-# file names and policies. It has Mozilla's name inside and must never be published; the rehearsal
-# has no upload step for it. Works in bash 3.2.
+# file names, policies and updater (build-updater.sh). It has Mozilla's name inside and must never
+# be published; the rehearsal has no upload step for it. Works in bash 3.2.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ "$#" -eq 4 ] || { sed -n '4s/^#  *//p' "${BASH_SOURCE[0]}"; exit 2; }
@@ -15,9 +15,11 @@ BINARY="$(brand BINARY_NAME)"
 STAGED="$DIST/$(brand PACKAGE_DIR)"
 mkdir -p "$STAGED"
 
-add_distribution() {
+# The policies, and the file in which a build of Brizo says what it is and where it looks for updates.
+add_brizo() {
   mkdir -p "$1/distribution"
   cp "$HERE/policies/policies.json" "$1/distribution/"
+  cp "$DIST/../build/application.ini" "$1/"
 }
 
 case "$PLATFORM" in
@@ -32,7 +34,9 @@ case "$PLATFORM" in
     plutil -replace CFBundleIdentifier -string "$(brand MACOS_BUNDLE_ID)" "$app/Contents/Info.plist"
     # Apple's papers for Mozilla's signature. They do not fit the new one.
     rm -f "$app/Contents/CodeResources" "$app/Contents/embedded.provisionprofile"
-    add_distribution "$app/Contents/Resources"
+    add_brizo "$app/Contents/Resources"
+    rm -r "$app/Contents/MacOS/updater.app"
+    ditto "$DIST/bin/updater.app" "$app/Contents/MacOS/updater.app"
     ;;
   windows-x64)
     # The installer is a self-extracting 7-Zip archive with the browser in core/.
@@ -41,7 +45,8 @@ case "$PLATFORM" in
     mv "$STAGED.tmp/core" "$STAGED"
     rmdir "$STAGED.tmp"
     mv "$STAGED/firefox.exe" "$STAGED/$(brand WINDOWS_EXE)"
-    add_distribution "$STAGED"
+    add_brizo "$STAGED"
+    cp "$DIST/bin/updater.exe" "$DIST/bin/update-settings.ini" "$STAGED/"
     zip="$(brand MACH_PACKAGE_WINDOWS)"
     (cd "$DIST" && 7z a -bso0 -bsp0 -mx=1 "$zip" "$(brand PACKAGE_DIR)")
     echo "Created package: $DIST/$zip" >> "$LOG"

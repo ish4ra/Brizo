@@ -108,16 +108,27 @@ class Workflows(unittest.TestCase):
 
     def test_channel_builds_make_an_update_file(self):
         for name, text in workflows("gecko-stage-").items():
-            step = next(step for step in steps(jobs(text)["stage"]) if "id: update\n" in step)
-            self.assertIn("(inputs.rehearsal || inputs.channel != '')", step, name)
+            found = steps(jobs(text)["stage"])
+            update = next(step for step in found if "id: update\n" in step)
+            self.assertIn("if: steps.pkg.outcome == 'success' && env.CHANNEL != ''\n", update, name)
             self.assertIn("OUTCOME_UPDATE: ${{ steps.update.outcome }}", text, name)
             for word in ("pack", "sign", "manifest", "prove_update.py"):
-                self.assertIn(word, step, name)
-            upload = next(step for step in steps(jobs(text)["stage"]) if step.startswith("name: Upload the update file"))
+                self.assertIn(word, update, name)
+            upload = next(step for step in found if step.startswith("name: Upload the update file"))
             self.assertIn("steps.update.outcome == 'success' && !inputs.rehearsal", upload, name)
             self.assertIn("name: update-unsigned-" + ("macos-arm64" if "macos" in name else "windows-x64"), upload)
-            throwaway = next(step for step in steps(jobs(text)["stage"]) if "updates.py throwaway" in step)
-            self.assertRegex(throwaway, r"\n        if: inputs\.rehearsal && [^|\n]+\n", "a real build must not get it")
+
+    def test_throwaway_keys_are_for_rehearsals_only(self):
+        for name, text in workflows("gecko-stage-").items():
+            found = [step for step in steps(jobs(text)["stage"]) if re.search(r"updates\.py throwaway|build-updater\.sh", step)]
+            self.assertEqual(len(found), 2, name)
+            for step in found:
+                self.assertRegex(step, r"\n        if: inputs\.rehearsal && [^|\n]+\n", name)
+            # The certificate has to be there before it is built in, and the updater before the stand-in needs it.
+            order = [text.index(word) for word in ("updates.py throwaway", "prepare-source.sh", "build-updater.sh", "stand-in.sh")]
+            self.assertEqual(order, sorted(order), name)
+        others = "".join(text for name, text in workflows().items() if "-stage-" not in name)
+        self.assertNotIn("throwaway", others)
 
     def test_no_firefox_file_names(self):
         for name, text in workflows("gecko-").items():

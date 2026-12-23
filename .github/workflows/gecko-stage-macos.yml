@@ -82,9 +82,9 @@ jobs:
         id: src
         run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$SRC_ROOT"
 
-      - name: "Rehearsal: a certificate for the updater, if the owner has not made one yet"
+      - name: "Rehearsal: a signing key that is gone afterwards"
         if: inputs.rehearsal && env.CHANNEL != ''
-        run: python -B engine/gecko/updates.py throwaway "$CHANNEL"
+        run: python -B engine/gecko/updates.py throwaway "$CHANNEL" "$RUNNER_TEMP/throwaway-key.pem"
 
       - name: Turn the source into Brizo (patches, branding, defaults, mozconfig)
         run: engine/gecko/step.sh "$METRICS/timings.csv" prepare_source engine/gecko/prepare-source.sh "${{ steps.src.outputs.srcdir }}" macos-arm64 "$CHANNEL"
@@ -124,6 +124,13 @@ jobs:
         run: |
           date -u > "$SCCACHE_DIR/rehearsal.txt"
           engine/gecko/step.sh "$METRICS/timings.csv" compile engine/gecko/budget.sh 10 python3 -c 'import time; time.sleep(600)'
+
+      - name: "Rehearsal, stage 2: compile the updater of a Beta"
+        if: inputs.rehearsal && inputs.stage > 1
+        run: |
+          RC=0
+          engine/gecko/step.sh "$METRICS/timings.csv" compile_updater engine/gecko/build-updater.sh "${{ steps.src.outputs.srcdir }}" > "$METRICS/updater.log" 2>&1 || RC=$?
+          tail -n 40 "$METRICS/updater.log"; exit $RC
 
       - name: "Rehearsal, stage 2: a compile that finishes (Mozilla's Firefox as a stand-in)"
         if: inputs.rehearsal && inputs.stage > 1
@@ -191,21 +198,21 @@ jobs:
             ${{ !inputs.rehearsal && inputs.channel != '' && format('--channel {0}', inputs.channel) || '' }} \
             "$RUNNER_TEMP/app/$BRIZO_MACOS_APP/Contents/MacOS/$BRIZO_BINARY_NAME" "$METRICS/smoke"
 
-      - name: Update file, not signed yet (a rehearsal also signs it and tries it with the real updater)
+      - name: Update file, not signed yet (a rehearsal also signs it and shows it to the updater)
         id: update
-        if: steps.pkg.outcome == 'success' && (inputs.rehearsal || inputs.channel != '')
+        if: steps.pkg.outcome == 'success' && env.CHANNEL != ''
         continue-on-error: true
         env:
-          FROM: ${{ inputs.rehearsal && 'stand-in' || inputs.channel }}
           PYTHONIOENCODING: utf-8
         run: |
           mkdir -p "$UPDATE_DIR"
           engine/gecko/mac_package.sh extract "${{ steps.pkg.outputs.pkg }}" "$UPDATE_DIR/app" "$METRICS"
-          engine/gecko/step.sh "$METRICS/timings.csv" pack_update python -B engine/gecko/updates.py pack "$UPDATE_DIR/app/$BRIZO_MACOS_APP" macos-arm64 "$FROM" "$UPDATE_DIR/unsigned-macos-arm64.mar"
-          if [ "$FROM" = stand-in ]; then
-            python -B engine/gecko/updates.py sign macos-arm64 stand-in "$UPDATE_DIR/unsigned-macos-arm64.mar" "$UPDATE_DIR/signed.mar"
-            python -B engine/gecko/updates.py manifest macos-arm64 stand-in "$UPDATE_DIR/signed.mar" "$UPDATE_DIR/macos-arm64.xml"
-            engine/gecko/step.sh "$METRICS/timings.csv" prove_update python -B engine/gecko/prove_update.py "$UPDATE_DIR/app/$BRIZO_MACOS_APP" "$UPDATE_DIR/signed.mar" macos-arm64 stand-in
+          APP="$UPDATE_DIR/app/$BRIZO_MACOS_APP"; UNSIGNED="$UPDATE_DIR/unsigned-macos-arm64.mar"; SIGNED="$UPDATE_DIR/signed.mar"
+          engine/gecko/step.sh "$METRICS/timings.csv" pack_update python -B engine/gecko/updates.py pack "$APP" macos-arm64 "$CHANNEL" "$UNSIGNED"
+          if [ "${{ inputs.rehearsal }}" = true ]; then
+            BRIZO_MAR_SIGNING_KEY="$(cat "$RUNNER_TEMP/throwaway-key.pem")" python -B engine/gecko/updates.py sign macos-arm64 "$CHANNEL" "$UNSIGNED" "$SIGNED"
+            python -B engine/gecko/updates.py manifest macos-arm64 "$CHANNEL" "$SIGNED" "$UPDATE_DIR/macos-arm64.xml"
+            engine/gecko/step.sh "$METRICS/timings.csv" prove_update python -B engine/gecko/prove_update.py "$APP" "$SIGNED" macos-arm64
           fi
 
       - name: Upload the update file, not signed yet

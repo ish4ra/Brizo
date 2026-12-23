@@ -5,9 +5,9 @@ stored here: every build downloads it, verifies it, and applies Brizo's changes 
 
 It began as the Task 003 experiment, which built unmodified Firefox 161.0 on free
 GitHub-hosted runners ([results](../../docs/research/GECKO_BUILD_EXPERIMENT.md)).
-**No Brizo build has been tested on a device yet.** Which ones passed in CI is recorded in
-[DEVELOPMENT_STATE](../../docs/DEVELOPMENT_STATE.md). Builds are for the owner's own testing. They
-are not releases.
+Which builds passed in CI, and what was tried on a real computer, is recorded in
+[DEVELOPMENT_STATE](../../docs/DEVELOPMENT_STATE.md). Builds are for the owner's own testing. **No
+release exists yet.**
 
 ## Names and versions: two files
 
@@ -23,8 +23,10 @@ websites work and Brizo users don't stand out.
 
 ## What Brizo changes in Firefox
 
-`prepare-source.sh <source> <platform>` runs on every platform after unpacking and before
-configure. Every step stops the build if Firefox changed something it relies on.
+`prepare-source.sh <source> <platform> [<channel>]` runs on every platform after unpacking and
+before configure. Every step stops the build if Firefox changed something it relies on. With a
+channel (`beta` or `stable`), the browser [updates itself](#updates). Without one it is a **test
+build** that has no updater.
 
 | Step | What it does |
 | --- | --- |
@@ -33,7 +35,7 @@ configure. Every step stops the build if Firefox changed something it relies on.
 | [`generate_icons.py`](generate_icons.py) | Draws the sailboat in every icon format Firefox needs, from the paths in the published hero (D-024). Python only, no image library. The boat's hash is checked first |
 | [`brizo_pictures.py`](brizo_pictures.py) | Puts the sailboat in place of Firefox's logo and fox on the browser's own pages, and turns purple and orange pictures blue |
 | [`brizo_theme.py`](brizo_theme.py) | Gives Firefox's colour tokens Brizo's values from [`theme/`](theme) (D-025) |
-| `mozconfig.common` + `mozconfig.<platform>` | Build options. Mozilla's updater and crash reporter are not built. The update channel is `release`; see below |
+| `mozconfig.common` + `mozconfig.<platform>` + `mozconfig.updates` or `mozconfig.no-updates` | Build options. The crash reporter is not built, and the updater only for a channel. Firefox's own channel is always `release`; see below |
 
 | Patch | Why |
 | --- | --- |
@@ -42,6 +44,7 @@ configure. Every step stops the build if Firefox changed something it relies on.
 | [0003](patches/0003-macos-test-signing-without-debugging-rights.patch) | Without an Apple certificate, Firefox signs macOS builds for developers: other programs may debug them and load code into them. Brizo's test builds don't allow that |
 | [0004](patches/0004-no-developer-restart-command.patch) | Every build that Mozilla did not make itself gets a "Restart (Developer)" command, with a shortcut that restarts the browser without a question |
 | [0005](patches/0005-windows-compiler-flags-for-the-cache.patch) | On Windows the compiler cache did not understand Firefox's compiler flags, so almost nothing was cached |
+| [0006](patches/0006-start-new-profiles-in-dark-mode.patch) | A new profile starts with Brizo Dark, as if somebody had pressed "Dark" on the Themes page |
 
 **A build of your own is not a Firefox release.** Without further options Firefox takes it for the
 private build of a Firefox developer: it records extended telemetry in memory (locked, so no policy or
@@ -59,13 +62,14 @@ Brizo keeps its data apart from Firefox: `~/Library/Application Support/Brizo` (
 | Setting | Where | Can the user change it? |
 | --- | --- | --- |
 | Telemetry off | [`policies.json`](policies/policies.json), [`brizo-defaults.js`](prefs/brizo-defaults.js), `release` channel | No (locked) |
-| Mozilla's updater, studies and remote experiments off | `policies.json`, `brizo-defaults.js` | No |
+| Studies and remote experiments off; no updater in a test build | `policies.json`, `brizo-defaults.js` | No |
+| Mozilla's update server is never asked, not even for built-in add-ons and video plug-ins | `brizo-defaults.js` | Yes |
 | Sponsored content, stories, account, VPN and other promotions off; no welcome tour | both | Yes |
 | Enhanced Tracking Protection **Strict** | [patch 0001](patches/0001-default-to-strict-tracking-protection.patch). Firefox ignores a plain default value for this, and a policy would lock it | Yes |
 | Global Privacy Control | `brizo-defaults.js` | Yes |
 | Remote debugging and other developer settings off, as in a downloaded Firefox | `brizo-defaults.js` | Yes |
 | Background tabs are unloaded when memory runs low | `brizo-defaults.js` | Yes |
-| Dark browser interface | `brizo-defaults.js` (Gecko's built-in dark theme) | Yes |
+| Brizo Dark (D-025); no empty bookmarks toolbar | [`theme/`](theme), `brizo-defaults.js`, patch 0006 | Yes |
 | **uBlock Origin**, Mozilla-signed, from addons.mozilla.org | `policies.json` (`normal_installed`) | Can be switched off, not removed |
 
 uBlock Origin is downloaded in the background on first launch. Without a network connection the
@@ -82,16 +86,47 @@ policy touches them.
   whenever a policy file is active.
 - Google Safe Browsing (phishing and malware warnings) needs an API key of Brizo's own. Without
   one, those lists are not loaded. Tracker blocking doesn't depend on it.
-- Firefox's fox mascot still appears in some less common places.
 - Telemetry is off, but Firefox still talks to servers that its functions depend on. A first start
   asks for these names (measured on Linux without an internet connection, so later requests are
   missing here): `firefox.settings.services.mozilla.com` (tracker lists, revoked certificates, add-on
   blocklist), `addons.mozilla.org` and `services.addons.mozilla.org` (uBlock Origin, add-on details),
   `firefox-portal-detection.com` (Wi-Fi login pages), `push.services.mozilla.com` (website
   notifications), `location.services.mozilla.com` (country, for the list of search engines),
-  `aus5.mozilla.org`, `ciscobinary.openh264.org` and `update.googleapis.com` (video plug-ins; the
-  first of the three is told Brizo's name and version and the operating system), and
-  `support.mozilla.org`.
+  `ciscobinary.openh264.org` and `update.googleapis.com` (video plug-ins), and `support.mozilla.org`.
+  A browser with a channel also asks `github.com` for [updates](#updates).
+
+## Updates
+
+Firefox's own updater, with Brizo's keys, channels and address (D-026). Only for macOS arm64 and Windows
+x64, and only in a build for a channel:
+
+| | `beta` | `stable` |
+| --- | --- | --- |
+| Version in `brand.json` | `0.1.0-beta.1` | `0.1.0` |
+| Key | [`update/beta.der`](update/README.md) and the matching secret | `update/stable.der`, another key |
+| Name in the signed file | `brizo-beta` | `brizo-stable` |
+| Address | `<repository>/raw/updates/beta/<platform>.xml` | `…/stable/<platform>.xml` |
+| On GitHub | pre-release, never the "latest release" | release (no workflow yet) |
+
+1. Help > **Check for Updates**, the About window, Settings, or an automatic check twice a day reads the
+   address. It names only the channel and the system, and the request carries no cookies. GitHub sees what every
+   website sees: the IP address and the user agent.
+2. If it names a newer version, the browser downloads the update file from the release page.
+3. The updater checks the signature over the whole file, the channel, and that it isn't older than itself.
+   It then prepares a complete new copy next to the old one, and swaps them at the next start.
+
+[`updates.py`](updates.py) packs, signs and describes an update file, [`mar.py`](mar.py) knows its format, and
+[`prove_update.py`](prove_update.py) lets the real updater judge it. [`publish_update.py`](publish_update.py)
+publishes. No other program touches the key, except `openssl`.
+
+**Good to know**
+- `UpdateChannel` in the source stays `release`. "beta" would make Firefox switch telemetry on. Only the About
+  window names Brizo's channel.
+- Firefox compares only its own version numbers, so the updater of 161.0.1 would accept any other signed file
+  for 161.0.1, also an older Brizo. Brizo gives the updater a number that contains both versions.
+- The signature that macOS sees is "ad hoc" and changes with every version. macOS may therefore ask again for
+  permissions such as the camera. Firefox's helper for folders that the user cannot change needs an Apple
+  certificate, so such copies have to be updated by hand.
 
 ## Source acquisition (no upstream code is committed here)
 
@@ -124,14 +159,13 @@ earlier runs recorded, and stops if the file is a different one.
 ## Build configuration
 
 `mozconfig.common` holds what all platforms share: Brizo's branding, `--enable-bootstrap`,
-`--disable-updater`, `--disable-crashreporter`, `--disable-tests`. `mozconfig.<platform>` adds
-the target and the compiler cache. Everything else is upstream default (optimised,
+`--disable-crashreporter`, `--disable-tests`. `mozconfig.<platform>` adds the target and the compiler
+cache, and `mozconfig.updates` or `mozconfig.no-updates` the rest. Everything else is upstream default (optimised,
 non-debug). **No security feature is disabled.** `--disable-tests` only skips test-only
 binaries. Mozilla's official branding is never used, as its trademark policy requires for
 third-party builds.
 
-**Not here yet:** PGO/LTO, an update channel with its own signing key, crash reports, and
-signed packages.
+**Not here yet:** PGO/LTO, crash reports, and packages signed with a certificate from Apple or Microsoft.
 
 ## Starting a build
 
@@ -145,11 +179,33 @@ gh api -X POST repos/ish4ra/Brizo/actions/workflows/gecko-build-macos.yml/dispat
 No commit, pull request or merge starts one. `tests/test_workflows.py` fails if that changes.
 
 **Rehearsal.** The macOS and Windows workflows have a `rehearsal` switch. It runs every step except
-the compile, on the real runners: source, patches, configure, the hand-over of the compiler cache
+the long compile, on the real runners: source, patches, configure, the hand-over of the compiler cache
 from stage 1 to stage 2, packaging, signing, all checks and the acceptance gate. Mozilla's own
 verified Firefox stands in for the compiled Brizo ([`stand-in.sh`](stand-in.sh)), so the result says
-nothing about Brizo itself, and the package is never uploaded. Use it after changing a workflow or
+little about Brizo itself, and the package is never uploaded. Use it after changing a workflow or
 script, before spending hours on a real build.
+
+One part of a rehearsal is real. Stage 1 prepares and configures a test build, stage 2 a Beta, with a key that is gone
+afterwards. Stage 2 then compiles Brizo's **updater** ([`build-updater.sh`](build-updater.sh), a few minutes),
+puts it into the stand-in, and lets it judge a right update file and five wrong ones.
+
+## Making a Beta
+
+Actions → **Brizo Beta release** → Run workflow, on `main` only. The project owner has to make a
+[key](update/README.md) once before the first one. For every further Beta, raise `version` in `brand.json`,
+merge, and start it again.
+
+The switch `rehearsal` is on by default: it checks version, certificate and key, runs the rehearsals of
+both platforms, and publishes nothing. Without it, the workflow
+1. checks that this version is new and that key and certificate belong together (`ready`),
+2. builds macOS and Windows for the channel `beta`, with all checks of a test build (hours),
+3. signs both update files (`sign`), the only job besides `ready` that can read the key,
+4. shows them to the real updaters, on a Mac and on Windows, also to the updater of the Beta that people have now
+   (`prove`),
+5. publishes: first a hidden draft whose files are fetched back and compared, then the pre-release, and at
+   the very end the small files that browsers read (`publish`, the only job that can write).
+
+If a job fails for a passing reason, **Re-run failed jobs** continues without building again.
 
 ## Runners (all standard, free for public repositories)
 
@@ -169,6 +225,7 @@ That leaves time to save the cache, or to package, test and upload.
 | `gecko-build-linux.yml` | One job with 16 GiB of swap |
 | `gecko-build-macos.yml` → `gecko-stage-macos.yml` | Up to **3 jobs in a row**. Each repeats verified source and configure, takes over the compiler cache, and compiles until the time budget ([`budget.sh`](budget.sh)) is used up. The job that finishes packages, signs, tests and uploads |
 | `gecko-build-windows.yml` → `gecko-stage-windows.yml` | The same with MozillaBuild. Two tools are avoided because they failed on a runner image: MSYS2's `timeout` (Windows #2) and Git Bash's `unzip` (Windows #3) |
+| `gecko-release-beta.yml` | [Makes a Beta](#making-a-beta): calls the two above, then signs, proves and publishes |
 | `gecko-preflight.yml` | No Brizo and no compile: artifact round-trip, sandbox baseline with Mozilla's Firefox, cache inventory |
 
 A stage ends as `done`, `continue` (only when the time budget ran out) or `failed`
@@ -206,7 +263,9 @@ A check that never ran counts as failed.
 | Security | Expired certificate rejected, content sandbox level, site isolation, add-on signatures enforced; on Linux also seccomp and user namespaces per process |
 | Function | Launch, HTTPS page, tabs, Settings and Add-ons at runtime and in the package, Firefox's own sandbox report |
 | Identity | Name and vendor are Brizo, files in the package carry its names, the profile is in Brizo's folder and Firefox's is untouched, the user agent is an ordinary Firefox, the build follows the release channel and has no developer commands |
-| Defaults | Every policy is active (telemetry and Mozilla's updater off), every default setting has its value, `policies.json` is the one in this directory |
+| Defaults | Every policy is active (telemetry off), every default setting has its value, `policies.json` is the one in this directory |
+| Look | The final colours in the running browser are Brizo's, dark is the default, the bookmarks toolbar is hidden |
+| Updates | A test build has no updater. A build for a channel asks only its own address, trusts only its own keys and accepts only its own channel |
 
 Whether uBlock Origin installs itself is checked too, but may end as "not verified" when
 addons.mozilla.org cannot be reached. A package whose security checks did not all pass is uploaded
@@ -232,8 +291,8 @@ only under the name `…-DIAGNOSTIC-security-unverified`.
 - **Windows:** until patch 0005, sccache gave up on 4,406 of about 5,400 compiles ("multiple input files").
   Firefox writes three flags and their values as separate words, and sccache took the values for
   source files. A test with sccache 0.21.0 and `clang-cl` on Linux: 0 of 2 equal compiles cached before; after
-  the patch the second one comes from the cache, with identical machine code. No Windows build has shown
-  the gain yet.
+  the patch the second one comes from the cache, with identical machine code. In the first Windows build with
+  the patch, calls that cannot be cached fell from 4,570 to 164. The next build is the first that can profit.
 
 ## Reproducibility
 
@@ -260,7 +319,8 @@ only under the name `…-DIAGNOSTIC-security-unverified`.
 | `prepare-source.sh`, `apply-patches.sh`, `apply-branding.py`, `generate_icons.py`, `brizo_pictures.py`, `brizo_theme.py` | Turn the source into Brizo |
 | `mac_package.sh`, `win_package.py` | Sign, pack and check the package |
 | `smoke_test.py`, `acceptance.py`, `install-apparmor-profile.sh`, `host-sandbox-facts.sh` | Test the package and decide |
-| `stand-in.sh` | Rehearsal |
+| `build-updater.sh`, `stand-in.sh` | Rehearsal |
+| `updates.py`, `mar.py`, `prove_update.py`, `publish_update.py`, `update/` | [Updates](#updates) and their public certificates |
 | `step.sh`, `budget.sh`, `compile-state.sh`, `win-mach.sh` | Time each step, stop a compile at its time budget, tell how it ended, run mach inside MozillaBuild |
 | `monitor.sh` / `monitor.py`, `write_env.py`, `summarize.py` | Memory, disk and load during the build; results and job summary |
 | `tests/` | Offline tests, run on every push: `python3 -B -m unittest discover -s engine/gecko/tests` |

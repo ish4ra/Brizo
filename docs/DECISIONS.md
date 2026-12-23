@@ -221,3 +221,37 @@ every accent, and no empty bookmarks toolbar.
 - **Bookmarks toolbar:** hidden in new profiles. Firefox shows it by itself after bookmarks were imported.
 - The smoke test of every build reads the final colours from the running browser and refuses it if one of
   them is not in the palette.
+
+## D-026 · 2026-12-23 · Accepted (owner request): Signed updates from GitHub, in two separate channels
+The owner does not want to download every build by hand any more, and asked for "Check for Updates" inside the
+browser, automatic updates for the beta channel, and strictly separate `beta` and `stable` channels.
+- **How:** Firefox's own updater, with Brizo's keys, channel names and address. It checks a signature over the
+  whole file before it uses any of it, prepares a complete new copy, swaps it in at the next start, and goes
+  back if that fails. An updater of our own would be new code in the most sensitive place, and Sparkle and
+  similar projects cover only one of our two systems.
+- **Two channels, nothing in common.** `beta` and `stable` each have their own key, channel name inside the
+  signed file, address and version pattern (`0.1.0-beta.1`, `0.1.0`). The updater of one refuses a file of the
+  other. Every other build is a **test build without an updater**. Only macOS arm64 and Windows x64 get
+  updates for now.
+- **Hosting:** update files are attached to GitHub releases. A Beta is always a *pre-release* and never the
+  "latest release". Browsers read one small file per channel and system on the branch `updates`, which holds
+  nothing else. The address names only the channel and the system, and the request carries no cookies. GitHub
+  sees what every website sees: the IP address and the user agent.
+- **Never Mozilla's update server.** Firefox also asked it for lists of built-in add-ons and video plug-ins. The
+  first is switched off. For the second, Firefox's own built-in list with checksums is used.
+- **The key belongs to the owner.** RSA-4096, made on the owner's computer, kept as a secret of the GitHub
+  environment `beta` that only the branch `main` can use. Two steps of the release workflow see it. Only the
+  public certificate is in the repository. A second certificate can be built in, so that a key can be replaced
+  ([guide](../engine/gecko/update/README.md)).
+- **No way back to old versions.** The updater refuses a correctly signed file that is older than itself.
+  Firefox compares its own version only, so Brizo builds in a number that also contains Brizo's version.
+- **Proof before publishing.** On a Mac and on Windows, the real updater must refuse five kinds of wrong files
+  and turn an old copy into exactly the new app. Only then does the workflow publish, and browsers see it last.
+  Every rehearsal does the same with a freshly compiled updater and a key that is gone afterwards.
+- Automatic checks are on in both channels, twice a day, and can be changed in Settings. For all of Gecko's other
+  decisions, Brizo stays a Firefox *Release*. Calling the build "beta" there would switch on telemetry.
+- **Limits:** without a paid certificate from Apple or Microsoft, the first installation still shows a warning,
+  and macOS may ask again for permissions such as the camera after an update. A copy in a folder that the user
+  cannot change has to be updated by hand.
+- **Not decided here:** a Beta on a public repository is a public release. D-023 (check of the name, and an owner
+  and legal decision) still has to happen before the first one.

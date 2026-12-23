@@ -158,33 +158,62 @@ class MacPackage(Steps):
 
 
 class StandIn(Steps):
-    """The rehearsal: Mozilla's Firefox in the place of the finished Brizo."""
+    """The rehearsal: Mozilla's Firefox in the place of the finished Brizo, with Brizo's own updater."""
+
+    def setUp(self):
+        super().setUp()
+        for name, text in {"build/application.ini": "Name=Brizo", "dist/bin/updater.exe": "Brizo's", "dist/bin/update-settings.ini": "brizo-beta",
+                           "dist/bin/updater.app/Contents/MacOS/org.mozilla.updater": "MACHO, Brizo's"}.items():
+            mock.write(self.root, name, text)
 
     def test_macos(self):
+        updater = "MacOS/updater.app/Contents/"
         for name, text in {"MacOS/firefox": "MACHO", "Info.plist": "x", "CodeResources": "ticket", "embedded.provisionprofile": "x",
-                           "_CodeSignature/CodeResources": "x"}.items():
+                           "_CodeSignature/CodeResources": "x", updater + "MacOS/org.mozilla.updater": "MACHO, Mozilla's",
+                           updater + "only-in-mozillas": "x", "Resources/application.ini": "Name=Firefox"}.items():
             mock.write(self.root, "image/Firefox.app/Contents/" + name, text)
         mock.write(self.root, "official/firefox.dmg", self.path("image"))
         code, text = self.run_script("stand-in.sh", "macos-arm64", self.path("official"), self.path("dist"), self.path("package.log"))
         self.assertEqual(code, 0, text)
         app = self.path("dist/brizo/Brizo.app/Contents")
         self.assertEqual(sorted(os.listdir(app)), ["Info.plist", "MacOS", "Resources", "_CodeSignature"])
-        self.assertEqual(os.listdir(os.path.join(app, "MacOS")), ["brizo"])
+        self.assertEqual(sorted(os.listdir(os.path.join(app, "MacOS"))), ["brizo", "updater.app"])
+        self.assertEqual(self.read(app, "MacOS/updater.app/Contents/MacOS/org.mozilla.updater"), "MACHO, Brizo's")
+        self.assertFalse(os.path.exists(os.path.join(app, updater + "only-in-mozillas")))
+        self.assertEqual(self.read(app, "Resources/application.ini"), "Name=Brizo")
         self.assertTrue(os.path.isfile(os.path.join(app, "Resources/distribution/policies.json")))
         self.assertIn("-replace CFBundleIdentifier -string io.github.ish4ra.brizo", self.read("log"))
 
     def test_windows(self):
-        mock.write(self.root, "setup/core/firefox.exe", "MZ")
+        for name in ("firefox.exe", "updater.exe", "update-settings.ini", "application.ini"):
+            mock.write(self.root, "setup/core/" + name, "Mozilla's")
         os.makedirs(self.path("official"))
         subprocess.run(["tar", "-cf", self.path("official/firefox-setup.exe"), "-C", self.path("setup"), "."], check=True)
         code, text = self.run_script("stand-in.sh", "windows-x64", self.path("official"), self.path("dist"), self.path("package.log"))
         self.assertEqual(code, 0, text)
-        self.assertEqual(sorted(os.listdir(self.path("dist/brizo"))), ["brizo.exe", "distribution"])
+        self.assertEqual(sorted(os.listdir(self.path("dist/brizo"))),
+                         ["application.ini", "brizo.exe", "distribution", "update-settings.ini", "updater.exe"])
+        self.assertEqual([self.read("dist/brizo", name) for name in ("application.ini", "update-settings.ini", "updater.exe")],
+                         ["Name=Brizo", "brizo-beta", "Brizo's"])
         self.assertTrue(os.path.isfile(self.path("dist", NAMES["MACH_PACKAGE_WINDOWS"])))
         self.assertIn(f"Created package: {self.path('dist')}/{NAMES['MACH_PACKAGE_WINDOWS']}", self.read("package.log"))
 
     def test_not_for_linux(self):
         self.assertEqual(self.run_script("stand-in.sh", "linux-x64", "a", self.path("b"), "c")[0], 2)
+
+
+class BuildUpdater(Steps):
+    """Only the updater is compiled, with what it needs. `mach` only writes down what it was asked for."""
+
+    def test_it_asks_for_nothing_else(self):
+        self.program("source/mach", '#!/bin/sh\necho "$MOZCONFIG $*" >> "$TOOL_LOG"\n[ "$*" != "$FAILS" ]\n')
+        code, text = self.run_script("build-updater.sh", self.path("source"))
+        self.assertEqual(code, 0, text)
+        start, folder = f"{self.path('source')}/mozconfig --no-interactive build ", "toolkit/mozapps/update/updater"
+        wanted = [start + "pre-export export", start + f"-C . {folder}/target", start + f"-C {folder} libs"]
+        self.assertEqual(self.read("log").splitlines(), wanted)
+        self.assertNotEqual(self.run_script("build-updater.sh", self.path("source"), FAILS="--no-interactive build pre-export export")[0], 0)
+        self.assertEqual(len(self.read("log").splitlines()), 4, "it stops at the first problem")
 
 
 class OfficialFirefox(Steps):

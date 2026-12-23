@@ -101,9 +101,9 @@ jobs:
         id: src
         run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$SRC_ROOT"
 
-      - name: "Rehearsal: a certificate for the updater, if the owner has not made one yet"
+      - name: "Rehearsal: a signing key that is gone afterwards"
         if: inputs.rehearsal && env.CHANNEL != ''
-        run: python -B engine/gecko/updates.py throwaway "$CHANNEL"
+        run: python -B engine/gecko/updates.py throwaway "$CHANNEL" "$RUNNER_TEMP/throwaway-key.pem"
 
       - name: Turn the source into Brizo (patches, branding, defaults, mozconfig)
         run: engine/gecko/step.sh "$METRICS/timings.csv" prepare_source engine/gecko/prepare-source.sh "${{ steps.src.outputs.srcdir }}" windows-x64 "$CHANNEL"
@@ -147,6 +147,13 @@ jobs:
         run: |
           set MOZILLABUILD=C:\mozilla-build\
           C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && date -u > \"$(cygpath -u '%SCCACHE_DIR%')/rehearsal.txt\" && engine/gecko/step.sh \"$(cygpath -u '%METRICS%')/timings.csv\" compile engine/gecko/budget.sh 10 python3 -c 'import time; time.sleep(600)'"
+
+      - name: "Rehearsal, stage 2: compile the updater of a Beta (inside MozillaBuild)"
+        if: inputs.rehearsal && inputs.stage > 1
+        shell: cmd
+        run: |
+          set MOZILLABUILD=C:\mozilla-build\
+          C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && engine/gecko/step.sh \"$(cygpath -u '%METRICS%')/timings.csv\" compile_updater engine/gecko/build-updater.sh \"%SRCDIR_U%\" > \"$(cygpath -u '%METRICS%')/updater.log\" 2>&1; RC=$?; tail -n 40 \"$(cygpath -u '%METRICS%')/updater.log\"; exit $RC"
 
       - name: "Rehearsal, stage 2: a compile that finishes (Mozilla's Firefox as a stand-in)"
         if: inputs.rehearsal && inputs.stage > 1
@@ -224,21 +231,21 @@ jobs:
             ${{ !inputs.rehearsal && inputs.channel != '' && format('--channel {0}', inputs.channel) || '' }} \
             "$APP/$BRIZO_PACKAGE_DIR/$BRIZO_WINDOWS_EXE" "$METRICS/smoke"
 
-      - name: Update file, not signed yet (a rehearsal also signs it and tries it with the real updater)
+      - name: Update file, not signed yet (a rehearsal also signs it and shows it to the updater)
         id: update
-        if: steps.pkg.outcome == 'success' && (inputs.rehearsal || inputs.channel != '')
+        if: steps.pkg.outcome == 'success' && env.CHANNEL != ''
         continue-on-error: true
         env:
-          FROM: ${{ inputs.rehearsal && 'stand-in' || inputs.channel }}
           PYTHONIOENCODING: utf-8
         run: |
           mkdir -p "$UPDATE_DIR"
           python -B engine/gecko/win_package.py extract "${{ steps.pkg.outputs.pkg }}" "$UPDATE_DIR/app"
-          engine/gecko/step.sh "$METRICS/timings.csv" pack_update python -B engine/gecko/updates.py pack "$UPDATE_DIR/app/$BRIZO_PACKAGE_DIR" windows-x64 "$FROM" "$UPDATE_DIR/unsigned-windows-x64.mar"
-          if [ "$FROM" = stand-in ]; then
-            python -B engine/gecko/updates.py sign windows-x64 stand-in "$UPDATE_DIR/unsigned-windows-x64.mar" "$UPDATE_DIR/signed.mar"
-            python -B engine/gecko/updates.py manifest windows-x64 stand-in "$UPDATE_DIR/signed.mar" "$UPDATE_DIR/windows-x64.xml"
-            engine/gecko/step.sh "$METRICS/timings.csv" prove_update python -B engine/gecko/prove_update.py "$UPDATE_DIR/app/$BRIZO_PACKAGE_DIR" "$UPDATE_DIR/signed.mar" windows-x64 stand-in
+          APP="$UPDATE_DIR/app/$BRIZO_PACKAGE_DIR"; UNSIGNED="$UPDATE_DIR/unsigned-windows-x64.mar"; SIGNED="$UPDATE_DIR/signed.mar"
+          engine/gecko/step.sh "$METRICS/timings.csv" pack_update python -B engine/gecko/updates.py pack "$APP" windows-x64 "$CHANNEL" "$UNSIGNED"
+          if [ "${{ inputs.rehearsal }}" = true ]; then
+            BRIZO_MAR_SIGNING_KEY="$(cat "$RUNNER_TEMP/throwaway-key.pem")" python -B engine/gecko/updates.py sign windows-x64 "$CHANNEL" "$UNSIGNED" "$SIGNED"
+            python -B engine/gecko/updates.py manifest windows-x64 "$CHANNEL" "$SIGNED" "$UPDATE_DIR/windows-x64.xml"
+            engine/gecko/step.sh "$METRICS/timings.csv" prove_update python -B engine/gecko/prove_update.py "$APP" "$SIGNED" windows-x64
           fi
 
       - name: Upload the update file, not signed yet

@@ -138,10 +138,9 @@ class Signatures(unittest.TestCase):
         self.assertNotIn(secret, repr(seen))
         self.assertIn("/dev/fd/", repr(seen[0][0]))
 
-    def test_a_throwaway_certificate_fits_where_mozillas_was(self):
-        with open(self.certificate, "rb") as f:
-            self.assertEqual(len(f.read()), mar.THROWAWAY_BYTES)
+    def test_every_throwaway_key_is_a_new_one(self):
         self.assertNotEqual(self.key, self.other_key)
+        self.assertIn(b"PRIVATE KEY", self.key.splitlines()[0])
 
 
 if __name__ == "__main__":

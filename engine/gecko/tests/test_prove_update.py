@@ -120,7 +120,7 @@ class Prove(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 unittest.mock.patch.object(prove_update.subprocess, "run", run), \
                 unittest.mock.patch.object(prove_update.mar, "throwaway_key", stranger):
-            status = prove_update.main([apps[0], self.signed, PLATFORM, "beta", *apps[1:]])
+            status = prove_update.main([apps[0], self.signed, PLATFORM, *apps[1:]])
         return status, out.getvalue(), err.getvalue()
 
     seal = 0
@@ -181,20 +181,6 @@ class Prove(unittest.TestCase):
                 mock.write(older, "Contents/Resources/precomplete", 'remove "Contents/Resources/old.ini"\n')
             status, _, problem = self.prove(app, older)
             self.assertEqual((status, reason in problem), (1, True), problem)
-
-    def test_a_rehearsal_changes_the_two_certificates_of_mozilla(self):
-        with open(self.trusted, "rb") as f:
-            ours = f.read()
-        first, second = (ours[:4] + (b"MAR signing key %d" % number).ljust(len(ours) - 4, b"m") for number in (1, 2))
-        app = self.app("Firefox")
-        program = os.path.join(app, "updater.exe")
-        with open(program, "wb") as f:
-            f.write(b"code" + first + b"more" + second + ours[:4] + b"something else" * 100)
-        prove_update.trust(app, self.trusted, "windows-x64")
-        with open(program, "rb") as f:
-            self.assertEqual(f.read(), b"code" + ours + b"more" + ours + ours[:4] + b"something else" * 100)
-        with self.assertRaisesRegex(prove_update.ProofError, "found 0 certificates"):
-            prove_update.trust(app, self.trusted, "windows-x64")
 
     def test_wrong_use(self):
         err = io.StringIO()

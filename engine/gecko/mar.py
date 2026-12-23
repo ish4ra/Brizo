@@ -21,6 +21,7 @@ import os
 import re
 import struct
 import subprocess
+import sys
 import tempfile
 
 MAGIC = b"MAR1"
@@ -29,7 +30,8 @@ PRODUCT_BLOCK = 1       # channel and version, each with a 0 at the end, padded 
 CHANNEL_ROOM, VERSION_ROOM = 64, 32
 MAX_BYTES = 500 * 1024 * 1024   # the updater refuses bigger files
 KEY_BITS = 4096
-THROWAWAY_BYTES = 1225  # like Mozilla's certificates, so that one can take their place in a program
+# On a Mac, the program that every Mac has: the project owner makes the real keys with it.
+OPENSSL = "/usr/bin/openssl" if sys.platform == "darwin" else "openssl"
 
 
 class MarError(Exception):
@@ -162,7 +164,7 @@ def _hand_over(key):
 def openssl(*args, data=None, key=None):
     """The output of an openssl command. The argument "KEY" stands for the private key."""
     with _hand_over(key) if key is not None else contextlib.nullcontext((None, ())) as (path, keep):
-        command = ["openssl", *(path if arg == "KEY" else arg for arg in args)]
+        command = [OPENSSL, *(path if arg == "KEY" else arg for arg in args)]
         try:
             run = subprocess.run(command, input=data if data is not None else b"", capture_output=True,
                                  pass_fds=keep, check=False)
@@ -233,18 +235,12 @@ def check_key(private_key, certificate):
 
 
 def throwaway_key(certificate):
-    """Make a key for a rehearsal or a test, and write its certificate. Nobody else trusts it. Like
-    a certificate from a plain `openssl req -x509`, it is marked as an authority and has a key ID."""
-    key = openssl("genrsa", str(KEY_BITS))
+    """Make a key for a rehearsal or a test, and write its certificate. Nobody else trusts it. It is
+    the command with which the project owner makes a real key (update/README.md)."""
     with tempfile.TemporaryDirectory() as folder:
-        config = os.path.join(folder, "openssl.cnf")
-        with open(config, "w", encoding="ascii") as f:
-            f.write("[req]\ndistinguished_name=name\nx509_extensions=extra\n[name]\n"
-                    "[extra]\nbasicConstraints=critical,CA:TRUE\nsubjectKeyIdentifier=hash\n")
-        der = openssl("req", "-x509", "-new", "-key", "KEY", "-sha384", "-days", "30", "-set_serial", "1",
-                      "-config", config, "-subj", "/CN=x", "-outform", "DER", key=key)
-    if len(der) != THROWAWAY_BYTES:
-        raise MarError(f"the throwaway certificate has {len(der)} bytes, not {THROWAWAY_BYTES}")
-    with open(certificate, "wb") as f:
-        f.write(der)
+        path = os.path.join(folder, "key.pem")
+        openssl("req", "-x509", "-newkey", f"rsa:{KEY_BITS}", "-sha384", "-nodes", "-days", "7300",
+                "-subj", "/CN=throwaway", "-keyout", path, "-outform", "DER", "-out", certificate)
+        with open(path, "rb") as f:
+            key = f.read()
     return key

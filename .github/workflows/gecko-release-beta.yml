@@ -152,7 +152,7 @@ jobs:
             fi
           }
           NEW_APP="$(unpack new/"$BRIZO_ARTIFACT_NAME-$PLATFORM".* apps-new)"
-          set -- "$NEW_APP" "update/$BRIZO_ARTIFACT_NAME-$PLATFORM.mar" "$PLATFORM" beta
+          set -- "$NEW_APP" "update/$BRIZO_ARTIFACT_NAME-$PLATFORM.mar" "$PLATFORM"
           if [ -n "$OLD_PACKAGE" ]; then OLD_APP="$(unpack "$OLD_PACKAGE" apps-old)"; set -- "$@" "$OLD_APP"; fi
           python -B engine/gecko/prove_update.py "$@"
 
