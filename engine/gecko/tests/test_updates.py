@@ -180,9 +180,13 @@ class Packing(WithKeys):
         self.assertEqual(lines[:2], ['type "complete"', 'add "dependentlibs.list"'])
         # The program itself comes last, so a half-finished update can never start.
         self.assertEqual(lines[-5:], [f'add "{name}"' for name in ("xul.dll", "browser/omni.ja", "omni.ja", "mozglue.dll", "brizo.exe")])
-        self.assertEqual([line for line in lines if line.startswith("r")], ['rmrfdir "gone/"', 'rmdir "gone/"', 'remove "gone.dll"'])
+        # "tobedeleted" is where an earlier update left its updater, because Windows cannot delete a running program.
+        self.assertEqual([line for line in lines if line.startswith("r")],
+                         ['rmrfdir "tobedeleted/"', 'rmrfdir "gone/"', 'rmdir "gone/"', 'remove "gone.dll"'])
         added = re.findall(r'^add "(.+)"$', text, re.M)
         self.assertEqual(sorted(added), sorted(updates.files_of(app)))  # every file, and no file twice
+        mac = updates.pack(self.app("macos-arm64", "mac"), "brizo-beta", "1").content(updates.INSTRUCTIONS)
+        self.assertNotIn(b"tobedeleted", lzma.decompress(mac))
 
     def test_unusable_folders(self):
         with self.assertRaisesRegex(updates.UpdateError, "not a packaged browser"):

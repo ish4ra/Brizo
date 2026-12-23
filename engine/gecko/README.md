@@ -130,6 +130,8 @@ publishes. No other program touches the key, except `openssl`.
   Security > App Management before Brizo can replace itself. No update was tried on a real Mac yet.
 - Firefox's helper for folders that the user cannot change needs an Apple certificate, so such copies have to be
   updated by hand.
+- On Windows, a folder `tobedeleted` with one file stays behind after an update: the old updater, because Windows
+  cannot delete a running program. The next update clears it.
 
 ## Source acquisition (no upstream code is committed here)
 

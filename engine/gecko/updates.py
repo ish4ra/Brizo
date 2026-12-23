@@ -45,6 +45,9 @@ BRANCH = "updates"      # holds nothing but the manifests, so publishing one nev
 CERTIFICATES = os.path.join(HERE, "update")
 KEY_VARIABLE = "BRIZO_MAR_SIGNING_KEY"
 INSTRUCTIONS = "updatev3.manifest"
+# Windows cannot delete a program while it runs. So the old updater is still there after an update: it moves
+# itself into this folder (toolkit/mozapps/update/common/updatedefines.h).
+LEFTOVERS = "tobedeleted/"
 # Where a browser keeps the files that decide about its updates.
 _MAC_UPDATER = "Contents/MacOS/updater.app/Contents/"
 INSIDE = {
@@ -195,6 +198,8 @@ def pack(folder, channel_id, version, program="", x86=True):
     removed = []
     if resources + "removed-files" in found:
         removed = [line.strip() for line in content(resources + "removed-files").decode().splitlines()]
+    if not resources:  # Windows would empty it at a restart, but only for administrators
+        removed.append(LEFTOVERS + "*")
     biggest_first = sorted(found, key=lambda name: os.path.getsize(path(name)), reverse=True)
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         packed = dict(zip(biggest_first, pool.map(lambda name: pack_bytes(content(name), x86), biggest_first)))

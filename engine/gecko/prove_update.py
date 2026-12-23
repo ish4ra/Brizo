@@ -10,7 +10,8 @@ copies of the app:
     carry the right signature; `updates.py sign` put them next to the signed file.
   * It must apply the right file, in the two steps that the browser uses (prepare a new copy, then
     swap it with the old one). The result must be exactly the packaged app, down to the last byte.
-    On macOS the seal of the app's signature must still be whole.
+    On macOS the seal of the app's signature must still be whole. On Windows, one more file is normal: the
+    old updater itself, because Windows cannot delete a running program. The next update clears it.
   * If an older app is given (the release that people have now), its own updater must do the same.
 
 Python standard library only. Exit status 1 if the updater did anything else than expected.
@@ -59,7 +60,8 @@ class Updater:
     def __init__(self, app, work, platform):
         self.app = os.path.join(work, "installed", os.path.basename(app.rstrip("/\\")))
         self.patch = os.path.join(work, "updates", "0")
-        self.program = os.path.join(self.app, *updates.INSIDE[platform]["updater"].split("/"))
+        self.name, self.windows = updates.INSIDE[platform]["updater"], platform.startswith("windows")
+        self.program = os.path.join(self.app, *self.name.split("/"))
         # The browser prepares the new copy in the same places.
         self.staged = os.path.join(self.patch, "Updated.app") if platform.startswith("macos") else \
             os.path.join(self.app, "updated")
@@ -101,6 +103,7 @@ class Updater:
 
     def accept(self, content, expected):
         """Offer the right file, and do what the browser does with it."""
+        running = tree(self.app)[self.name]
         self.offer(content)
         status = self.run(self.staged, "-1")
         if status != "applied":
@@ -108,13 +111,17 @@ class Updater:
         status = self.run(self.staged, "0/replace")
         if status != "succeeded":
             raise ProofError(f"the updater did not finish the update: '{status}'\n{self.log()}")
-        if wrong := differences(tree(self.app), expected):
+        found = tree(self.app)
+        itself = [name for name in found if name.startswith(updates.LEFTOVERS) and found[name] == running]
+        if self.windows and itself:
+            del found[itself[0]]
+        if wrong := differences(found, expected):
             raise ProofError(f"the updated app is not the packaged app; different: {wrong}")
 
 
 def make_old(app):
     """Turn a copy of the app into something that needs the update: one file changed, one missing,
-    and one that the new version no longer has."""
+    and one that the new version no longer has. On Windows also what an earlier update left."""
     resources = os.path.join(app, "Contents", "Resources") if os.path.isdir(os.path.join(app, "Contents")) else app
     prefix = "Contents/Resources/" if resources != app else ""
     with open(os.path.join(resources, "platform.ini"), "a", encoding="ascii") as f:
@@ -124,6 +131,10 @@ def make_old(app):
         f.write("no longer needed\n")
     with open(os.path.join(resources, "precomplete"), "a", encoding="ascii", newline="\n") as f:
         f.write(f'remove "{prefix}old.txt"\n')
+    if not prefix:
+        os.mkdir(os.path.join(app, updates.LEFTOVERS))
+        with open(os.path.join(app, updates.LEFTOVERS, "from-an-earlier-update"), "w", encoding="ascii") as f:
+            f.write("an old updater\n")
 
 
 def prove(app, signed, platform, older=None):

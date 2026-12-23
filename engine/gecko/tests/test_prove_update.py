@@ -22,6 +22,9 @@ import mar
 BAD = {bad!r}
 _, _, patch, install, target, _, pid = sys.argv
 own = os.path.join(install, "Contents", "Resources")
+windows = not os.path.isdir(own)
+if windows:
+    own = install
 
 
 def done(status):
@@ -33,8 +36,15 @@ def done(status):
 
 
 if pid == "0/replace":
-    shutil.rmtree(install)
-    shutil.move(target, install)
+    shutil.move(target, install + ".new")
+    shutil.move(install, install + ".old")
+    shutil.move(install + ".new", install)
+    if windows:  # it cannot delete itself while it runs
+        os.makedirs(os.path.join(install, "tobedeleted"), exist_ok=True)
+        shutil.move(os.path.join(install + ".old", "updater.exe"), os.path.join(install, "tobedeleted", "rep1"))
+        if BAD == "hides another file":
+            shutil.move(os.path.join(install + ".old", "xul.dll"), os.path.join(install, "tobedeleted", "rep2"))
+    shutil.rmtree(install + ".old")
     done("succeeded")
 try:
     with open(os.path.join(patch, "update.mar"), "rb") as f:
@@ -56,6 +66,9 @@ with open(os.path.join(own, "precomplete")) as f:
     for name in re.findall(r'^remove "(.+)"$', f.read(), re.M):
         if BAD != "leaves old files" and os.path.exists(os.path.join(target, name)):
             os.remove(os.path.join(target, name))
+for name in re.findall(r'^rmrfdir "(.+)"$', lzma.decompress(file.entries[0][2]).decode(), re.M):
+    if BAD != "lets old updaters pile up":
+        shutil.rmtree(os.path.join(target, name), ignore_errors=True)
 for name, mode, content in file.entries[1:]:
     path = os.path.join(target, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -70,7 +83,8 @@ with open(os.path.join(target, "update_telemetry.json"), "w") as f:
     f.write("only on this computer")
 done("applied" if pid == "-1" else "succeeded")
 '''
-PLATFORM = "macos-arm64"  # its folder layout; no program of macOS is needed
+# Only the folder layouts of the two systems matter here; no program of theirs is needed.
+MAC, WINDOWS = "macos-arm64", "windows-x64"
 
 
 @unittest.skipIf(os.name == "nt", "the stand-in updaters need a Unix shell line")
@@ -82,14 +96,17 @@ class Prove(unittest.TestCase):
         self.trusted = os.path.join(self.trusted, "beta.der")
         self.signed = os.path.join(self.folder, "signed.mar")
 
+    platform = MAC
+
     def app(self, name, bad=None, text="new"):
-        root = os.path.join(self.folder, name)
-        resources = "Contents/Resources/"
+        root, mac = os.path.join(self.folder, name), self.platform == MAC
+        resources = "Contents/Resources/" if mac else ""
         files = {resources + "platform.ini": f"[Build]\n; {text}\n", resources + "dependentlibs.list": "xul\n",
-                 resources + "precomplete": f'remove "{resources}platform.ini"\n', "Contents/Info.plist": "<plist/>"}
+                 resources + "precomplete": f'remove "{resources}platform.ini"\n',
+                 "Contents/Info.plist" if mac else "xul.dll": text}
         for path, content in files.items():
             mock.write(root, path, content)
-        program = updates.INSIDE[PLATFORM]["updater"]
+        program = updates.INSIDE[self.platform]["updater"]
         mock.write(root, program, UPDATER.format(gecko=mock.GECKO, certificate=self.trusted, bad=bad))
         os.chmod(os.path.join(root, *program.split("/")), 0o755)
         return root
@@ -120,7 +137,7 @@ class Prove(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 unittest.mock.patch.object(prove_update.subprocess, "run", run), \
                 unittest.mock.patch.object(prove_update.mar, "throwaway_key", stranger):
-            status = prove_update.main([apps[0], self.signed, PLATFORM, *apps[1:]])
+            status = prove_update.main([apps[0], self.signed, self.platform, *apps[1:]])
         return status, out.getvalue(), err.getvalue()
 
     seal = 0
@@ -153,6 +170,23 @@ class Prove(unittest.TestCase):
             self.assertEqual(status, 1, bad)
             self.assertRegex(text, problem)
 
+    def test_windows_keeps_the_old_updater_and_nothing_else(self):
+        self.platform = WINDOWS
+        app = self.app("brizo")
+        self.sign(app)
+        status, text, problem = self.prove(app, self.app("older", text="old"))
+        self.assertEqual((status, problem), (0, ""))
+        self.assertEqual(text.count("refused, nothing changed"), 5)
+        self.assertIn("accepted by the release that people have now", text)
+        self.assertEqual(self.checked, [])  # there is no seal on Windows
+        for bad, problem in (("hides another file", "different: tobedeleted/rep2"),
+                             ("lets old updaters pile up", "different: tobedeleted/from-an-earlier-update")):
+            app = self.app(bad, bad)
+            self.sign(app)
+            status, _, text = self.prove(app)
+            self.assertEqual(status, 1, bad)
+            self.assertIn(problem, text)
+
     def test_a_broken_seal_is_noticed(self):
         self.seal = 1
         app = self.app("Brizo.app")
@@ -170,7 +204,7 @@ class Prove(unittest.TestCase):
         for bad, reason in (("takes nothing", "did not prepare the update: 'failed: 19'"), ("leaves old files", "old.ini")):
             older = self.app(bad + ".app", bad, text="old")
             if bad == "takes nothing":  # an older app with another key: it could never update itself
-                program = os.path.join(older, *updates.INSIDE[PLATFORM]["updater"].split("/"))
+                program = os.path.join(older, *updates.INSIDE[MAC]["updater"].split("/"))
                 with open(program, encoding="utf-8") as f:
                     code = f.read()
                 other = os.path.join(mock.throwaway("stable")[1], "stable.der")
