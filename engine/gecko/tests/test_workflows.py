@@ -118,6 +118,14 @@ class Workflows(unittest.TestCase):
             self.assertIn("steps.update.outcome == 'success' && !inputs.rehearsal", upload, name)
             self.assertIn("name: update-unsigned-" + ("macos-arm64" if "macos" in name else "windows-x64"), upload)
 
+    def test_a_second_attempt_can_upload_again(self):
+        """"Re-run failed jobs" would otherwise fail at the end of a build, because the name is taken."""
+        for name, text in {**workflows("gecko-stage-"), **workflows(RELEASE)}.items():
+            found = [step for job in jobs(text).values() for step in steps(job) if "actions/upload-artifact@" in step]
+            self.assertGreater(len(found), 1, name)
+            for step in found:
+                self.assertIn("          overwrite: true\n", step, name)
+
     def test_throwaway_keys_are_for_rehearsals_only(self):
         for name, text in workflows("gecko-stage-").items():
             found = [step for step in steps(jobs(text)["stage"]) if re.search(r"updates\.py throwaway|build-updater\.sh", step)]

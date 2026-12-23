@@ -97,12 +97,14 @@ jobs:
         with:
           name: update-signed-macos-arm64
           path: signed/macos-arm64
+          overwrite: true
           retention-days: 30
           compression-level: 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: update-signed-windows-x64
           path: signed/windows-x64
+          overwrite: true
           retention-days: 30
           compression-level: 0
 

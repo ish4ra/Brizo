@@ -165,6 +165,7 @@ jobs:
         with:
           name: ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-macos-stage${{ inputs.stage }}
           path: ${{ runner.temp }}/sccache
+          overwrite: true
           retention-days: 3
           compression-level: 0
 
@@ -221,6 +222,7 @@ jobs:
         with:
           name: update-unsigned-macos-arm64
           path: ${{ runner.temp }}/update/unsigned-macos-arm64.mar
+          overwrite: true
           retention-days: 5
           compression-level: 0
 
@@ -245,6 +247,7 @@ jobs:
         with:
           name: ${{ inputs.rehearsal && 'rehearsal' || 'brizo' }}-macos-arm64-metrics-stage${{ inputs.stage }}
           path: ${{ runner.temp }}/metrics
+          overwrite: true
           retention-days: 30
 
       - name: Upload test build
@@ -255,6 +258,7 @@ jobs:
         with:
           name: ${{ env.BRIZO_ARTIFACT_NAME }}-macos-arm64${{ steps.label.outputs.suffix }}
           path: ${{ runner.temp }}/out
+          overwrite: true
           retention-days: 30
           compression-level: 0
 
