@@ -7,6 +7,7 @@
     updates.py sign <platform> <channel> <file.mar> <signed.mar>
     updates.py manifest <platform> <channel> <signed.mar> <new.xml>
     updates.py newer <channel> <new.xml> <published.xml>            is the new one really newer?
+    updates.py throwaway <channel>                                  rehearsal: a certificate if there is none
 
 How an update reaches an installed browser:
   1. It reads one small file, <repository>/raw/updates/<channel>/<platform>.xml. The address is the
@@ -21,7 +22,9 @@ inside the signed file, and their own address. All other builds are test builds 
 `sign` and `key` read the private key from $BRIZO_MAR_SIGNING_KEY. `sign` also writes the files
 must-be-refused-*.mar next to the signed one, for prove_update.py. With the channel name `stand-in`
 (a rehearsal with Mozilla's Firefox in place of ours) it makes a key that is gone afterwards, and
-leaves its certificate there as throwaway.der.
+leaves its certificate there as throwaway.der. `throwaway` lets a rehearsal prepare and configure a
+browser for a channel whose real certificate does not exist yet. That key is gone at once, so
+nothing can ever be signed for it.
 Python standard library only.
 """
 import concurrent.futures
@@ -299,18 +302,24 @@ def read_manifest(text):
     return {**updates[0].attrib, "size": updates[0][0].get("size"), "URL": updates[0][0].get("URL")}
 
 
+def check_newer_version(firefox, version, published):
+    """The question that can be answered before there is a build. `published` is read_manifest()."""
+    def number(*versions):
+        return [int(part) for part in update_version(*versions).split(".")]
+    if number(firefox, version) <= number(published["appVersion"], published["displayVersion"]):
+        raise UpdateError(f"{version} with Firefox {firefox} is not newer than the published "
+                          f"{published['displayVersion']} with Firefox {published['appVersion']}")
+
+
 def check_newer(channel, new, published):
     """Installed browsers skip a manifest that is not newer, so publishing one would be a mistake."""
     new, published = read_manifest(new), read_manifest(published)
     for entry in (new, published):
         if channel != STAND_IN and not re.fullmatch(CHANNELS[channel], entry["displayVersion"]):
             raise UpdateError(f"version {entry['displayVersion']} does not belong to the channel {channel}")
-
-    def number(entry):
-        return [int(part) for part in update_version(entry["appVersion"], entry["displayVersion"]).split(".")]
-    if number(new) <= number(published) or int(new["buildID"]) <= int(published["buildID"]):
-        raise UpdateError(f"{new['displayVersion']} (build {new['buildID']}) is not newer than the published "
-                          f"{published['displayVersion']} (build {published['buildID']})")
+    check_newer_version(new["appVersion"], new["displayVersion"], published)
+    if int(new["buildID"]) <= int(published["buildID"]):
+        raise UpdateError(f"build {new['buildID']} is not newer than the published build {published['buildID']}")
 
 
 # ----------------------------------------------------------------------------- main
@@ -373,6 +382,14 @@ def command(argv):
         with open(args[1], encoding="utf-8") as new, open(args[2], encoding="utf-8") as published:
             check_newer(args[0], new.read(), published.read())
         print("newer than the published update")
+    elif (word, len(args)) == ("throwaway", 1):
+        settings(values, args[0])
+        path = os.path.join(CERTIFICATES, f"{args[0]}.der")
+        if os.path.exists(path):
+            print(f"{path} is there already")
+        else:
+            mar.throwaway_key(path)
+            print(f"{path}: a throwaway certificate, for this rehearsal only")
     else:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2

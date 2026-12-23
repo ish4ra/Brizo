@@ -1,4 +1,5 @@
 import contextlib
+import functools
 import io
 import json
 import lzma
@@ -19,6 +20,7 @@ NAMES = brand.load()
 BUILD = "20261224101500"
 ADDRESS = "https://github.com/ish4ra/Brizo"
 MAC_UPDATER = "Contents/MacOS/updater.app/Contents/"
+keys_for = functools.cache(mock.throwaway)  # making a key takes a second, so all tests share them
 
 
 def quietly(*argv):
@@ -69,7 +71,7 @@ class WithKeys(unittest.TestCase):
         self.keys, self.certificates = {}, {}
         os.mkdir(os.path.join(self.folder, "update"))
         for channel in updates.CHANNELS:
-            self.keys[channel], source = mock.throwaway(channel)
+            self.keys[channel], source = keys_for(channel)
             shutil.copy(os.path.join(source, channel + ".der"), os.path.join(self.folder, "update"))
             with open(os.path.join(source, channel + ".der"), "rb") as f:
                 self.certificates[channel] = f.read()
@@ -338,6 +340,21 @@ class CommandLine(WithKeys):
         # Nothing for a rehearsal is ever taken for a release.
         with self.assertRaises(updates.UpdateError):
             updates.settings(NAMES, "stand-in", "macos-arm64")
+
+    def test_a_rehearsal_can_prepare_a_channel_that_has_no_key_yet(self):
+        path = self.path("update", "beta.der")
+        self.assertEqual(quietly("throwaway", "beta")[0], 0)
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), self.certificates["beta"], "a real certificate must stay")
+        os.remove(path)
+        self.assertEqual(quietly("ready", "beta")[0], 1)
+        status, out, err = quietly("throwaway", "beta")
+        self.assertEqual((status, err), (0, ""))
+        self.assertNotIn("PRIVATE", out)
+        self.assertEqual(quietly("ready", "beta")[0], 0)
+        self.assertEqual(sorted(os.listdir(self.path("update"))), ["beta.der", "stable.der"])
+        self.assertEqual(self.run_with_key("key", "beta")[0], 1, "nothing can be signed for it")
+        self.assertEqual(quietly("throwaway", "nightly")[0], 1)
 
     def test_wrong_use(self):
         for argv in ((), ("sign",), ("pack", "a"), ("unknown", "beta")):

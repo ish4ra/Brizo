@@ -18,6 +18,10 @@ on:
         description: "Rehearsal: every step except the compile, with Mozilla's Firefox as a stand-in. Publishes nothing."
         type: boolean
         default: false
+  workflow_call:            # by gecko-release-beta.yml
+    inputs:
+      rehearsal: { type: boolean, required: false, default: false }
+      channel: { type: string, required: false, default: "" }
 
 permissions:
   contents: read
@@ -29,17 +33,17 @@ concurrency:
 jobs:
   stage1:
     uses: ./.github/workflows/gecko-stage-windows.yml
-    with: { stage: 1, rehearsal: "${{ inputs.rehearsal }}" }
+    with: { stage: 1, rehearsal: "${{ inputs.rehearsal }}", channel: "${{ inputs.channel }}" }
   stage2:
     needs: stage1
     if: needs.stage1.outputs.state == 'continue'
     uses: ./.github/workflows/gecko-stage-windows.yml
-    with: { stage: 2, restore_from: sccache-windows-stage1, rehearsal: "${{ inputs.rehearsal }}" }
+    with: { stage: 2, restore_from: sccache-windows-stage1, rehearsal: "${{ inputs.rehearsal }}", channel: "${{ inputs.channel }}" }
   stage3:
     needs: stage2
     if: needs.stage2.outputs.state == 'continue'
     uses: ./.github/workflows/gecko-stage-windows.yml
-    with: { stage: 3, restore_from: sccache-windows-stage2, rehearsal: "${{ inputs.rehearsal }}" }
+    with: { stage: 3, restore_from: sccache-windows-stage2, rehearsal: "${{ inputs.rehearsal }}", channel: "${{ inputs.channel }}" }
   result:
     needs: [stage1, stage2, stage3]
     if: always()

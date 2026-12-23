@@ -7,6 +7,8 @@ import mock_firefox as mock
 import brand
 
 FOLDER = os.path.join(mock.REPO, ".github", "workflows")
+RELEASE = "gecko-release-beta.yml"
+SECRET = "secrets.BRIZO_MAR_SIGNING_KEY"
 
 
 def workflows(prefix=""):
@@ -20,6 +22,16 @@ def workflows(prefix=""):
 
 def without_comments(text):
     return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+
+
+def jobs(text):
+    """{name: text} of the jobs of a workflow."""
+    parts = re.split(r"(?m)^  (\w+):\n", text.split("\njobs:\n", 1)[1])
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+def steps(job):
+    return re.split(r"(?m)^      - ", job.split("    steps:\n", 1)[1])[1:] if "    steps:\n" in job else []
 
 
 class Workflows(unittest.TestCase):
@@ -41,16 +53,71 @@ class Workflows(unittest.TestCase):
 
     def test_browser_builds_start_only_by_hand(self):
         found = workflows("gecko-")
-        self.assertEqual(len(found), 6)
+        self.assertEqual(len(found), 7)
         for name, text in found.items():
             events = re.findall(r"^  (\w+):", re.search(r"^on:\n(.*?)^\S", text, re.M | re.S).group(1), re.M)
-            self.assertEqual(events, ["workflow_call" if "-stage-" in name else "workflow_dispatch"], name)
+            wanted = ["workflow_call"] if "-stage-" in name else ["workflow_dispatch"]
+            if "-build-" in name and "linux" not in name:
+                wanted.append("workflow_call")  # by the release workflow, which starts only by hand
+            self.assertEqual(events, wanted, name)
+        callers = {name for name, text in found.items() if re.search(r"uses: ./.github/workflows/gecko-build-", text)}
+        self.assertEqual(callers, {RELEASE})
 
     def test_read_only_permissions(self):
         for name, text in workflows().items():
             if "-stage-" not in name:  # they get the permissions of their caller
                 self.assertRegex(text, r"(?m)^permissions:\n  contents: read$", name)
-            self.assertNotRegex(text, r"(?m)^\s+[\w-]+: write\b|permissions: write-all|secrets\.", name)
+            self.assertNotRegex(text, r"write-all|secrets: inherit|toJSON\(secrets", name)
+            if name != RELEASE:
+                self.assertNotRegex(text, r"(?m)^\s+[\w-]+: write\b|secrets\.|environment:", name)
+
+    def test_only_one_job_of_the_release_can_write(self):
+        parts = jobs(workflows()[RELEASE])
+        self.assertEqual(list(parts), ["ready", "macos", "windows", "sign", "prove", "publish"])
+        self.assertEqual([name for name, job in parts.items() if ": write" in job], ["publish"])
+        self.assertIn("    permissions:\n      contents: write\n    steps:\n", parts["publish"])
+        for name, job in parts.items():  # nothing foreign runs next to the right to write, or next to the key
+            if name in ("ready", "sign", "publish"):
+                self.assertLessEqual({action.split("@")[0] for action in re.findall(r"uses: (\S+)", job)},
+                                     {"actions/checkout", "actions/download-artifact", "actions/upload-artifact"}, name)
+                self.assertNotRegex(job, r"pip3? install|npm |curl |setup-python", name)
+
+    def test_the_signing_key_is_seen_by_two_steps_only(self):
+        text = workflows()[RELEASE]
+        parts = jobs(text)
+        found = [(name, step) for name, job in parts.items() for step in steps(job) if "secrets." in step]
+        self.assertEqual([name for name, _ in found], ["ready", "sign"])
+        self.assertEqual((text.count("secrets."), text.count(SECRET)), (2, 2))
+        for name, step in found:
+            self.assertEqual(set(re.findall(r"engine/gecko/\S+ (\w+)", step)), {{"ready": "key"}.get(name, name)})
+            self.assertIn("    environment: beta\n", parts[name])  # GitHub gives the key to the branch main only
+        self.assertEqual(len(re.findall(r"(?m)^    environment:", text)), 2)
+
+    def test_a_release_is_checked_first_and_published_last(self):
+        parts = jobs(workflows()[RELEASE])
+        needs = {name: re.findall(r"\w+", match[1]) if (match := re.search(r"(?m)^    needs: (.+)$", job)) else []
+                 for name, job in parts.items()}
+        self.assertEqual(needs, {"ready": [], "macos": ["ready"], "windows": ["ready"], "sign": ["macos", "windows"],
+                                 "prove": ["sign"], "publish": ["prove"]})
+        self.assertIn("refs/heads/main", parts["ready"])
+        # Everything behind "sign" needs it, so a rehearsal ends with the builds.
+        self.assertIn("    if: ${{ !inputs.rehearsal }}\n", parts["sign"])
+        self.assertNotRegex(parts["prove"] + parts["publish"] + parts["sign"], r"always\(\)|failure\(\)|continue-on-error")
+        for name in ("macos", "windows"):
+            self.assertIn('with: { channel: beta, rehearsal: "${{ inputs.rehearsal }}" }', parts[name])
+
+    def test_channel_builds_make_an_update_file(self):
+        for name, text in workflows("gecko-stage-").items():
+            step = next(step for step in steps(jobs(text)["stage"]) if "id: update\n" in step)
+            self.assertIn("(inputs.rehearsal || inputs.channel != '')", step, name)
+            self.assertIn("OUTCOME_UPDATE: ${{ steps.update.outcome }}", text, name)
+            for word in ("pack", "sign", "manifest", "prove_update.py"):
+                self.assertIn(word, step, name)
+            upload = next(step for step in steps(jobs(text)["stage"]) if step.startswith("name: Upload the update file"))
+            self.assertIn("steps.update.outcome == 'success' && !inputs.rehearsal", upload, name)
+            self.assertIn("name: update-unsigned-" + ("macos-arm64" if "macos" in name else "windows-x64"), upload)
+            throwaway = next(step for step in steps(jobs(text)["stage"]) if "updates.py throwaway" in step)
+            self.assertRegex(throwaway, r"\n        if: inputs\.rehearsal && [^|\n]+\n", "a real build must not get it")
 
     def test_no_firefox_file_names(self):
         for name, text in workflows("gecko-").items():

@@ -12,12 +12,16 @@ on:
       stage: { type: number, required: true }
       restore_from: { type: string, required: false, default: "" }
       rehearsal: { type: boolean, required: false, default: false }
+      channel: { type: string, required: false, default: "" }
     outputs:
       state:
         description: done, continue (time budget used up, the next stage goes on) or failed
         value: ${{ jobs.stage.outputs.state }}
 
 env:
+  # beta or stable: the browser updates itself from that channel. Empty: a test build without an
+  # updater. A rehearsal prepares and configures both: a test build first, then a Beta.
+  CHANNEL: ${{ inputs.channel || (inputs.rehearsal && inputs.stage > 1 && 'beta') || '' }}
   SCCACHE_GHA_ENABLED: "false"     # local disk cache
   SCCACHE_CACHE_SIZE: "3G"         # a full build needs about 1 GB; the repository gets 10 GB in all
   SCCACHE_DIRECT: "false"          # always preprocess: never trust an earlier build's list of headers
@@ -39,13 +43,13 @@ jobs:
       - name: Canonical paths, tools, monitor
         run: |
           python -B engine/gecko/brand.py env >> "$GITHUB_ENV"
-          for v in METRICS=metrics OUT=out SRC_ROOT=src MOZBUILD_STATE_PATH=.mozbuild SCCACHE_DIR=sccache; do
+          for v in METRICS=metrics OUT=out UPDATE_DIR=update SRC_ROOT=src MOZBUILD_STATE_PATH=.mozbuild SCCACHE_DIR=sccache; do
             echo "${v%%=*}=$RUNNER_TEMP/${v#*=}" >> "$GITHUB_ENV"; done
           mkdir -p "$RUNNER_TEMP/metrics" "$RUNNER_TEMP/out" "$RUNNER_TEMP/sccache"
           pip install --quiet "psutil==7.0.0" "websockets==15.0.1"
           nohup python engine/gecko/monitor.py "$RUNNER_TEMP/metrics/resources.csv" / >/dev/null 2>&1 &
           echo $! > "$RUNNER_TEMP/metrics/monitor.pid"
-          echo "stage ${{ inputs.stage }}; restore_from='${{ inputs.restore_from }}'; rehearsal=${{ inputs.rehearsal }}" | tee "$RUNNER_TEMP/metrics/stage.txt"
+          echo "stage ${{ inputs.stage }}; restore_from='${{ inputs.restore_from }}'; rehearsal=${{ inputs.rehearsal }}; channel='$CHANNEL'" | tee "$RUNNER_TEMP/metrics/stage.txt"
           command -v gpg || brew install gnupg
 
       - name: Restore compiler cache from previous stage
@@ -78,8 +82,12 @@ jobs:
         id: src
         run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$SRC_ROOT"
 
+      - name: "Rehearsal: a certificate for the updater, if the owner has not made one yet"
+        if: inputs.rehearsal && env.CHANNEL != ''
+        run: python -B engine/gecko/updates.py throwaway "$CHANNEL"
+
       - name: Turn the source into Brizo (patches, branding, defaults, mozconfig)
-        run: engine/gecko/step.sh "$METRICS/timings.csv" prepare_source engine/gecko/prepare-source.sh "${{ steps.src.outputs.srcdir }}" macos-arm64
+        run: engine/gecko/step.sh "$METRICS/timings.csv" prepare_source engine/gecko/prepare-source.sh "${{ steps.src.outputs.srcdir }}" macos-arm64 "$CHANNEL"
 
       - name: Configure
         id: configure
@@ -180,7 +188,34 @@ jobs:
         run: |
           engine/gecko/mac_package.sh extract "${{ steps.pkg.outputs.pkg }}" "$RUNNER_TEMP/app" "$METRICS"
           engine/gecko/step.sh "$METRICS/timings.csv" smoke_test python -B engine/gecko/smoke_test.py ${{ inputs.rehearsal && '--stand-in' || '' }} \
+            ${{ !inputs.rehearsal && inputs.channel != '' && format('--channel {0}', inputs.channel) || '' }} \
             "$RUNNER_TEMP/app/$BRIZO_MACOS_APP/Contents/MacOS/$BRIZO_BINARY_NAME" "$METRICS/smoke"
+
+      - name: Update file, not signed yet (a rehearsal also signs it and tries it with the real updater)
+        id: update
+        if: steps.pkg.outcome == 'success' && (inputs.rehearsal || inputs.channel != '')
+        continue-on-error: true
+        env:
+          FROM: ${{ inputs.rehearsal && 'stand-in' || inputs.channel }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          mkdir -p "$UPDATE_DIR"
+          engine/gecko/mac_package.sh extract "${{ steps.pkg.outputs.pkg }}" "$UPDATE_DIR/app" "$METRICS"
+          engine/gecko/step.sh "$METRICS/timings.csv" pack_update python -B engine/gecko/updates.py pack "$UPDATE_DIR/app/$BRIZO_MACOS_APP" macos-arm64 "$FROM" "$UPDATE_DIR/unsigned-macos-arm64.mar"
+          if [ "$FROM" = stand-in ]; then
+            python -B engine/gecko/updates.py sign macos-arm64 stand-in "$UPDATE_DIR/unsigned-macos-arm64.mar" "$UPDATE_DIR/signed.mar"
+            python -B engine/gecko/updates.py manifest macos-arm64 stand-in "$UPDATE_DIR/signed.mar" "$UPDATE_DIR/macos-arm64.xml"
+            engine/gecko/step.sh "$METRICS/timings.csv" prove_update python -B engine/gecko/prove_update.py "$UPDATE_DIR/app/$BRIZO_MACOS_APP" "$UPDATE_DIR/signed.mar" macos-arm64 stand-in
+          fi
+
+      - name: Upload the update file, not signed yet
+        if: steps.update.outcome == 'success' && !inputs.rehearsal
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: update-unsigned-macos-arm64
+          path: ${{ runner.temp }}/update/unsigned-macos-arm64.mar
+          retention-days: 5
+          compression-level: 0
 
       - name: Classify package (the security checks decide the label)
         id: label
@@ -224,6 +259,7 @@ jobs:
           OUTCOME_COMPILE: ${{ steps.state.outputs.state == 'done' && 'success' || 'failure' }}
           OUTCOME_PACKAGE: ${{ steps.pkg.outcome }}
           OUTCOME_SMOKE: ${{ steps.smoke.outcome }}
+          OUTCOME_UPDATE: ${{ steps.update.outcome }}
           OUTCOME_METRICS_UPLOAD: ${{ steps.up_metrics.outcome }}
           OUTCOME_PACKAGE_UPLOAD: ${{ steps.up_pkg.outcome }}
-        run: python -B engine/gecko/acceptance.py ${{ inputs.rehearsal && '--rehearsal' || '' }} "$METRICS" macos-arm64
+        run: python -B engine/gecko/acceptance.py ${{ inputs.rehearsal && '--rehearsal' || '' }} ${{ inputs.channel != '' && format('--channel {0}', inputs.channel) || '' }} "$METRICS" macos-arm64
