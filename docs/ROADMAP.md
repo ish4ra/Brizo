@@ -24,8 +24,9 @@ Platform order: macOS Apple Silicon → Windows x64 → Linux x64 → remaining 
 - **Build cost.** A cold Gecko compile took between 37 minutes (macOS #2) and 2.5 hours
   (Windows #4) on free runners, and one slower macOS runner did not finish within the 290-minute
   limit of a single job (macOS #1).
-  Mitigations: staged jobs and a compiler cache kept between runs. A warm
-  rebuild has not been measured yet.
+  Mitigations: staged jobs and a compiler cache kept between runs. With 55 % of its compiles from the
+  cache, the second Brizo build on macOS was 9 minutes faster (95 instead of 104). A build with a full
+  cache has not been measured yet.
 - **Security updates.** Firefox gets new releases about every four weeks, and dot releases in
   between. Brizo must follow them quickly. Its updater is written, but has not brought an update to anybody yet.
 - **macOS distribution** without a paid Apple Developer membership means

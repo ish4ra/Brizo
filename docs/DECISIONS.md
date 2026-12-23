@@ -144,8 +144,8 @@ and no manual controls. The responsive-preview option can be adopted later on ow
 
 ## D-020 · 2026-12-22 · Accepted (owner decision, finalized 2026-12-12): Engine and architecture
 Resolves D-009. The conditions C1, C3 and C4 were met **in CI** by Task 003 (Linux #3, macOS #2,
-Windows #4: unbranded Firefox 161.0 compiled, packaged, launched and passed the gate). C2 (warm
-rebuild) is still unmeasured. No build has been tested on a physical device.
+Windows #4: unbranded Firefox 161.0 compiled, packaged, launched and passed the gate). On 2026-12-22,
+C2 (warm rebuild) was still unmeasured, and no build had been tested on a physical device.
 - **Engine:** Gecko, tracking **Firefox Release**. A Brizo build is the verified official source
   archive plus a small overlay: branding, default preferences, a policy file and an ordered patch
   series. No upstream source is committed.

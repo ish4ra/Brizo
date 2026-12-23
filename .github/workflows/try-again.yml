@@ -1,5 +1,5 @@
-# GitHub ends a job when it finds no free Mac for 15 minutes. On 2026-12-22 and 23 that happened to 14 of
-# 20 Mac jobs, and a Beta needs several. If nothing else stopped a run, this repeats those jobs, as a
+# GitHub ends a job when it finds no free Mac for 15 minutes. On 2026-12-22 and 23 that happened to about
+# 7 of 10 Mac jobs, and a Beta needs several. If nothing else stopped a run, this repeats those jobs, as a
 # person would with "Re-run failed jobs". It never starts a build or a release. It only continues one that
 # a person started, and leaves real failures and runs that somebody stopped alone.
 #

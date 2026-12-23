@@ -114,7 +114,7 @@ they have developer settings.
 2. Name: "BRIZO" Class 9 registration reported (USPTO serial 98131038, not yet verified in TSDR).
    Mandatory check before any public release (D-023). Logo provenance unknown.
 3. macOS runners: the hardware of `macos-latest` varies, and GitHub often has no free machine, which ends a job
-   after 15 minutes: 14 of 20 Mac jobs on 2026-12-22 and 23. GitHub names "capacity constraints". **Re-run failed
+   after 15 minutes: about 7 of 10 Mac jobs on 2026-12-22 and 23. GitHub names "capacity constraints". **Re-run failed
    jobs** tries again, and `try-again.yml` does so by itself as soon as it is on `main` (not seen at work yet).
    Handing the compiler cache from stage to stage worked in rehearsals, but no real build has needed it yet: all
    of them finished in the first stage.

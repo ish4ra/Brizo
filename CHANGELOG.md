@@ -38,7 +38,7 @@ releases yet, so there are no version numbers.
 - Other developer settings are off as well: remote debugging, output to the terminal, and the "Restart
   (Developer)" command with its shortcut. The smoke test checks for them.
 - Windows: the compiler cache skipped 4,406 compiles per build because of how Firefox writes three flags. A
-  patch changes that. It works in a local test; a Windows build has yet to show it.
+  patch changes that. In the second Windows build, only 164 calls were left that it could not store.
 
 ### Changed — Task 004: Firefox 161.0.1
 - Builds use Firefox 161.0.1 instead of 161.0. The hash comes from Mozilla's signed list.

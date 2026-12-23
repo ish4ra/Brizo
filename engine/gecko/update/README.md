@@ -21,10 +21,11 @@ Only the project owner should do this, on their own computer.
 `export MSYS_NO_PATHCONV=1`. Otherwise it takes the name in the line for a folder.)
 
 ```bash
-(umask 077 && mkdir -p ~/brizo-update-key && cd ~/brizo-update-key && openssl req -x509 -newkey rsa:4096 -sha384 -nodes -days 7300 -subj "/CN=Brizo Beta updates 1" -keyout beta-private-key.pem -outform DER -out beta.der && ls -l)
+(umask 077 && mkdir ~/brizo-update-key && cd ~/brizo-update-key && openssl req -x509 -newkey rsa:4096 -sha384 -nodes -days 7300 -subj "/CN=Brizo Beta updates 1" -keyout beta-private-key.pem -outform DER -out beta.der && ls -l)
 ```
 
-It makes a folder `brizo-update-key` in your home folder with two files:
+It makes a folder `brizo-update-key` in your home folder with two files, and lists them at the end. It never replaces
+a key: if the folder exists already, it stops with "File exists".
 - `beta-private-key.pem` is the **private key**. Never send, upload or commit it. Its only other
   place is the GitHub secret of step 2.
 - `beta.der` is the certificate. It is public.
@@ -64,7 +65,7 @@ long compile, and publishes nothing. When that is green, start it again with the
 ## Replace a key
 
 An installed browser trusts two certificates: `beta.der` and, if it exists, `beta-next.der`.
-1. Make a new key as above, and add its certificate as `beta-next.der`.
+1. Rename the folder of the old key, make a new key as above, and add its certificate as `beta-next.der`.
 2. Publish a release, still signed with the old key. After it, browsers trust both keys.
 3. Rename `beta-next.der` to `beta.der`, change the secret to the new private key, and publish. A
    browser that skipped the release of step 2 cannot install this one, and has to be downloaded
