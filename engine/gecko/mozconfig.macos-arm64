@@ -1,0 +1,9 @@
+# macOS on Apple silicon, built on Apple hardware with Apple's own Xcode SDK. The workflow adds
+# --with-macos-sdk, so the build never downloads a repackaged Apple SDK.
+ac_add_options --with-ccache=sccache
+# Saves time and memory. Crash logs cannot be matched to source lines; runtime security features
+# are not affected.
+ac_add_options --disable-debug-symbols
+
+# Updates are installed by the browser itself, while it runs, and not by a task in the background.
+ac_add_options --disable-update-agent

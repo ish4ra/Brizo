@@ -1,0 +1,2 @@
+# Linux x64
+ac_add_options --with-ccache=sccache

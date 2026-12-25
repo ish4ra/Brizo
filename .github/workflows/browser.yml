@@ -1,4 +1,4 @@
-# Temporary: .github/workflows/browser-check.yml of claude/task-005-brizo-beta-2 with unfinished work.
+# Temporary: browser-check.yml of claude/task-005-brizo-beta-2 with unfinished work.
 name: Browser check (temporary)
 
 on:
@@ -34,12 +34,6 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { ref: 2bbcbd5e09a29c854c60bde59f99a05d92cf610f }
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { path: wip }
-      - name: Unfinished work
-        run: |
-          mv wip ../wip; if [ -s ../wip/src/wip.patch ]; then git apply --whitespace=nowarn ../wip/src/wip.patch; fi; git status --short
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
@@ -102,7 +96,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           tail -n 30 "$WORK/composed/compose.log" || true
-          python -B ../wip/src/show.py "$METRICS/smoke"
+          python -B src/show.py "$METRICS/smoke"
 
       - name: Every required check has to pass
         if: ${{ !cancelled() }}

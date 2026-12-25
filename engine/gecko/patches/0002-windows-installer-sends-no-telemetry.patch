@@ -1,0 +1,43 @@
+Subject: The Windows installer and uninstaller send nothing to Mozilla
+
+Firefox's installer reports every installation to Mozilla's telemetry server, and its uninstaller
+reports every removal. No build option switches that off, so this patch takes the calls out.
+
+diff --git a/browser/installer/windows/nsis/installer.nsi b/browser/installer/windows/nsis/installer.nsi
+index bdae08d333..56df0c7ccf 100755
+--- a/browser/installer/windows/nsis/installer.nsi
++++ b/browser/installer/windows/nsis/installer.nsi
+@@ -1031,15 +1031,9 @@ FunctionEnd
+ ; We do _not_ want to send the ping if we were launched by the stub installer,
+ ; since we'd be double-counting the number of installations. The stub installer
+ ; is repsonsible for sending the ping in that case.
++;
++; Brizo: nothing is sent.
+ Function SendPingIfApplicable
+-  ClearErrors
+-  ${GetParameters} $0
+-  ${GetOptions} $0 "/LaunchedFromStub" $0
+-  ${If} ${Errors}
+-    GetFunctionAddress $0 PrepareFullInstallPing
+-    Push $0
+-    Call SendTelemetryPing
+-  ${EndIf}
+ FunctionEnd
+ 
+ ; Record data about this installation for use in in-app Telemetry pings.
+diff --git a/browser/installer/windows/nsis/uninstaller.nsi b/browser/installer/windows/nsis/uninstaller.nsi
+index 7a39e2f813..0523e46fcb 100755
+--- a/browser/installer/windows/nsis/uninstaller.nsi
++++ b/browser/installer/windows/nsis/uninstaller.nsi
+@@ -372,10 +372,7 @@ Function un.SendUninstallPing
+     ; but this should be rare, and shouldn't affect the collection.
+     StrCpy $5 "${TELEMETRY_BASE_URL}/${TELEMETRY_UNINSTALL_PING_NAMESPACE}/$5/${TELEMETRY_UNINSTALL_PING_DOCTYPE}/${AppName}/$InstalledVersion/${UpdateChannel}/$InstalledBuildID?v=4"
+ 
+-    HttpPostFile::Post $6 "Content-Type: application/json$\r$\n" $5
+-    ; Pop the result. This could indicate an error if it's something other than
+-    ; "success", but we don't have any recovery path here anyway.
+-    Pop $5
++    ; Brizo: nothing is sent. The files are only deleted.
+ 
+     ${Do}
+       Delete $6

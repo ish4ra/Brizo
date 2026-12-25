@@ -1,0 +1,11 @@
+# Windows x64. The workflow points VC_PATH and WINDOWSSDKDIR at the runner's own Visual Studio and
+# Windows SDK, so configure does not download Mozilla's repackaged copies. It also adds
+# --with-ccache with an absolute path, because the MozillaBuild shell may reset PATH.
+# Saves time and memory. Crash logs cannot be matched to source lines; runtime security features
+# are not affected.
+ac_add_options --disable-debug-symbols
+
+# Updates are installed by the browser itself, while it runs. No task that Windows starts in the
+# background, and no Windows service, which would insist on Mozilla's own certificate anyway.
+ac_add_options --disable-update-agent
+ac_add_options --disable-maintenance-service

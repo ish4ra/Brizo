@@ -1,0 +1,34 @@
+Subject: Start new profiles with Strict tracking protection
+
+Firefox decides on its tracking protection category at the first start: if the user has not picked
+one, it writes "standard". A default value for browser.contentblocking.category is ignored, and the
+EnableTrackingProtection policy would lock the setting. This patch writes "strict" instead, as an
+ordinary user value. Profiles that already have a category are not touched, and the choice in
+Settings keeps working.
+
+diff --git a/browser/components/protections/ContentBlockingPrefs.sys.mjs b/browser/components/protections/ContentBlockingPrefs.sys.mjs
+index 4b709b7476..ac1233b86d 100644
+--- a/browser/components/protections/ContentBlockingPrefs.sys.mjs
++++ b/browser/components/protections/ContentBlockingPrefs.sys.mjs
+@@ -517,7 +517,20 @@ export let ContentBlockingPrefs = {
+   },
+ 
+   init() {
+-    this.setPrefExpectationsAndUpdate();
++    // Brizo: a new profile starts in the "strict" category instead of "standard", exactly as if it
++    // had been picked in Settings. It is an ordinary user value, so it can be changed there.
++    let isNewProfile = !Services.prefs.prefHasUserValue(this.PREF_CB_CATEGORY);
++    if (isNewProfile) {
++      Services.prefs.setStringPref(this.PREF_CB_CATEGORY, "strict");
++      // This migration switches off the site fixes for profiles that were "strict" before Firefox
++      // had them (see UrlClassifierExceptionListService). It is not meant for a new profile.
++      Services.prefs.setBoolPref(
++        "privacy.trackingprotection.allow_list.hasMigratedCategoryPrefs",
++        true
++      );
++    }
++    this.setPrefExpectations();
++    this.updateCBCategory(/* preserveAllowListSettings */ !isNewProfile);
+     this.matchCBCategory();
+ 
+     for (let prefix of PREF_PREFIXES_TO_OBSERVE) {

@@ -1,0 +1,30 @@
+Subject: Windows: write compiler flags so that the compiler cache understands them
+
+Firefox tells clang-cl where Visual Studio and the Windows SDK are with three flags whose value is
+a separate word: -vctoolsdir <folder>. sccache 0.21.0 does not know these flags, takes the folder
+for a second source file and gives up on the whole call. Brizo's first Windows build could not
+cache 4,406 of its compiles for that reason. clang-cl accepts the value in the same word as well
+(-vctoolsdir<folder>) and does exactly the same with it.
+
+diff --git a/build/moz.configure/windows-toolchain.configure b/build/moz.configure/windows-toolchain.configure
+index 2a6735b466..1df24d05fb 100644
+--- a/build/moz.configure/windows-toolchain.configure
++++ b/build/moz.configure/windows-toolchain.configure
+@@ -371,13 +371,11 @@ def msvc_sysroot_flags(winsysroot, vc_compiler_path, windows_sdk_dir):
+     sdk_path = normalize_path(windows_sdk_dir.path)
+     sdk_version = os.path.basename(windows_sdk_dir.include)
+     return namespace(
++        # Brizo: each flag and its value in one word; see the patch for the reason.
+         cl=[
+-            "-vctoolsdir",
+-            vc_path,
+-            "-winsdkdir",
+-            sdk_path,
+-            "-winsdkversion",
+-            sdk_version,
++            "-vctoolsdir" + vc_path,
++            "-winsdkdir" + sdk_path,
++            "-winsdkversion" + sdk_version,
+         ],
+         clang=[
+             "-Xmicrosoft-visualc-tools-root",

@@ -1,0 +1,133 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+extension-bridge {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xlarge);
+  box-sizing: border-box;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--space-xxlarge) var(--space-xlarge);
+}
+
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+/* The parts of a card */
+moz-card > * + * {
+  margin-block-start: var(--space-large);
+}
+
+.search {
+  display: flex;
+  align-items: end;
+  gap: var(--space-small);
+
+  > moz-input-text {
+    flex: 1;
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-small);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xlarge);
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+
+  > img {
+    width: var(--icon-size);
+    -moz-context-properties: fill;
+    fill: var(--color-accent-primary);
+  }
+}
+
+.details {
+  color: var(--text-color-deemphasized);
+}
+
+.addon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-large);
+
+  > img {
+    width: 48px;
+    height: 48px;
+  }
+
+  > div {
+    flex: 1;
+  }
+
+  strong,
+  .details:not([hidden]) {
+    display: block;
+  }
+}
+
+.added {
+  color: var(--color-accent-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.findings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-medium);
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: flex;
+    gap: var(--space-small);
+  }
+
+  img {
+    flex: none;
+    width: var(--icon-size);
+    height: 1lh;
+    object-fit: contain;
+    -moz-context-properties: fill;
+  }
+}
+
+.unsupported img {
+  fill: var(--icon-color-critical);
+}
+
+.shimmable img {
+  fill: var(--icon-color-warning);
+}
+
+.caveat img {
+  fill: var(--icon-color-information);
+}
+
+code {
+  color: var(--text-color-deemphasized);
+  font-size: var(--font-size-small);
+}
+
+.native {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-large);
+}

@@ -1,0 +1,37 @@
+Subject: Leave out some features without an administrator's policy
+
+Firefox can hide a feature only if an administrator's policy says so, and then tells the user that an
+organization manages the browser. Brizo leaves out four features for everybody: Firefox Labs, the default
+bookmarks (they all lead to Mozilla), the commands that send feedback to Mozilla, and the tips in the
+address bar. The policies of a real organization work as before, and Firefox still says that they exist.
+
+diff --git a/toolkit/components/enterprisepolicies/EnterprisePoliciesParent.sys.mjs b/toolkit/components/enterprisepolicies/EnterprisePoliciesParent.sys.mjs
+index b705d72..5f43ec3 100644
+--- a/toolkit/components/enterprisepolicies/EnterprisePoliciesParent.sys.mjs
++++ b/toolkit/components/enterprisepolicies/EnterprisePoliciesParent.sys.mjs
+@@ -487,7 +487,7 @@ EnterprisePoliciesManager.prototype = {
+   },
+ 
+   isAllowed(feature) {
+-    return !(feature in DisallowedFeatures);
++    return !LEFT_OUT.has(feature) && !(feature in DisallowedFeatures);
+   },
+ 
+   isAllowedForURI(feature, uri) {
+@@ -721,6 +721,16 @@ EnterprisePoliciesManager.prototype = {
+   },
+ };
+ 
++// Brizo: parts of the browser that nobody gets, because they lead to Mozilla or
++// advertise. This is not a policy: no administrator is involved, and so the
++// browser does not say that it is managed by an organization.
++const LEFT_OUT = new Set([
++  "FirefoxLabs",
++  "defaultBookmarks",
++  "feedbackCommands",
++  "urlbarinterventions",
++]);
++
+ let DisallowedFeatures = {};
+ let SitePolicies = [];
+ let SupportMenu = null;

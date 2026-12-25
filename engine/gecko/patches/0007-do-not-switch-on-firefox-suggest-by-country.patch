@@ -1,0 +1,48 @@
+Subject: Do not switch on Firefox Suggest by country
+
+Suggestions of Mozilla's servers and of its partners in the address bar are off in firefox.js. In the
+United States, the United Kingdom and most of Europe, Firefox switches them on when it starts. Brizo
+used to switch them off again with an administrator's policy, and then every user read in Settings that
+an organization manages the browser. Now they simply stay as firefox.js has them. Both switches are
+still in Settings.
+
+diff --git a/browser/components/urlbar/QuickSuggest.sys.mjs b/browser/components/urlbar/QuickSuggest.sys.mjs
+index 9276984..75dc1ca 100644
+--- a/browser/components/urlbar/QuickSuggest.sys.mjs
++++ b/browser/components/urlbar/QuickSuggest.sys.mjs
+@@ -146,32 +146,11 @@ const SUGGEST_PREFS = Object.freeze({
+       ),
+     },
+   },
+-  "suggest.quicksuggest.all": {
+-    defaultValues: {
+-      // US, GB, and EU 3 (DE, FR, IT)
+-      DE: [["de"], true],
+-      FR: [["fr"], true],
+-      GB: [EN_LOCALES, true],
+-      IT: [["it"], true],
+-      US: [EN_LOCALES, true],
+-
+-      // EU expansion in 157 (bug 2066294)
+-      ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
+-    },
+-  },
++  // Brizo: these two stay off in every country, as firefox.js has them. They
++  // are switches in Settings, and only the user turns them on.
++  "suggest.quicksuggest.all": {},
+   "suggest.quicksuggest.sponsored": {
+     nimbusVariableIfExposedInUi: "quickSuggestSponsoredEnabled",
+-    defaultValues: {
+-      // US, GB, and EU 3 (DE, FR, IT)
+-      DE: [["de"], true],
+-      FR: [["fr"], true],
+-      GB: [EN_LOCALES, true],
+-      IT: [["it"], true],
+-      US: [EN_LOCALES, true],
+-
+-      // EU expansion in 157 (bug 2066294)
+-      ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
+-    },
+   },
+ 
+   // Prefs related to individual features
