@@ -32,37 +32,30 @@ P
   codesign --force --sign - --options runtime "$dir"
   codesign --verify --deep --strict --verbose=2 "$dir" 2>&1 | tail -2 | sed "s/^/$1: /" | tee -a "$OUT/signatures.txt"
 }
-app Plain plain; app TileView view; app IconImage image; app Workspace workspace; app Plugin plugin; app Custom plain
-"$OUT/probe" custom /Applications/Custom.app "$ICNS"; echo "custom icon set: $?" | tee -a "$OUT/signatures.txt"
-ls -la@ /Applications/Custom.app | tee -a "$OUT/signatures.txt"
-codesign --verify --deep --strict --verbose=2 /Applications/Custom.app 2>&1 | sed 's/^/Custom, strict: /' | tee -a "$OUT/signatures.txt"
-codesign --verify --verbose=2 /Applications/Custom.app 2>&1 | sed 's/^/Custom, normal: /' | tee -a "$OUT/signatures.txt"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/{Plain,TileView,IconImage,Workspace,Plugin,Custom}.app
-
+csrutil status | tee -a "$OUT/system.txt"; spctl --status 2>&1 | tee -a "$OUT/system.txt"
+strings -a /System/Library/CoreServices/Dock.app/Contents/MacOS/Dock | grep -i "anchor \|trusted for binding\|extra for" | sort -u | head -20 | tee "$OUT/dock-strings.txt"
+app Plain plain; app IconImage image; app Myself self; app Plugin plugin
 defaults write com.apple.dock persistent-apps -array
-for n in Plain TileView IconImage Workspace Plugin Custom; do
+for n in Plain IconImage Myself Plugin; do
   defaults write com.apple.dock persistent-apps -array-add "<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>/Applications/$n.app</string><key>_CFURLStringType</key><integer>0</integer></dict></dict></dict>"
 done
 defaults write com.apple.dock persistent-others -array
 defaults write com.apple.dock show-recents -bool false
 defaults write com.apple.dock tilesize -int 112
-defaults write com.apple.dock autohide -bool false
 picture() { screencapture -x "$OUT/$1.png"; echo "screencapture $1: $?"; }
-killall Dock; sleep 6; picture dock-nothing-running-light
-for n in Plain TileView IconImage Workspace Custom; do open -g "/Applications/$n.app"; sleep 1; done
-sleep 4; picture dock-running-light
-osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 3; picture dock-running-dark
-mkdir -p "$HOME/Boats"; for n in Plain Plugin Custom; do ditto "/Applications/$n.app" "$HOME/Boats/$n.app"; done
-open "$HOME/Boats"; sleep 4; picture finder-dark
-for n in Plain TileView IconImage Workspace Plugin Custom; do
-  "$OUT/probe" icon "/Applications/$n.app" "$OUT/icon-$n.png"
-  "$OUT/probe" running "test.boat.$n" "$OUT/running-$n.png" || true
-done
-ps ax -o pid,command | grep -i "dock" | grep -v grep | tee "$OUT/dock-processes.txt"
-log show --last 3m --style compact --predicate 'process CONTAINS "dock" OR process CONTAINS "Dock"' 2>/dev/null | grep -i "plugin\|plug-in\|boat" | tail -40 > "$OUT/dock-log.txt" || true
-osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
-for n in Plain TileView IconImage Workspace Custom; do pkill -x "$n"; done; sleep 3; picture dock-quit-light
-rm "$OUT/probe"; ls -la "$OUT"
+killall Dock; sleep 5; picture 1-closed
+for n in Plain IconImage Myself; do open "/Applications/$n.app"; sleep 2; done
+sleep 3; picture 2-running
+osascript -e 'tell application "System Events"' -e 'key down command' -e 'key code 48' -e 'end tell' 2>&1 | head -3; sleep 1; picture 3-switcher
+osascript -e 'tell application "System Events" to key up command' 2>&1 | head -3
+cat /tmp/self.txt; ls -la@ /Applications/Myself.app
+codesign --verify --deep --strict --verbose=1 /Applications/Myself.app 2>&1 | sed 's/^/Myself, strict: /'
+codesign --verify --deep --verbose=1 /Applications/Myself.app 2>&1 | sed 's/^/Myself, normal: /'
+for n in Plain IconImage Myself; do pkill -x "$n"; done; sleep 3; picture 4-closed-again
+killall Dock; sleep 5; picture 5-new-dock
+open /Applications/Myself.app; sleep 3; echo "starts again: $(pgrep -x Myself | wc -l)"; picture 6-started-again
+log show --last 3m --style compact --info --predicate 'subsystem == "com.apple.TCC" AND (eventMessage CONTAINS "AppBundles" OR eventMessage CONTAINS "test.boat")' 2>/dev/null | cut -c1-300 | head -30 | sed 's/^/TCC: /'
+log show --last 3m --style compact --predicate 'process == "Dock" AND eventMessage CONTAINS "boat"' 2>/dev/null | cut -c1-300 | tail -12 > "$OUT/dock-log.txt"
 # Claude's sandbox cannot load artifacts, but it can read the log.
 for f in "$OUT"/*.png; do echo "BEGIN-PNG $(basename "$f")"; base64 -i "$f" -b 200; echo "END-PNG"; done
 echo "BEGIN-TXT dock-log"; cat "$OUT/dock-log.txt"; echo "END-TXT"
