@@ -250,7 +250,7 @@ def throwaway_key(certificate):
     """Make a key for a rehearsal or a test, and write its certificate. Nobody else trusts it. It is
     the command with which the project owner makes a real key (update/README.md)."""
     # On a Mac (LibreSSL) it gives a certificate of the old format 1. OpenSSL gives format 3, like all of
-    # Mozilla's. So OpenSSL is asked for 1: a rehearsal on Windows shows its updater what the owner will have.
+    # Mozilla's and like update/beta.der. OpenSSL is asked for 1, the kind that Mozilla's own builds don't try.
     version = re.match(rb"OpenSSL (\d+)\.(\d+)", openssl("version"))
     with tempfile.TemporaryDirectory() as folder:
         path, settings, like_a_mac = os.path.join(folder, "key.pem"), os.path.join(folder, "openssl.cnf"), []

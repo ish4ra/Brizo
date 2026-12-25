@@ -13,7 +13,8 @@ releases yet, so there are no version numbers.
 - Two separate channels, `beta` and `stable`, each with its own key. The updater of one refuses files of the other, and
   everything that is older than itself, changed or wrongly signed.
 - A workflow that makes a Beta: it builds, signs, shows the update to the real updaters on macOS and Windows, and only
-  then publishes a pre-release. It has not run yet, because the project owner has to make the key first.
+  then publishes a pre-release. It has not run yet: GitHub can start it only from `main`.
+- The public certificate of the `beta` channel, `engine/gecko/update/beta.der`. The project owner made the key.
 - A rehearsal now compiles Brizo's updater and lets it judge a right update file and five wrong ones. It passed on
   Windows and on macOS (Apple Silicon and Intel).
 - GitHub often has no free Mac and then ends a job after 15 minutes. A small workflow repeats such jobs by itself. It

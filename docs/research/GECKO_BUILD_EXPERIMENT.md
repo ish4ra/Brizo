@@ -478,7 +478,9 @@ channel (22), and older than the browser (23). After each of them, every file of
   Now every update for Windows begins by clearing the folder. At most one old updater is left, until the next update.
 - **Certificates have two formats.** The command for the owner's key was tried with LibreSSL, because macOS has it instead
   of OpenSSL. It works, but the certificate has the old format 1. All of Mozilla's certificates for the updater have
-  format 3, and so had the first rehearsals on Windows. Rehearsals now use format 1 everywhere, like the owner's key.
+  format 3, and so had the first rehearsals on Windows. Rehearsals now use format 1 everywhere,
+  because the owner's key was expected to have it. The owner's `beta.der` (2026-12-25) has format 3 after all, like Mozilla's.
+  The updater reads only the public key from either.
 - **The first try on a Mac** ([51417804378](https://github.com/ish4ra/Brizo/actions/runs/51417804378), an Intel Mac) did not get as
   far as the updater. The program compiled, but the shortcut that builds only the updater left out the texts of the
   small app around it. A full build makes them: other helpers of the browser come from the same rule, and they were in the accepted

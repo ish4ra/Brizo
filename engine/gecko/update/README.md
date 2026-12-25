@@ -6,7 +6,7 @@ half never belongs into this repository, a chat, a log or a build artifact.
 
 | File | Meaning |
 | --- | --- |
-| `beta.der` | Certificate for the `beta` channel. **Missing until the project owner makes the key** (below) |
+| `beta.der` | Certificate for the `beta` channel, made by the project owner on 2026-12-25. RSA-4096, valid until 2046-12-20, SHA-256 `22b15219c1cb130b671e3ff2784e455c8ea65c564a8674ed75e342af529e48f8` |
 | `stable.der` | Certificate for the `stable` channel, with a key of its own. Needed later |
 | `<channel>-next.der` | Optional second certificate, to replace a key without losing anybody (below) |
 
