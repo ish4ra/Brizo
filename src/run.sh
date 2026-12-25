@@ -63,3 +63,6 @@ log show --last 3m --style compact --predicate 'process CONTAINS "dock" OR proce
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
 for n in Plain TileView IconImage Workspace Custom; do pkill -x "$n"; done; sleep 3; picture dock-quit-light
 rm "$OUT/probe"; ls -la "$OUT"
+# Claude's sandbox cannot load artifacts, but it can read the log.
+for f in "$OUT"/*.png; do echo "BEGIN-PNG $(basename "$f")"; base64 -i "$f" -b 200; echo "END-PNG"; done
+echo "BEGIN-TXT dock-log"; cat "$OUT/dock-log.txt"; echo "END-TXT"
