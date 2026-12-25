@@ -1,0 +1,9 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Gecko fixes the file name. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 @WORDMARK_WIDTH@ 99" fill="context-fill light-dark(#0b1220, #ffffff)">
+  <!-- light-dark() in the fill fallback only resolves with a declared color-scheme. -->
+  <style>:root { color-scheme: light dark }</style>
+  @WORDMARK@
+</svg>

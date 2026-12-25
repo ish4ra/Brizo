@@ -1,4 +1,5 @@
-# Lightweight repository validation (docs + generated README assets).
+# Lightweight repository validation: docs, generated README assets, and the offline
+# Python tests of the build scripts and the standalone cores.
 # Runs on free GitHub-hosted runners. No browser builds happen here.
 name: Validate
 
@@ -23,8 +24,8 @@ jobs:
       run:
         working-directory: scripts/brand
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -32,7 +33,23 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Regenerate README artwork and require it to match the committed SVGs
         run: |
+          npm run build:hero
           npm run build:readme
           git diff --exit-code -- ../../assets/readme/*.svg
       - name: Validate repository
         run: npm run validate
+
+  # Nothing to install: the tests use the runner's Python and need no network.
+  python-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build scripts (engine/gecko)
+        run: python3 -B -W error::ResourceWarning -m unittest discover -s engine/gecko/tests
+      - name: Chrome extension bridge (features/crx-bridge)
+        if: ${{ !cancelled() }}
+        run: python3 -B -W error::ResourceWarning -m unittest discover -s features/crx-bridge/tests
+      - name: Media Grabber (features/media-grabber)
+        if: ${{ !cancelled() }}
+        run: python3 -B -W error::ResourceWarning -m unittest discover -s features/media-grabber/tests

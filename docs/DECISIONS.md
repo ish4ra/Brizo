@@ -8,6 +8,8 @@ Name **Brizo**, product name **Brizo Browser**. Working tagline
 *Fast. Private. Lightweight. Open.* is **Proposed** (owner approval pending).
 Trademark clearance not done (see D-004).
 
+**Update 2026-12-22:** the working tagline is superseded by the official one in **D-022**.
+
 ## D-002 · 2026-11-24 · Accepted: Brand palette
 Primary: `#6FBCEB` rear sail, `#1684D1` front sail, `#174EA4` hull.
 Supporting: `#F4F8FC`, `#0B1220`, `#D8E5F3`, `#FFFFFF`, `#0F172A`. Fixed by owner.
@@ -22,7 +24,7 @@ Reference image origin and "Brizo" trademark status unknown. Until resolved,
 logo assets stay private (git-ignored `branding-private/` plus a private
 review page) and public visuals are source-independent.
 
-## D-005 · 2026-11-24 · Pending: Project licence
+## D-005 · 2026-11-24 · Resolved by D-021: Project licence
 Free and open source, but **no licence is chosen yet**. It will be selected after the
 engine decision so that it is compatible with upstream obligations
 (Chromium BSD-3-Clause and mixed licences; Brave/Firefox MPL-2.0; GPL components
@@ -45,7 +47,7 @@ Claude Code Cloud → branch → PR → GitHub Actions (free runners) → test b
 owner testing → release. No paid services without explicit owner approval.
 No merges or releases without owner approval.
 
-## D-009 · 2026-11-24 · Pending: Browser foundation
+## D-009 · 2026-11-24 · Resolved by D-020: Browser foundation
 Not selected. See TECHNICAL_RESEARCH_PLAN.md (Phase 1).
 
 **Update 2026-11-25 (Proposed, awaiting owner):** Task 002 research recommends a
@@ -139,3 +141,119 @@ Bounded investigation on live github.com (temporary probe file, commits `b5717b3
 - `<details>`/anchor previews duplicate banners (rejected under D-016).
 So the README keeps exactly one automatic, theme-aware hero, with reduced-motion fallbacks
 and no manual controls. The responsive-preview option can be adopted later on owner approval.
+
+## D-020 · 2026-12-22 · Accepted (owner decision, finalized 2026-12-12): Engine and architecture
+Resolves D-009. The conditions C1, C3 and C4 were met **in CI** by Task 003 (Linux #3, macOS #2,
+Windows #4: unbranded Firefox 161.0 compiled, packaged, launched and passed the gate). On 2026-12-22,
+C2 (warm rebuild) was still unmeasured, and no build had been tested on a physical device.
+- **Engine:** Gecko, tracking **Firefox Release**. A Brizo build is the verified official source
+  archive plus a small overlay: branding, default preferences, a policy file and an ordered patch
+  series. No upstream source is committed.
+- **Builds:** native per platform on free GitHub-hosted runners (macOS on macOS, Windows on
+  Windows, Linux on Linux). The cross-builds in the original proposal are not used.
+- **Phase 5, extensions:** Firefox WebExtensions run natively (Manifest V2 and V3, including
+  uBlock Origin). Extensions that exist only for Chrome go through a best-effort **`.crx`
+  Compatibility Bridge** with published limits. It is never described as universal.
+- **Phase 6, media:** a built-in "Download Anything" Media Grabber for **non-DRM** media, using
+  yt-dlp, FFmpeg and aria2 as separate programs. DRM-protected streams are detected and refused.
+- **Unchangeable:** Gecko's sandbox, Fission site isolation, certificate validation and extension
+  signature checks (`xpinstall.signatures.required = true`) stay at upstream strength.
+
+Third-party components and their licences: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
+## D-021 · 2026-12-22 · Accepted (owner decision, finalized 2026-12-12): Project licence is MPL-2.0
+Resolves D-005. Root `LICENSE` holds the unmodified Mozilla Public License 2.0 text
+(sha256 `fab3dd6b…863e85`, byte-identical to the copies in Mozilla's Firefox 161.0 source tree);
+`validate.mjs` pins it. Rationale: the same licence as the Gecko base, so code can move between
+Brizo patches and upstream files; file-level copyleft; GPL-compatible (LICENSE_AUDIT §2).
+- **Scope:** Brizo's own code and documentation. Third-party components keep their own licences.
+- **Not covered:** the name "Brizo" (MPL-2.0 §2.3 grants no trademark rights) and the provisional
+  sailboat mark in the README hero. Its provenance is unresolved (D-004, D-015), so this decision
+  makes no claim that the project can license it.
+
+## D-022 · 2026-12-22 · Accepted (owner decision, finalized 2026-12-12): Official tagline
+**`Fast · Private · Lightweight · Open`** (middle dots U+00B7, no trailing full stop; "Option B").
+Supersedes the working tagline in D-001. Single source: `TAGLINE` in `scripts/brand/lib.mjs`.
+`validate.mjs` fails if the README or the hero lacks it or still uses the old form. The sailboat's
+geometry and colours did not change, and `validate.mjs` now pins them too (D-002, D-015).
+
+## D-023 · 2026-12-22 · Accepted (owner decision, finalized 2026-12-12): Single-config app identity
+The application name, binary name, vendor, profile folder and macOS bundle identifier
+(`Brizo` / `io.github.ish4ra.brizo`) come from **one file**, `engine/gecko/brand.json`, so a rename
+before public release is a one-file change.
+- Builds with this identity are **owner-only test builds**: ad-hoc signed on macOS, unsigned on
+  Windows.
+- **Mandatory before any public release:** verify USPTO TSDR serial **98131038** (the reported
+  Class 9 "BRIZO" registration, D-014) and get an owner and legal decision on the name.
+- ~~App icons are neutral geometric placeholders in the Brizo palette. The provisional sailboat
+  mark is not used in application bundles.~~ Replaced by D-024.
+
+## D-024 · 2026-12-23 · Accepted (owner decision): The sailboat is Brizo's app icon
+Replaces the last point of D-023 (placeholder icons) and the icon rule of CLAUDE.md §4. The owner tried
+the first accepted build on an M1 Mac and rejected the neutral diamond icons.
+- The approved three-shape sailboat (D-002) becomes the application icon on macOS, Windows and Linux, and
+  the logo and favicon inside the browser.
+- **macOS:** the boat on a dark ocean plate, on Apple's icon grid (824 of 1024, rounded corners, soft
+  shadow). **Windows and Linux:** the bare boat, which stays clear at 16 px. **Private windows:** the
+  one-colour boat on the same plate.
+- Its geometry and colours stay as approved. An icon may only add what a platform expects around it. On
+  sizes up to 32 px the hull sits a little lower, as BRAND_GUIDELINES describes.
+- **Inside the browser** the sailboat also takes the place of Firefox's logo and fox: empty lists, error
+  pages, Settings, side panels. Private windows show Firefox's older mask, which has no fox ears.
+- The build draws all of this from the three paths in the published hero (D-015), whose hash is checked. No
+  generated icon and no further copy of the mark is committed.
+- **Not changed by this decision:** the provenance and the trademark status of the mark are unresolved
+  (D-004, D-014, D-015). It must not be described as cleared, owned or independently made. The checks that
+  D-023 requires before a public release are still open.
+
+## D-025 · 2026-12-23 · Accepted (owner decision): Brizo Dark first, with Brizo Light
+Requested after the same test: no purple, brown or orange, no wallpaper in the window frame, ocean blue for
+every accent, and no empty bookmarks toolbar.
+- **How:** Firefox 161 draws its interface from named colour tokens. Brizo gives them new values in a
+  cascade layer of its own (`engine/gecko/theme/tokens.css`). A theme in the form of an add-on was not
+  used: it colours the toolbars, but not Settings, the New Tab page, dialogs and error pages, which would
+  have stayed purple.
+- **Dark first:** a new profile starts with the "Dark" button of the Themes page pressed. "Light" and
+  "Device" work as in Firefox. Existing profiles keep what they had.
+- **Accessibility:** Firefox's rules for high contrast and forced colours come after Brizo's layer and win.
+  `tests/test_theme.py` measures the contrast of text, buttons, links and focus rings in both modes.
+- **Frame:** solid. Windows' Mica and accent colours and Linux desktop colours are off by default.
+- **Bookmarks toolbar:** hidden in new profiles. Firefox shows it by itself after bookmarks were imported.
+- The smoke test of every build reads the final colours from the running browser and refuses it if one of
+  them is not in the palette.
+
+## D-026 · 2026-12-23 · Accepted (owner request): Signed updates from GitHub, in two separate channels
+The owner does not want to download every build by hand any more, and asked for "Check for Updates" inside the
+browser, automatic updates for the beta channel, and strictly separate `beta` and `stable` channels.
+- **How:** Firefox's own updater, with Brizo's keys, channel names and address. It checks a signature over the
+  whole file before it uses any of it, prepares a complete new copy, swaps it in at the next start, and goes
+  back if that fails. An updater of our own would be new code in the most sensitive place, and Sparkle and
+  similar projects cover only one of our two systems.
+- **Two channels, nothing in common.** `beta` and `stable` each have their own key, channel name inside the
+  signed file, address and version pattern (`0.1.0-beta.1`, `0.1.0`). The updater of one refuses a file of the
+  other. Every other build is a **test build without an updater**. Only macOS arm64 and Windows x64 get
+  updates for now.
+- **Hosting:** update files are attached to GitHub releases. A Beta is always a *pre-release* and never the
+  "latest release". Browsers read one small file per channel and system on the branch `updates`, which holds
+  nothing else. The address names only the channel and the system, and the request carries no cookies. GitHub
+  sees what every website sees: the IP address and the user agent.
+- **Never Mozilla's update server.** Firefox also asked it for lists of built-in add-ons and video plug-ins. The
+  first is switched off. For the second, Firefox's own built-in list with checksums is used.
+- **The key belongs to the owner.** RSA-4096, made on the owner's computer, kept as a secret of the GitHub
+  environment `beta` that only the branch `main` can use. Two steps of the release workflow see it. Only the
+  public certificate is in the repository. A second certificate can be built in, so that a key can be replaced
+  ([guide](../engine/gecko/update/README.md)).
+- **No way back to old versions.** The updater refuses a correctly signed file that is older than itself.
+  Firefox compares its own version only, so Brizo builds in a number that also contains Brizo's version.
+- **Proof before publishing.** On a Mac and on Windows, the real updater must refuse five kinds of wrong files
+  and turn an old copy into exactly the new app. (On Windows the old updater program stays in the folder
+  `tobedeleted` until the next update, because Windows cannot delete a running program.) Only then does the
+  workflow publish, and browsers see it last. Every rehearsal does the same with a freshly compiled updater and a
+  key that is gone afterwards.
+- Automatic checks are on in both channels, twice a day, and can be changed in Settings. For all of Gecko's other
+  decisions, Brizo stays a Firefox *Release*. Calling the build "beta" there would switch on telemetry.
+- **Limits:** without a paid certificate from Apple or Microsoft, the first installation still shows a warning,
+  and macOS may ask again for permissions such as the camera after an update, or want a permission before Brizo can
+  replace itself (App Management). A copy in a folder that the user cannot change has to be updated by hand.
+- **Not decided here:** a Beta on a public repository is a public release. D-023 (check of the name, and an owner
+  and legal decision) still has to happen before the first one.

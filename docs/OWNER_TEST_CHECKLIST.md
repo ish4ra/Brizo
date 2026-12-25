@@ -1,0 +1,142 @@
+# Test checklist for Brizo v0.1
+
+For the project owner, on the **M1 Mac** and the **Windows PC**. GitHub's checks have already started each
+build, opened websites and read its settings. They can't judge what a person sees and hears, or what
+macOS and Windows do with a downloaded app. **No platform counts as supported before this list was
+completed on a real device.**
+
+> These builds are for testing only. They are based on Firefox 161.0.1, which lacks Mozilla's newest
+> security fixes. Don't use them for banking or important accounts.
+
+There are two kinds of builds. A **test build** comes from GitHub Actions and never updates itself. A **Beta** comes
+from the project's Releases page and does. No Beta exists yet.
+
+## 1. Download
+
+**A Beta:** open [Releases](https://github.com/ish4ra/Brizo/releases), and download the `.dmg` (M1 Mac) or the `.zip`
+(Windows PC) of the newest pre-release, and `SHA256SUMS.txt`. The `.mar` files are for the updater. Go on with step 3.
+
+**A test build:**
+1. Open the build's page on GitHub (**Actions**), signed in. Continue only if it has a green check mark.
+2. Under **Artifacts**, download the package. GitHub keeps it for 30 days.
+
+   | Device | Artifact |
+   | --- | --- |
+   | M1 Mac | `brizo-<version>-gecko161.0.1-macos-arm64` |
+   | Windows PC | `brizo-<version>-gecko161.0.1-windows-x64` |
+
+   The version is `0.1.0-alpha` in the builds of 2026-12-23, and `0.1.0-beta.1` in the next ones. If the name ends in
+   `-DIAGNOSTIC-security-unverified`, or says `gecko161.0-` without the last `.1`, don't use it. The builds of Firefox
+   161.0 were refused.
+
+**Both:**
+
+3. Check that the download is complete, in the folder with the package and `SHA256SUMS.txt`:
+
+   Mac (Terminal). It has to say `OK` for the `.dmg`. For a Beta it also names files that you did not download:
+
+   ```bash
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+
+   Windows (PowerShell). The long number has to match the one in `SHA256SUMS.txt`:
+
+   ```powershell
+   Get-FileHash .\brizo-*-windows-x64.zip
+   ```
+
+## 2. Install and first start
+
+**M1 Mac**
+- [ ] Open the `.dmg`, drag **Brizo** to **Applications**, then open it there.
+- [ ] macOS says that Apple could not verify Brizo. That is expected, because the build has no Apple
+      certificate. Click **Done**, then **System Settings › Privacy & Security › Open Anyway**.
+- [ ] If macOS says that Brizo is **damaged**, stop and report it. That would be a mistake in the build.
+
+**Windows PC**
+- [ ] Right-click the inner `.zip` › **Extract All**. Open the folder `brizo`, then `brizo.exe`.
+- [ ] Windows says that it protected your PC. That is expected, because the build isn't signed. Click
+      **More info › Run anyway**.
+- [ ] If Windows blocks the app without that choice (Smart App Control), stop and report it.
+
+Leave the protections of macOS and Windows switched on.
+
+## 3. It is Brizo, and it leaves Firefox alone
+
+- [ ] The Dock or taskbar, the menus and the About window say **Brizo**, not Firefox or Nightly. The icon is the
+      sailboat: on a dark plate on the Mac, on its own on Windows.
+- [ ] No fox and no Firefox logo on any page: New Tab, Settings, `about:addons`, a private window, a wrong
+      address.
+- [ ] The About window shows the version of the download, and `161.0.1`. A test build says `(test build)` and offers no
+      update. A Beta says that it is on the **beta** update channel.
+- [ ] The window is dark slate, also behind the tabs: no colour of the wallpaper shines through. Everything that is
+      selected or active is blue, not purple, brown or orange. There is no empty bookmarks toolbar.
+- [ ] No welcome tour, and no question about the default browser.
+- [ ] Firefox and Brizo can run at the same time. Firefox still has its own bookmarks and settings.
+- [ ] `about:support` › **Profile Folder** opens a folder below
+      `~/Library/Application Support/Brizo` (Mac) or `%APPDATA%\Brizo\Brizo` (Windows).
+
+## 4. Protection
+
+- [ ] `about:support`: **Fission Windows** says *Enabled by default*. **Enterprise Policies** says *Active*.
+      Under **Sandbox**, both levels of the content process are 3 (Mac) or 9 (Windows).
+- [ ] `about:policies` lists `DisableTelemetry` as `true`, and in a test build also `DisableAppUpdate`.
+- [ ] `about:config`: `xpinstall.signatures.required` is `true`, and `toolkit.telemetry.enabled` is `false`.
+- [ ] **Settings › Privacy and security** shows **Strict**. (It also says that your organization manages the
+      browser. That is Firefox's text for any browser with built-in rules.)
+- [ ] `https://expired.badssl.com` shows a warning instead of the page. `https://example.com` opens normally.
+- [ ] After a minute, `about:addons` lists **uBlock Origin**, switched on. A page with many ads shows few or
+      none, and the number on uBlock Origin's button grows.
+- [ ] Switch off the internet and start Brizo again: it starts normally.
+
+## 5. Everyday use
+
+- [ ] Open, move and close many tabs and windows. Open a private window.
+- [ ] A bookmark, the history and a changed setting are still there after a restart.
+- [ ] Download a file. Open a PDF. Print a page.
+- [ ] Play a video with sound, also in full screen. (Paid streaming services may refuse to play. They only
+      accept browsers that they know.)
+- [ ] Let a website use the camera and the microphone. The browser asks first, and macOS asks as well.
+- [ ] Browser menus are dark and easy to read. The light theme works too (`about:addons` › **Themes**).
+- [ ] Type special characters of your language. Copy and paste between Brizo and another app.
+- [ ] Let the computer sleep and wake it up. Brizo goes on normally.
+- [ ] Open the same 10 pages in Brizo and, after closing it, in Firefox. Wait 5 minutes and note the memory of
+      each (Activity Monitor or Task Manager, all processes of the browser together).
+
+## 6. Updates (only a Beta)
+
+- [ ] **Help › Check for Updates** (also in the menu ☰ › **Help**) says that Brizo is up to date.
+- [ ] When the next Beta is out, start the older one and choose **Check for Updates**. It finds the new version, loads it
+      and offers to restart. After the restart, the About window shows the new version. Bookmarks, settings, open tabs
+      and uBlock Origin are still there.
+- [ ] Mac: the updated app also starts from **Applications**, without a new warning. macOS may say that Brizo was
+      prevented from changing apps, because the project has no Apple certificate. Then allow Brizo under **System
+      Settings › Privacy & Security › App Management** and try again. Write down whether that happened, and whether
+      macOS asks again for the camera or the microphone.
+- [ ] Windows: the update needs no administrator, and Windows shows no new warning.
+- [ ] **Settings › About Brizo** offers a choice between automatic and manual installation.
+- [ ] Without internet, **Check for Updates** says that it failed, and Brizo goes on normally.
+- [ ] Left open for a day, an older Beta finds the update by itself.
+
+## 7. Remove it
+
+Delete the app or its folder. Brizo's data is in the folder named in section 3, and in
+`~/Library/Caches/Brizo` (Mac) or `%LOCALAPPDATA%\Brizo` (Windows).
+
+## Results
+
+| | M1 Mac | Windows PC |
+| --- | --- | --- |
+| Date | | |
+| Version of macOS or Windows | | |
+| Link to the build | | |
+| Section 2: starts | | |
+| Section 3: identity | | |
+| Section 4: protection | | |
+| Section 5: everyday use | | |
+| Section 6: updates | | |
+| Memory with 10 pages, Brizo / Firefox | | |
+| Problems | | |
+
+For a problem, note what you did, what happened and what you expected, with a picture of the screen.
+`about:support` › **Copy text to clipboard** has useful details. Look through them before you post them publicly.

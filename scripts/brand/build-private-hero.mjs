@@ -1,16 +1,19 @@
 #!/usr/bin/env node
-// Build the PRIVATE sailing-logo README hero for owner review.
+// Build the sailing-logo README hero.
 //
-//   node build-private-hero.mjs [--version v2]
+//   node build-private-hero.mjs [--version v2]   PRIVATE review build
+//   node build-private-hero.mjs --public         public hero (D-015)
 //
-// Reads the private logo master (branding-private/source/brizo-mark.svg) and
-// writes ONLY into git-ignored branding-private/hero-<version>/. This file
-// contains no logo geometry. While logo provenance is unresolved
-// (docs/BRAND_PROVENANCE.md) the output must not be committed or published.
+// Private mode reads the logo master (branding-private/source/brizo-mark.svg)
+// and writes ONLY into git-ignored branding-private/hero-<version>/. While logo
+// provenance is unresolved (docs/BRAND_PROVENANCE.md) that output must not be
+// committed or published.
 //
-// When the owner confirms usage rights, publishing is a deliberate, reviewed
-// change: run the same hero() with the boat renderer from build-readme-assets
-// and update validate.mjs's leak check accordingly. Never bypass the check.
+// Public mode rewrites exactly the files whitelisted by D-015. If the private
+// master is absent (CI, fresh clones), it reuses the boat geometry already
+// published in those same files, so text-only changes such as the tagline stay
+// reproducible without widening the whitelist. This file contains no logo
+// geometry. Never bypass the leak check in validate.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { PALETTE, REPO, renderPNG, svgBBox, write, fmt } from './lib.mjs';
@@ -24,15 +27,36 @@ const PUBLIC = process.argv.includes('--public');
 const SRC = path.join(REPO, 'branding-private/source/brizo-mark.svg');
 const OUT = path.join(REPO, 'branding-private', `hero-${version}`);
 
-if (!fs.existsSync(SRC)) {
+const PUBLISHED = ['light', 'dark'].map((t) => path.join(REPO, 'assets/readme', `hero-${t}.svg`));
+
+/** Geometry from the private master: three paths with fixed ids. */
+function fromMaster() {
+  const svg = fs.readFileSync(SRC, 'utf8');
+  const get = (id) => svg.match(new RegExp(`id="${id}"[^>]*\\sd="([^"]+)"`))[1];
+  return { rear: get('rear-sail'), front: get('front-sail'), hull: get('hull') };
+}
+
+/** Geometry already published in the D-015 hero files (both must agree). */
+function fromPublished() {
+  const boats = PUBLISHED.map((f) => {
+    const group = fs.readFileSync(f, 'utf8').match(/<g class="rock"><g transform="[^"]+">(.*?)<\/g><\/g>/s)?.[1] ?? '';
+    const d = (fill) => group.match(new RegExp(`<path fill="${fill}" d="([^"]+)"/>`))?.[1];
+    return { rear: d(PALETTE.lightSail), front: d(PALETTE.primary), hull: d(PALETTE.deepOcean) };
+  });
+  const [a, b] = boats;
+  if (!a.rear || !a.front || !a.hull || JSON.stringify(a) !== JSON.stringify(b)) {
+    console.error('The published hero files do not contain one consistent boat; restore the private master.');
+    process.exit(1);
+  }
+  return a;
+}
+
+if (!fs.existsSync(SRC) && !PUBLIC) {
   console.error('Missing private master branding-private/source/brizo-mark.svg.');
   console.error('Restore it from brizo-brand-review-v1.zip (source/) — see docs/DEVELOPMENT_STATE.md.');
   process.exit(1);
 }
-
-const svg = fs.readFileSync(SRC, 'utf8');
-const get = (id) => svg.match(new RegExp(`id="${id}"[^>]*\\sd="([^"]+)"`))[1];
-const m = { rear: get('rear-sail'), front: get('front-sail'), hull: get('hull') };
+const m = fs.existsSync(SRC) ? fromMaster() : fromPublished();
 const bb = svgBBox(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -200 1200 1300"><path d="${m.rear}"/><path d="${m.front}"/><path d="${m.hull}"/></svg>`);
 
 // Exact approved fills; geometry untouched (uniform scale + translate only).

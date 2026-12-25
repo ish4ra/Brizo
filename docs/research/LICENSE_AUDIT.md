@@ -2,6 +2,9 @@
 
 Verified 2026-11-25. Labels and IDs: [SOURCES.md](SOURCES.md). Not legal advice.
 
+> **Update 2026-12-22:** the owner chose **MPL-2.0** ([D-021](../DECISIONS.md)). Current notices:
+> [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
+
 ## 1. Upstream and component licences
 
 | Component | Licence | Evidence | Obligation summary |
@@ -22,7 +25,7 @@ Verified 2026-11-25. Labels and IDs: [SOURCES.md](SOURCES.md). Not legal advice.
 
 ## 2. Recommendation for Brizo's own code
 
-**Recommend: MPL-2.0** (not applied; needs owner approval, per D-005).
+**Recommend: MPL-2.0** (not applied at the time of writing; adopted later as D-021).
 
 - Same licence as the recommended Gecko base, so no friction when code moves
   between Brizo patches and upstream files.

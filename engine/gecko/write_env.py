@@ -3,7 +3,8 @@
 import hashlib, json, os, sys
 d, runner, src_sha, outcome = sys.argv[1:5]
 pkg = sys.argv[5] if len(sys.argv) > 5 else ""
-info = {"firefox_version": os.environ.get("FIREFOX_VERSION"), "runner": runner,
+info = {"brizo_version": os.environ.get("BRIZO_BRAND_VERSION"),
+        "firefox_version": os.environ.get("FIREFOX_VERSION"), "runner": runner,
         "image": os.environ.get("ImageOS"), "image_version": os.environ.get("ImageVersion"),
         "source_sha256": src_sha, "compile_outcome": outcome}
 if pkg and os.path.exists(pkg):

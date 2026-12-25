@@ -1,0 +1,6 @@
+# A browser that updates itself: Firefox's own updater program, with Brizo's keys, channel and
+# address (see updates.py). It is built by default, and always checks signatures: the option that
+# would switch that off must never be used here. The updater accepts exactly one channel. An empty
+# list would mean that it accepts any.
+export MAR_CHANNEL_ID=@MAR_CHANNEL_ID@
+export ACCEPTED_MAR_CHANNEL_IDS=@MAR_CHANNEL_ID@

@@ -1,5 +1,0 @@
-Touch this file to start the windows Gecko experiment build (see docs/DEVELOPMENT_STATE.md).
-windows attempt 1 requested 2026-11-25T14:45:03Z: staged build, MozillaBuild + runner VS/SDK, acceptance gate
-windows attempt 2 requested 2026-12-12T10:32:23Z: exact package selection (collect fix), actions pinned by SHA; build config unchanged
-windows attempt 3 requested 2026-12-12T12:49:01Z: budget.sh replaces MSYS2 timeout (fork failure on image 20261207.335.1); collect fix; build config unchanged
-windows attempt 4 requested 2026-12-12T15:22:33Z: post-package steps in Python (win_package.py; no unzip on image 20261207.335.1); budget.sh and build config unchanged

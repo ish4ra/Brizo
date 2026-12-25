@@ -1,0 +1,107 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Brizo's colours, dark and light. brizo_theme.py adds these rules, without the comments, to the end
+ * of Firefox's tokens-shared.css, which every window and every page of the browser loads.
+ *
+ * The layer "tokens-downstream" comes after all of Firefox's own colours and before its high contrast
+ * rules, so people who need high contrast keep it. Firefox draws with three colour families: violet
+ * for buttons, links and focus rings, a greyed violet for text and icons, and grey for surfaces.
+ * Each step below replaces the step with the same number. The roles, and with them the contrast
+ * that Mozilla checked for each pair, stay as they are: step 50 is the accent on light surfaces and
+ * step 30 the accent on dark ones. tests/test_theme.py measures the pairs again. */
+
+:root,
+:host(.anonymous-content-host) {
+  @layer tokens-downstream {
+    /* Ocean: Brizo's three brand blues, with lighter and darker steps around them. */
+    --color-violet-0: #eef7fd;
+    --color-violet-10: #d6ebf9;
+    --color-violet-20: #a9d6f3;
+    --color-violet-30: #6fbceb; /* Light Sail Blue */
+    --color-violet-40: #1684d1; /* Primary Blue */
+    --color-violet-50: #174ea4; /* Deep Ocean Blue */
+    --color-violet-60: #133f85;
+    --color-violet-70: #113163;
+    --color-violet-80: #0e2347;
+    --color-violet-90: #0b1830;
+    --color-violet-100: #0a152a;
+    --color-violet-110: #081122;
+
+    /* Mist: text and icons. */
+    --color-violet-desaturated-0: #f4f8fc;
+    --color-violet-desaturated-10: #dfe8f2;
+    --color-violet-desaturated-20: #c5d3e3;
+    --color-violet-desaturated-30: #a9b8cc;
+    --color-violet-desaturated-40: #8194ac;
+    --color-violet-desaturated-50: #53677f;
+    --color-violet-desaturated-60: #3d5069;
+    --color-violet-desaturated-70: #263853;
+    --color-violet-desaturated-80: #16233a;
+    --color-violet-desaturated-90: #0f172a;
+
+    /* Slate: surfaces and borders. */
+    --color-gray-0: #fafcfe;
+    --color-gray-05: #f4f8fc;
+    --color-gray-10: #ebf1f8;
+    --color-gray-15: #e2ebf5;
+    --color-gray-20: #d8e5f3;
+    --color-gray-25: #c7d6e6;
+    --color-gray-30: #b4c4d6;
+    --color-gray-35: #9fb0c4;
+    --color-gray-40: #8a9bb0;
+    --color-gray-45: #6f8299;
+    --color-gray-50: #586a81;
+    --color-gray-55: #42536b;
+    --color-gray-60: #2c3c56;
+    --color-gray-65: #1f2d46;
+    --color-gray-70: #17233a;
+    --color-gray-75: #131d31;
+    --color-gray-80: #0f1829;
+    --color-gray-85: #0b1220;
+    --color-gray-90: #080d18;
+    --color-gray-100: #0f172a;
+
+    /* What the pointer is on: a light tint. Firefox fills it with half of the accent colour. */
+    --button-background-color-hover: light-dark(rgba(23, 78, 164, 0.1), rgba(169, 184, 204, 0.16));
+    --button-background-color-active: light-dark(rgba(23, 78, 164, 0.18), rgba(169, 184, 204, 0.26));
+
+    /* Dots and badges that ask for attention are green in Firefox. */
+    --color-accent-attention: light-dark(var(--color-violet-40), var(--color-violet-30));
+  }
+}
+
+/* The browser window. Firefox mixes these from fixed values that are not part of a family. They do
+ * not apply to themes that the user installs. */
+:root:is([theme-in-app], :not([lwtheme])),
+:host(.anonymous-content-host) {
+  @layer tokens-downstream {
+    @media not ((forced-colors) or (-moz-native-theme)) {
+      /* One calm surface behind tabs and toolbars, without a gradient. */
+      --toolbox-background-gradient: image(transparent);
+      --toolbox-background-gradient-leading: transparent;
+      --toolbox-background-gradient-trailing: transparent;
+      --toolbox-background-color: light-dark(#e4ecf6, var(--color-gray-80));
+      --toolbar-background-color: light-dark(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.02));
+
+      --toolbar-field-background-color: light-dark(rgba(255, 255, 255, 0.8), var(--color-gray-70));
+      --toolbar-field-border-color: light-dark(var(--color-gray-20), var(--color-gray-60));
+
+      --toolbarbutton-background-color-hover: light-dark(rgba(23, 78, 164, 0.1), rgba(169, 184, 204, 0.16));
+      --toolbarbutton-background-color-active: light-dark(rgba(23, 78, 164, 0.18), rgba(169, 184, 204, 0.26));
+
+      /* The selected tab, menus and panels stand out from that surface by being a step lighter. */
+      --background-color-box: light-dark(var(--color-white), var(--color-gray-70));
+      --table-background-color: light-dark(var(--color-gray-05), var(--color-gray-75));
+
+      --sidebar-background-color: light-dark(var(--color-gray-05), var(--color-gray-80));
+      --sidebar-text-color: var(--text-color);
+
+      --urlbar-box-background-color-active: light-dark(rgba(83, 103, 127, 0.5), rgba(169, 184, 204, 0.5));
+      --urlbarview-background-color-hover: light-dark(rgba(23, 78, 164, 0.08), rgba(111, 188, 235, 0.12));
+      --urlbarview-background-color-selected: light-dark(rgba(23, 78, 164, 0.14), rgba(111, 188, 235, 0.22));
+      --urlbarview-text-color-secondary: light-dark(#475569, #a9b8cc);
+    }
+  }
+}

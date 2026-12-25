@@ -1,7 +1,7 @@
-# Gecko Build Experiment: Measured Results (Task 003)
+# Gecko Build Experiment: Measured Results (Tasks 003 and 004)
 
 Firefox **161.0** (`FIREFOX_161_0_RELEASE`), unmodified and unbranded, on standard free
-GitHub-hosted runners. Method: [`engine/gecko/README.md`](../../engine/gecko/README.md).
+GitHub-hosted runners. The builds of **Brizo** itself are at the end: [the first two](#task-004-the-first-brizo-builds-2026-12-22), which were refused, and [the second two](#task-004-the-second-brizo-builds-accepted-2026-12-23), which were accepted. The [last chapter](#task-004-updates-and-the-new-look-tried-without-a-full-build-2026-12-23) shows what was tried without a build. Method: [`engine/gecko/README.md`](../../engine/gecko/README.md).
 Every number below comes from the cited job log (attempts 1–2 checked on 2026-11-25; the
 final retries Linux #3, macOS #2 and Windows #1 checked on 2026-12-12 from their job logs and
 run annotations via the GitHub API).
@@ -9,8 +9,29 @@ A green step is never taken as proof: compile, package, runtime and security out
 recorded separately.
 
 > **Verification levels.** "CI-verified" means an automated check passed on a GitHub-hosted
-> runner. **No build has been tested on a physical device yet (0 device tests).** No platform
-> is "supported".
+> runner. One build has also been tried on a physical device: the owner started the second macOS build of
+> Brizo on an M1 Mac ([what was seen](#first-test-on-a-real-computer-m1-mac)). That was a first look and not the
+> complete checklist, so no platform is "supported".
+
+## Corrections (2026-12-22, Task 004)
+
+A second reading of the raw job logs showed that some statements in this report were wrong. They
+are corrected below, and marked "corrected".
+
+- **sccache did run on macOS #2 and Windows #1.** The report said "0 compile requests". That number
+  came from the report that `sccache-action` prints at the end of a job. By then the workflow had
+  stopped the sccache server, and without one, sccache reports only zeros. The statistics
+  taken before the stop say 5,206 executed requests on macOS and 951 on Windows, all without a hit.
+- **Why macOS got nothing out of the cache:** the runs started with an empty cache folder, and the
+  folder was kept only if a stage did *not* finish. The workflows now save it after every build.
+- **Windows sends only 951 of roughly 5,000 compiles through sccache**, in #1, #3 and #4 alike. The
+  earlier logs left out sccache's list of reasons. The first Brizo build logged it; see
+  [the cause](#the-compiler-cache).
+- **"code has no resources but signature indicates they must be present"** was printed by `spctl`
+  (Gatekeeper), not by `codesign`. The app as a whole had never been signed, only its programs.
+- **The action versions could be checked after all**, against the official repositories' tags:
+  `checkout` v4.4.0, `setup-python` v5.6.0, `upload-artifact` v4.6.2, `download-artifact` v4.3.0,
+  `sccache-action` v0.0.9.
 
 ## Summary
 
@@ -157,15 +178,15 @@ commit SHAs GitHub resolved for these runs (now pinned in the workflows, see bel
 | Runner | `macos-latest` (image macos-26-arm64 20261117.0516.1). The job reported **14.0 GiB RAM** and a peak 1-minute load of 44.59. The probe and macOS #1 measured **3 CPU / 7.0 GiB** on the same label. **Hardware under `macos-latest` varied between runs; the cause is unverified.** Job 14:45:11 → 15:27:27 UTC |
 | Step times | fetch/verify 112 s · configure 84 s · **compile 2214 s (stage 1 finished; stages 2–3 skipped)** · package 23 s · smoke 15 s |
 | Peak RAM / swap / disk | 8.85 GiB / 0 GiB / 11.8 GiB (minimum free 81.3 GiB) |
-| sccache | **0 compile requests**: the compiler wrapper was not used. The stage-to-stage cache handoff is therefore **untested**. Cause not investigated |
+| sccache (corrected) | 5,206 compile requests executed, 0% hits, 0 write errors; cache folder 1.3 GB (sccache counts 935 MiB). Stage 1 finished, so the stage-to-stage cache handoff is **untested** |
 | Package | `brizo-gecko-experiment-161.0-macos-arm64.dmg`, 108,874,452 B, sha256 `bf6f2393b52db91015c583c383a79312ceaa262af3b233a033070d7074c17a5b` |
-| Signature | ad-hoc, linker-signed (`flags=0x20002(adhoc,linker-signed)`, no TeamIdentifier). `codesign` printed: *"code has no resources but signature indicates they must be present"*. Not Developer ID signed, not notarised |
+| Signature | ad-hoc, linker-signed (`flags=0x20002(adhoc,linker-signed)`, no TeamIdentifier). `spctl` (corrected; not `codesign`) printed: *"code has no resources but signature indicates they must be present"*. Not Developer ID signed, not notarised |
 | Smoke + security (10 checks, 0 failed) | launch (arm64) ✅ · HTTPS ✅ · expired certificate rejected ✅ · tabs ✅ · about:preferences / about:addons ✅ · content sandbox level 3 configured / 3 effective ✅. **The macOS sandbox evidence is Firefox's own report only**; no per-process Seatbelt check was made |
 
 Interpretation: a cold macOS arm64 build **can** finish in one free job **when the runner has
 ~14 GiB**, but macOS #1 on a 3 CPU / 7 GiB runner timed out at ≈ 55%. A pipeline must not
-assume the faster hardware: the staged fallback stays, and its cache handoff must be fixed and
-proven before it can be relied on.
+assume the faster hardware: the staged fallback stays, and its cache handoff must be proven
+before it can be relied on.
 
 ### Windows x64 #1: compiled and packaged; package collection bug (NOT accepted)
 
@@ -174,7 +195,7 @@ proven before it can be relied on.
 | Runner | `windows-latest`, 15.99 GiB RAM; MozillaBuild with the runner's installed VS 2026 / Windows SDK (no repackaged `vs`); job 14:45:11 → 17:25:47 UTC |
 | Step times | fetch/verify 180 s · configure 256 s · **compile 8892 s (stage 1 finished)** · package 150 s |
 | Peak RAM / swap / disk | 8.99 GiB / 3.9 GiB / 20.4 GiB used (minimum free 129.6 GiB) |
-| sccache | 0 compile requests (wrapper not used; cause not investigated) |
+| sccache (corrected) | 951 compile requests executed, 0% hits, 0 write errors; cache folder 916 MB |
 | mach package | exit 0; mach printed `Created package: …/dist/firefox-161.0.en-US.win64.zip` and built the NSIS installer |
 | Collect step | `ls dist/firefox-*.zip \| head -1` picked a **264,367 B** zip that is not the browser package. Windows #3's `dist-zips` listing identified it as `firefox-161.0.en-US.win64.xpt_artifacts.zip` (264,367 B); the real package `firefox-161.0.en-US.win64.zip` was 141,035,945 B |
 | Smoke | `FileNotFoundError` launching `firefox/firefox.exe`, so the security gate **did not run**. Acceptance gate: **NOT accepted** |
@@ -227,7 +248,8 @@ Windows and only if the budget runs out (Windows #1 compiled in 148 min of 285),
 **untested**. Linux and macOS are unchanged (Linux uses Ubuntu's `timeout`; macOS does not
 use `timeout`).
 
-Two further problems that this run exposed (not fixed, recorded for follow-up):
+Two further problems that this run exposed (both fixed in Task 004: a stage now reports `done`,
+`continue` or `failed`, and only `continue` starts the next one):
 - A compile failure that is **not** a budget overrun still chains stages 2 and 3, which repeat
   the same failure (≈ 16 extra runner minutes here, potentially hours for a real compile error).
 - The stage jobs show green (✅) because the Compile step uses `continue-on-error`, and the
@@ -242,7 +264,7 @@ Run [48976165836](https://github.com/ish4ra/Brizo/actions/runs/48976165836), com
 | --- | --- |
 | Step times | fetch/verify 104 s · configure 183 s · **compile 5392 s (exit 0; `budget.sh` worked)** · package 138 s (exit 0) |
 | Peak RAM / swap / disk | 10.26 GiB (of 15.99) / 2.75 GiB / 16.5 GiB used (minimum free 203.5 GiB) |
-| sccache | 951 compile requests executed, 0% hits (the first Windows run where the wrapper was used at all) |
+| sccache (corrected) | 951 compile requests executed, 0% hits (the same number as in #1 and #4) |
 | dist/*.zip | `firefox-161.0.en-US.win64.xpt_artifacts.zip` 264,367 B and `firefox-161.0.en-US.win64.zip` **141,035,945 B**. mach reported the latter; the exact-name selection chose it correctly |
 | Collect step | stopped at `unzip -Z1`: `D:\a\_temp\f8877c8b-….sh: line 15: unzip: command not found`, then `Process completed with exit code 127` |
 | Gate | package (collect) failure, smoke skipped, security gate not run: **ACCEPTED False**. The `result` job reported `A stage failed its acceptance gate` |
@@ -296,7 +318,7 @@ per-process check of Windows sandbox tokens or integrity levels was made. Compil
 | # | Condition | Status |
 | --- | --- | --- |
 | C1 | Linux opt build < 5.5 h, peak RAM < 15 GiB, disk fits | **Met in CI** (Linux #3: 1 h 26 m compile; 14.76 GiB RAM, but only with 10.93 GiB swap) |
-| C2 | Warm-cache rebuild clearly faster | **Not measured.** sccache hit rates were 2% (Linux #3) and 0 requests (macOS #2, Windows #1) |
+| C2 | Warm-cache rebuild clearly faster | **Not measured.** The sccache hit rate was 2% on Linux #3. macOS #2 and Windows #1, #3 and #4 started with an empty cache (corrected) |
 | C3 | macOS arm64 app launches on `macos-latest` | **Met in CI with a native build** (not the Linux cross-build C3 describes) |
 | C4 | Windows x64 build launches on `windows-latest` | **Met in CI with a native build** (Windows #4: ACCEPTED, 10/10 checks, sandbox level 9/9; not a Linux cross-build) |
 
@@ -305,8 +327,179 @@ per-process check of Windows sandbox tokens or integrity levels was made. Compil
 - Third-party actions in the Gecko workflows are pinned to full commit SHAs. Source of each SHA:
   the `Download action repository '…' (SHA:…)` lines in the job logs of runs 45637464100,
   45637464458 and 45637464606, identical across all three. These are exactly the action versions
-  that produced the results above. The exact patch-version tag for each SHA could **not** be
-  cross-checked in the action repositories (this session's GitHub API access is limited to
-  `ish4ra/Brizo`); the comments therefore name only the major tag.
+  that produced the results above. The exact versions were checked later (see Corrections).
 - Committed Python bytecode (`engine/gecko/__pycache__/*.pyc`) removed; `__pycache__/` and
   `*.pyc` are now git-ignored.
+
+## Task 004: the first Brizo builds (2026-12-22)
+
+Commit `af75ac3`, Firefox 161.0 with Brizo's patches, branding and defaults. Both builds compiled, were
+packaged and started, and both were **refused by the acceptance gate**, for the same single reason.
+
+| | Windows x64 [51132204090](https://github.com/ish4ra/Brizo/actions/runs/51132204090) | macOS arm64 [51132445674](https://github.com/ish4ra/Brizo/actions/runs/51132445674) |
+| --- | --- | --- |
+| Fetch and verify / configure | 146 s / 216 s | 146 s / 114 s |
+| **Compile** (stage 1, exit 0) | **6154 s** (1 h 43 m) | **6258 s** (1 h 44 m) |
+| Package / smoke test | 158 s / 45 s | 41 s + 58 s for signing and disk image / 38 s |
+| Memory: total, peak, swap | 15.99, 9.51, 2.85 GiB | 7.0, 5.81, 0.83 GiB |
+| Compiler cache | 840 requests, 0 hits, 830 misses. 4,570 calls not cacheable | 4,961 requests, 85 hits, 4,854 misses. 268 calls not cacheable |
+| Package | `brizo-0.1.0-alpha-gecko161.0-windows-x64.zip`, 136,885,030 B, sha256 `c0cc62894507b7918f7eb62e265070187c3c9c5b9e4394650c52237b4e5dbb22` | `brizo-0.1.0-alpha-gecko161.0-macos-arm64.dmg`, 100,468,666 B, sha256 `feac8e4dd98e618391fa013ab054aa1d05c91e799eb7fcebe67412c87b97a2d0` |
+| Signature | none | whole app, ad hoc, valid: 21 programs and libraries, all with the hardened runtime |
+| Checks | 19 of 20 passed | 19 of 20 passed |
+| Security gate | **pass** (content sandbox level 9) | **pass** (content sandbox level 3) |
+| uBlock Origin | version 1.78.0, installed itself and active | the same |
+| Acceptance gate | **NOT accepted** | **NOT accepted** |
+
+The macOS build ran on a machine with 7 GiB of memory, like macOS #1, which had not finished within 290
+minutes. GitHub had no free macOS machine at first, so this was the second attempt.
+
+### Why the gate refused them
+
+`default_settings`: `toolkit.telemetry.enabled is True, not False`. Nobody had asked for that. Firefox sets
+this preference itself at every start, and locks it: on for test versions, and also on for builds that a
+Firefox developer makes on their own computer. It recognises those by the update channel, which is
+`default` unless a build says otherwise. Mozilla's own Firefox, which stands in for Brizo in rehearsals, has
+the channel `release`, so no rehearsal could show it.
+
+**No data was sent.** Firefox only sends telemetry from Mozilla's official builds, the upload setting was off
+and locked, and the newer part of the telemetry code is compiled without its upload function. The browser
+would have recorded extended measurements in its own memory, though, which is not what Brizo promises.
+
+**Fixed:** `--enable-update-channel=release`. The search for other traces of a developer's build found three
+more, also fixed: remote debugging and output to the terminal were on by default, and the File menu had a
+"Restart (Developer)" command. The smoke test now checks the channel and the menu as well.
+
+### The compiler cache
+
+sccache listed 4,406 calls on Windows as "multiple input files". Firefox's configure passes the folders of
+Visual Studio and the Windows SDK as separate words (`-vctoolsdir <folder>`). sccache 0.21.0 doesn't know
+these flags and takes each folder for one more source file. Reproduced on Linux with `clang-cl` 18: separate
+words are never cached, joined ones (`-vctoolsdir<folder>`) are, and the machine code is identical. Patch 0005
+joins them. Firefox's own configure tests still pass with it, once they are told about the new spelling.
+
+## Task 004: the second Brizo builds, accepted (2026-12-23)
+
+Commit `2bb0db3`, Firefox **161.0.1** with Brizo's patches, branding and defaults. Both builds passed all
+**21 of 21** checks and the security gate, and the acceptance gate accepted both.
+
+| | Windows x64 [51199235264](https://github.com/ish4ra/Brizo/actions/runs/51199235264) | macOS arm64 [51199238783](https://github.com/ish4ra/Brizo/actions/runs/51199238783) |
+| --- | --- | --- |
+| Fetch and verify / prepare / configure | 143 s / 2 s / 216 s | 191 s / 2 s / 138 s |
+| **Compile** (stage 1, exit 0) | **6547 s** (1 h 49 m) | **5699 s** (1 h 35 m) |
+| Package / smoke test | 147 s / 54 s | 73 s with signing and disk image / 33 s |
+| Memory: total, peak, swap | 15.99, 8.98, 3.17 GiB | 7.0, 5.81, 0.81 GiB |
+| Compiler cache | 5,246 requests, 72 hits, 5,141 misses. 164 calls not cacheable | 4,961 requests, 2,729 hits (55.3 %), 2,210 misses. 268 calls not cacheable |
+| Package | `brizo-0.1.0-alpha-gecko161.0.1-windows-x64.zip`, 136,815,329 B, sha256 `e5238020c881e31ef31501392575ec7a8d486f9f143feffc6bce1acdf06d3048` | `brizo-0.1.0-alpha-gecko161.0.1-macos-arm64.dmg`, 100,463,114 B, sha256 `446166b9b9da62f624284e3c61f89417d2d16601350c8766f11097d9d088e82c` |
+| Signature | none | whole app, ad hoc, valid: 21 programs and libraries, all with the hardened runtime |
+| Checks | **21 of 21 passed** | **21 of 21 passed** |
+| Security gate | **pass** (content sandbox level 9) | **pass** (content sandbox level 3) |
+| uBlock Origin | version 1.78.0, installed itself and active | the same |
+| Acceptance gate | **ACCEPTED** | **ACCEPTED** |
+| Artifact | 17615905832, kept until 2027-01-22 | 17616251320, kept until 2027-01-22 |
+
+The macOS build is the second attempt of its run: GitHub had no free machine for the first one.
+
+- **The fix for the refused builds holds.** `default_settings` and `release_build` passed on both platforms.
+- **Patch 0005 works in a real Windows build.** Calls that sccache could not cache fell from 4,570 to 164, and
+  "multiple input files" is gone from its list of reasons. This build filled the cache, so the next one is the
+  first that can profit from it.
+- **macOS got 55 % of its compiles from the cache** of the build before and took 9 minutes less, although it moved
+  from Firefox 161.0 to 161.0.1.
+
+### First test on a real computer (M1 Mac)
+
+On 2026-12-23 the owner installed the macOS package on an Apple Silicon M1 Mac and sent screenshots. This is the
+first test of any Brizo build on a physical device.
+
+| Seen | |
+| --- | --- |
+| Installs, and opens after the usual Gatekeeper confirmation. No "damaged" message | works |
+| Own profile, separate from Firefox | works |
+| Name "Brizo" in the browser | works |
+| uBlock Origin installed itself and is active in the toolbar on the first start | works |
+| Icon: blue diamond placeholder | **rejected by the owner** |
+| Purple to brown bar at the top, orange border of the active tab, lavender focus ring and buttons | **rejected by the owner** |
+| Empty bookmarks toolbar with "Import bookmarks…" | **rejected by the owner** |
+
+Not reported yet: the version of macOS and the rest of the [checklist](../OWNER_TEST_CHECKLIST.md). The Windows
+package has not been tried on a real PC. So no platform is "supported".
+
+**Where the colours came from.** Not from the wallpaper: on macOS, Firefox only lets the desktop shine through
+with its *native* theme, and that is off there by default (`browser.theme.native-theme`), so Brizo's window was
+opaque. It is the design of Firefox 161 itself, called "Nova" in the source code (`browser.nova.enabled`). The
+built-in dark theme has no colours of its own, it only says "dark". Nova then paints
+`linear-gradient(96deg, #3e315f 50 %, #701c07 50 %)` over the bar (`--toolbox-background-gradient`), draws the active
+tab with a border from `#b89cff` to `#ff9565` (`--tab-border-color-accent`), and uses the same violet
+(`--color-accent-primary`) for the focus ring, the buttons and the new tab page.
+
+## Task 004: updates and the new look, tried without a full build (2026-12-23)
+
+No Brizo build has the new look or the updater yet, because the first one with an updater needs the owner's signing
+key. This is what could be tried without it.
+
+### The look
+
+Every file of the interface that Brizo changes (163 files) was put into Mozilla's Firefox 161.0.1 for Linux, to look at it
+and to run the smoke test. 18 of its 24 checks passed. The other six cannot pass there: three need the internet, and three
+look for a name that is compiled into the program. To see whether a build would contain the same files, Firefox's own build system processed the
+prepared source with `mach build faster`, which does everything except compiled code. It ended without an error or a
+warning, and **all 163 files were the same, byte for byte**.
+
+Some of Brizo's changes exist only on Windows, and only a full build gets to them. They were tried here with the tools
+that such a build uses, so that a slip doesn't end it after two hours:
+
+| Change | Tried with | Result |
+| --- | --- | --- |
+| Colours and dark mode of the window that Windows shows while Brizo starts (theme and patch 0006) | Clang 19 with the headers of Firefox 161.0.1, only the changed sections | compiles |
+| All eight icon files (`.ico`) | `llvm-rc`, the resource compiler | accepted |
+| Name, icon and pictures in the uninstaller | Firefox's own scripts and NSIS 3.09 | the program is made |
+
+Whether the icons look right on macOS and Windows can only be seen in a build for those systems.
+
+### The updater
+
+The second stage of a rehearsal now compiles Brizo's own updater, with a signing key that exists for that run only.
+`prove_update.py` then offers it five wrong update files and the right one, in the way the browser does.
+
+| Where | Commit | Certificate format | Configure | Compile the updater | Update file | Five wrong files | The right file |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Linux x64, by hand | `56e75cd` | 1 | 32 s | 124 s | 52 files, 106.6 MB | refused | **installed, every file identical** |
+| Windows x64, [51403994779](https://github.com/ish4ra/Brizo/actions/runs/51403994779) | `0da2319` | 3 | 251 s | 241 s | 76 files, 103.8 MB | refused | installed, but one old file stayed behind |
+| Windows x64, [51410489739](https://github.com/ish4ra/Brizo/actions/runs/51410489739) | `56e75cd` | 3 | 269 s | 183 s | 76 files, 103.8 MB | refused | **installed, every file identical** |
+| Windows x64, [51415960129](https://github.com/ish4ra/Brizo/actions/runs/51415960129) | `97a49df` | 1 | 264 s | 197 s | 76 files, 103.8 MB | refused | **installed, every file identical** |
+| macOS, Intel Mac, [51425719422](https://github.com/ish4ra/Brizo/actions/runs/51425719422) | `2d77b1b` | 1 | 442 s | 226 s | 109 files, 147.9 MB | refused | **installed, every file identical** |
+| macOS arm64, [51425768370](https://github.com/ish4ra/Brizo/actions/runs/51425768370) | `2d77b1b` | 1 | 177 s | 126 s | 109 files, 147.8 MB | refused | **installed, every file identical** |
+
+The five wrong files: without a signature, signed by somebody else, changed after signing (error 19 each), for another
+channel (22), and older than the browser (23). After each of them, every file of the browser was still the same.
+
+- **The first try on Windows** found a mistake. Everything was right except one file that stayed behind:
+  `tobedeleted/rep…`. Windows cannot delete a program while it runs, so the updater moves its old self into that folder.
+  Now every update for Windows begins by clearing the folder. At most one old updater is left, until the next update.
+- **Certificates have two formats.** The command for the owner's key was tried with LibreSSL, because macOS has it instead
+  of OpenSSL. It works, but the certificate has the old format 1. All of Mozilla's certificates for the updater have
+  format 3, and so had the first rehearsals on Windows. Rehearsals now use format 1 everywhere,
+  because the owner's key was expected to have it. The owner's `beta.der` (2026-12-25) has format 3 after all, like Mozilla's.
+  The updater reads only the public key from either.
+- **The first try on a Mac** ([51417804378](https://github.com/ish4ra/Brizo/actions/runs/51417804378), an Intel Mac) did not get as
+  far as the updater. The program compiled, but the shortcut that builds only the updater left out the texts of the
+  small app around it. A full build makes them: other helpers of the browser come from the same rule, and they were in the accepted
+  build. Fixed in `2d77b1b`, after the same error had been reproduced on Linux with the Mac's rules.
+- **Both kinds of Mac** then agreed: nothing changed by the wrong files, and the right one installed exactly. The seal of
+  the app's signature was still whole afterwards. Packing took long there because the stand-in holds the code for
+  both kinds of processor. GitHub's Macs may already have the permission "App Management". The Mac of a person may ask for it.
+- **An older release.** On Linux, the right file also turned an older copy of the browser, with such a leftover in it,
+  into exactly the new one. The release workflow repeats that with the Beta that people have at that time.
+- **In a browser.** On Linux, Help > Check for Updates found, checked and installed an update from a local stand-in
+  for GitHub, and a wrongly signed one changed nothing. No browser on macOS or Windows has done that yet.
+
+### GitHub's Macs
+
+GitHub ends a job when it finds no free machine for 15 minutes. On 2026-12-22 and 23, that happened to 23 of 33 jobs
+for Apple Silicon. Asking for another version of macOS did not help: a [probe](https://github.com/ish4ra/Brizo/actions/runs/51412834210)
+for `macos-latest`, `macos-26` and `macos-15` at the same time got none. An Intel Mac was there
+within seconds ([probe](https://github.com/ish4ra/Brizo/actions/runs/51417190686)) or minutes, so a rehearsal can now use `macos-26-intel`.
+`try_again.py` repeats jobs that got no machine. Started by hand, it did so with two real
+runs ([51410484088](https://github.com/ish4ra/Brizo/actions/runs/51410484088) and [51425768370](https://github.com/ish4ra/Brizo/actions/runs/51425768370)). The second one went on
+with stage 2 and did not repeat stage 1. The workflow that will start it, `try-again.yml`, works
+only on `main`.

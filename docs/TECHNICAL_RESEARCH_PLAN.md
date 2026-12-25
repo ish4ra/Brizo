@@ -1,7 +1,11 @@
 # Technical Research Plan: Phase 1 (Engine Feasibility)
 
 **Desk research and runner probe done (Task 002, 2026-11-25).** Results: [`docs/research/`](research/README.md).
-Verdict: CONDITIONAL GO (Gecko). The remaining step is the bounded build experiment (C1–C4), which needs owner approval.
+Verdict: CONDITIONAL GO (Gecko).
+
+**Phase 1 is complete.** The build experiment (Task 003) met C1, C3 and C4 in CI
+([results](research/GECKO_BUILD_EXPERIMENT.md)), and the owner chose Gecko
+([D-020](DECISIONS.md)). The rest of this page is the original plan.
 
 ## Question
 

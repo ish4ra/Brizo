@@ -2,7 +2,8 @@
 """Summarise measured build metrics into results.json and the job summary.
 
     summarize.py <metrics-dir>
-Reads timings.csv, resources.csv, env.json (and smoke/smoke.json if present).
+Reads timings.csv, resources.csv, env.json, sccache-stats.json and smoke/smoke.json, as far as
+they exist.
 """
 import csv
 import json
@@ -40,14 +41,31 @@ smoke = os.path.join(D, "smoke", "smoke.json")
 if os.path.exists(smoke):
     out["smoke"] = json.load(open(smoke))
 
+try:
+    stats = json.load(open(os.path.join(D, "sccache-stats.json")))["stats"]
+    hits, misses = (sum(stats[k]["counts"].values()) for k in ("cache_hits", "cache_misses"))
+    out["compiler_cache"] = {
+        "requests": stats["compile_requests"], "executed": stats["requests_executed"],
+        "hits": hits, "misses": misses,
+        "hit_rate_percent": round(100 * hits / (hits + misses), 1) if hits + misses else None,
+        "write_errors": stats["cache_write_errors"], "not_cacheable": stats["requests_not_cacheable"],
+        "not_cacheable_reasons": stats["not_cached"]}
+except (OSError, ValueError, KeyError) as e:  # no file, not JSON, or another sccache version
+    print(f"no compiler cache statistics: {type(e).__name__}: {e}")
+
 json.dump(out, open(os.path.join(D, "results.json"), "w"), indent=2)
 
-lines = ["## Gecko build experiment — measured results", ""]
-for k in ["firefox_version", "runner", "source_sha256", "package", "package_bytes", "package_sha256",
+lines = ["## Brizo build: measured results", ""]
+for k in ["brizo_version", "firefox_version", "runner", "source_sha256", "package", "package_bytes", "package_sha256",
           "mem_total_gib", "peak_mem_used_gib", "peak_swap_used_gib", "disk_used_start_gib",
           "disk_used_peak_gib", "disk_avail_min_gib", "max_load1"]:
     if k in out:
         lines.append(f"- **{k}**: `{out[k]}`")
+if cache := out.get("compiler_cache"):
+    lines += ["", "Compiler cache: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in cache.items()
+                                                 if k != "not_cacheable_reasons")]
+    lines += [f"- not cacheable, {reason}: {count}" for reason, count in
+              sorted(cache["not_cacheable_reasons"].items(), key=lambda item: -item[1])]
 lines += ["", "| Step | Seconds | Exit |", "| --- | --- | --- |"]
 lines += [f"| {s['step']} | {s['seconds']} | {s['exit_code']} |" for s in steps]
 if "smoke" in out:

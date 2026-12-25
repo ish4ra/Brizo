@@ -1,10 +1,9 @@
-# Reusable: ONE stage of the staged Windows x64 Gecko build (called by
-# gecko-build-windows.yml). Same design as the macOS stages: verified source,
-# configure, local sccache restored from the previous stage, time-budgeted
-# compile, cache handed forward, package+smoke+gate when finished.
-# Native windows-latest, Mozilla's MozillaBuild environment, the runner's
-# installed Visual Studio + Windows SDK via VC_PATH/WINDOWSSDKDIR (never
-# Mozilla's repackaged "vs" bootstrap).
+# Reusable: ONE stage of the Windows x64 build of Brizo (called by gecko-build-windows.yml; never
+# triggered on its own). Same design as the macOS stage: verified source, configure, compiler
+# cache from the stage before or from an earlier build, time-budgeted compile, cache handed on;
+# when finished: package, test, upload, acceptance gate.
+# Native windows-latest, Mozilla's MozillaBuild environment, and the runner's own Visual Studio
+# and Windows SDK via VC_PATH/WINDOWSSDKDIR (never Mozilla's repackaged "vs" bootstrap).
 name: gecko-stage-windows
 
 on:
@@ -12,55 +11,82 @@ on:
     inputs:
       stage: { type: number, required: true }
       restore_from: { type: string, required: false, default: "" }
+      rehearsal: { type: boolean, required: false, default: false }
+      channel: { type: string, required: false, default: "" }
     outputs:
-      done:
-        value: ${{ jobs.stage.outputs.done }}
+      state:
+        description: done, continue (time budget used up, the next stage goes on) or failed
+        value: ${{ jobs.stage.outputs.state }}
 
 env:
-  FIREFOX_VERSION: "161.0"
-  SCCACHE_GHA_ENABLED: "false"
-  SCCACHE_CACHE_SIZE: "40G"
+  # beta or stable: the browser updates itself from that channel. Empty: a test build without an
+  # updater. A rehearsal prepares and configures both: a test build first, then a Beta.
+  CHANNEL: ${{ inputs.channel || (inputs.rehearsal && inputs.stage > 1 && 'beta') || '' }}
+  SCCACHE_GHA_ENABLED: "false"     # local disk cache
+  SCCACHE_CACHE_SIZE: "3G"         # a full build needs about 1 GB; the repository gets 10 GB in all
+  SCCACHE_DIRECT: "false"          # always preprocess: never trust an earlier build's list of headers
+  SCCACHE_IDLE_TIMEOUT: "0"        # keep the server, and its statistics, until the end
+  MOZILLABUILD_VERSION: "4.2.1"
+  # We have no signed hash for this file. This is the one that our own runs recorded on
+  # 2026-11-25 and 2026-12-12 (Windows #1, #3 and #4). A different file stops the build.
+  MOZILLABUILD_SHA256: 8EF5B3D2087E4867DC75BF19F5E62F12E917F518239415723CC70896B6F1E3D8
 
 jobs:
   stage:
     runs-on: windows-latest
     timeout-minutes: 355
     outputs:
-      done: ${{ steps.compile.outcome == 'success' }}
+      state: ${{ steps.state.outputs.state }}
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
       - name: Canonical paths, tools, monitor
         run: |
+          python -B engine/gecko/brand.py env >> "$GITHUB_ENV"
           T="$(cygpath -m "$RUNNER_TEMP")"
-          for v in METRICS=metrics OUT=out SRC_ROOT=src SCCACHE_DIR=sccache MOZBUILD_STATE_PATH=.mozbuild; do
+          for v in METRICS=metrics OUT=out UPDATE_DIR=update SRC_ROOT=src SCCACHE_DIR=sccache MOZBUILD_STATE_PATH=.mozbuild; do
             echo "${v%%=*}=$T/${v#*=}" >> "$GITHUB_ENV"; done
           mkdir -p "$T/metrics" "$T/out" "$T/sccache"
           pip install --quiet "psutil==7.0.0" "websockets==15.0.1"
           nohup python engine/gecko/monitor.py "$T/metrics/resources.csv" "D:\\" >/dev/null 2>&1 &
           echo $! > "$T/metrics/monitor.pid"
-          echo "stage ${{ inputs.stage }}; restore_from='${{ inputs.restore_from }}'" | tee "$T/metrics/stage.txt"
+          echo "stage ${{ inputs.stage }}; restore_from='${{ inputs.restore_from }}'; rehearsal=${{ inputs.rehearsal }}; channel='$CHANNEL'" | tee "$T/metrics/stage.txt"
 
       - name: Restore compiler cache from previous stage
         if: inputs.restore_from != ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ${{ inputs.restore_from }}
+          name: ${{ inputs.rehearsal && 'rehearsal-' || '' }}${{ inputs.restore_from }}
           path: ${{ runner.temp }}/sccache
+
+      - name: Restore compiler cache from an earlier build
+        id: old_cache
+        if: inputs.restore_from == ''
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-windows-x64-${{ env.FIREFOX_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-windows-x64-${{ env.FIREFOX_VERSION }}-
+            ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-windows-x64-
 
       - name: Install MozillaBuild (official Mozilla build environment)
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://ftp.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-Latest.exe" -OutFile "$env:RUNNER_TEMP\MozillaBuildSetup.exe"
-          (Get-FileHash "$env:RUNNER_TEMP\MozillaBuildSetup.exe" -Algorithm SHA256).Hash | Tee-Object "$env:METRICS\mozillabuild-sha256.txt"
-          Start-Process -FilePath "$env:RUNNER_TEMP\MozillaBuildSetup.exe" -ArgumentList "/S" -Wait
-          Get-Content C:\mozilla-build\VERSION -ErrorAction SilentlyContinue | Tee-Object "$env:METRICS\mozillabuild-version.txt"
+          "from earlier build: ${{ steps.old_cache.outputs.cache-matched-key || 'nothing' }}" | Tee-Object "$env:METRICS\cache-restored.txt"
+          $setup = "$env:RUNNER_TEMP\MozillaBuildSetup.exe"
+          Invoke-WebRequest -Uri "https://ftp.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-$env:MOZILLABUILD_VERSION.exe" -OutFile $setup
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+          $hash | Tee-Object "$env:METRICS\mozillabuild-sha256.txt"
+          if ($hash -ne $env:MOZILLABUILD_SHA256) { Write-Output "::error::MozillaBuild $env:MOZILLABUILD_VERSION is not the file we know"; exit 1 }
+          Start-Process -FilePath $setup -ArgumentList "/S" -Wait
+          Get-Content C:\mozilla-build\VERSION | Tee-Object "$env:METRICS\mozillabuild-version.txt"
 
       - name: Locate installed Visual Studio and Windows SDK
         shell: pwsh
@@ -73,15 +99,25 @@ jobs:
 
       - name: Fetch and verify Firefox source
         id: src
-        run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$FIREFOX_VERSION" "$SRC_ROOT"
+        run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$SRC_ROOT"
+
+      - name: "Rehearsal: a signing key that is gone afterwards"
+        if: inputs.rehearsal && env.CHANNEL != ''
+        run: python -B engine/gecko/updates.py throwaway "$CHANNEL" "$RUNNER_TEMP/throwaway-key.pem"
+
+      - name: Turn the source into Brizo (patches, branding, defaults, mozconfig)
+        run: engine/gecko/step.sh "$METRICS/timings.csv" prepare_source engine/gecko/prepare-source.sh "${{ steps.src.outputs.srcdir }}" windows-x64 "$CHANNEL"
 
       - name: Set up sccache
-        uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9
+        with:
+          version: v0.21.0
+          # Its own report comes after the server has stopped, and shows only zeros.
+          disable_annotations: true
 
-      - name: Install mozconfig (absolute sccache path)
+      - name: Complete mozconfig (absolute sccache path)
         run: |
           S="$(cygpath -m '${{ steps.src.outputs.srcdir }}')"
-          cp engine/gecko/mozconfig.windows-x64 "$S/mozconfig"
           echo "ac_add_options --with-ccache=$(cygpath -m "$SCCACHE_PATH")" >> "$S/mozconfig"
           echo "SRCDIR_U=$(cygpath -u "$S")" >> "$GITHUB_ENV"; cat "$S/mozconfig"
 
@@ -94,112 +130,179 @@ jobs:
 
       # Time budget via engine/gecko/budget.sh (bash only), not MSYS2 `timeout`: on runner image
       # 20261207.335.1 `timeout` could not fork (msys-iconv-2.dll relocation; Windows #2, run
-      # 48963693749), so mach never started. 17100 s = the former 285 min budget.
-      - name: Compile (inside MozillaBuild, time-budgeted)
+      # 48963693749), so mach never started. 17100 s = 285 min.
+      - name: Compile (inside MozillaBuild; stage hands over the cache if unfinished)
         id: compile
+        if: ${{ !inputs.rehearsal }}
         continue-on-error: true
         shell: cmd
         run: |
           set MOZILLABUILD=C:\mozilla-build\
           C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && engine/gecko/step.sh \"$(cygpath -u '%METRICS%')/timings.csv\" compile engine/gecko/budget.sh 17100 engine/gecko/win-mach.sh \"%SRCDIR_U%\" build > \"$(cygpath -u '%METRICS%')/build.log\" 2>&1; RC=$?; tail -n 120 \"$(cygpath -u '%METRICS%')/build.log\"; gzip -f \"$(cygpath -u '%METRICS%')/build.log\"; echo compile exit code: $RC; exit $RC"
 
-      - name: Stop sccache and record cache size
+      - name: "Rehearsal, stage 1: a compile that runs out of time (inside MozillaBuild)"
+        if: inputs.rehearsal && inputs.stage == 1
+        continue-on-error: true
+        shell: cmd
+        run: |
+          set MOZILLABUILD=C:\mozilla-build\
+          C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && date -u > \"$(cygpath -u '%SCCACHE_DIR%')/rehearsal.txt\" && engine/gecko/step.sh \"$(cygpath -u '%METRICS%')/timings.csv\" compile engine/gecko/budget.sh 10 python3 -c 'import time; time.sleep(600)'"
+
+      - name: "Rehearsal, stage 2: compile the updater of a Beta (inside MozillaBuild)"
+        if: inputs.rehearsal && inputs.stage > 1
+        shell: cmd
+        run: |
+          set MOZILLABUILD=C:\mozilla-build\
+          C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && engine/gecko/step.sh \"$(cygpath -u '%METRICS%')/timings.csv\" compile_updater engine/gecko/build-updater.sh \"%SRCDIR_U%\" > \"$(cygpath -u '%METRICS%')/updater.log\" 2>&1; RC=$?; tail -n 40 \"$(cygpath -u '%METRICS%')/updater.log\"; exit $RC"
+
+      - name: "Rehearsal, stage 2: a compile that finishes (Mozilla's Firefox as a stand-in)"
+        if: inputs.rehearsal && inputs.stage > 1
+        continue-on-error: true
+        run: |
+          cat "$SCCACHE_DIR/rehearsal.txt"
+          # The runner comes with Firefox and a profile for it. The smoke test never touches a profile
+          # it did not make, and would skip the profile check.
+          if [ -e "$APPDATA/Mozilla/Firefox" ]; then mv "$APPDATA/Mozilla/Firefox" "$(cygpath -m "$RUNNER_TEMP")/firefox-of-the-runner"; fi
+          engine/gecko/fetch-official-binary.sh "$FIREFOX_VERSION" "$(cygpath -m "$RUNNER_TEMP")/official" windows-x64
+          engine/gecko/step.sh "$METRICS/timings.csv" compile engine/gecko/stand-in.sh windows-x64 "$(cygpath -m "$RUNNER_TEMP")/official" "$SRC_ROOT/obj-brizo/dist" "$METRICS/package.log"
+
+      - name: Did the compile finish?
+        id: state
+        if: always()
+        run: engine/gecko/compile-state.sh "$METRICS/timings.csv" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Record compiler cache statistics and stop sccache
         if: always()
         run: |
-          "$SCCACHE_PATH" --show-stats > "$METRICS/sccache-stats.txt" 2>&1 || true
+          # Ask before stopping: the numbers live in the server, and a new one starts at zero.
+          "$SCCACHE_PATH" --show-stats 2>&1 | tee "$METRICS/sccache-stats.txt" || true
+          "$SCCACHE_PATH" --show-stats --stats-format json > "$METRICS/sccache-stats.json" 2>/dev/null || true
           "$SCCACHE_PATH" --stop-server >/dev/null 2>&1 || true
           du -sh "$SCCACHE_DIR" | tee "$METRICS/cache-final.txt" || true
-          grep -E "requests executed|hits rate|write errors" "$METRICS/sccache-stats.txt" || true
 
       - name: Hand compiler cache to the next stage
-        if: steps.compile.outcome != 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        if: always() && steps.state.outputs.state == 'continue' && inputs.stage < 3
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: sccache-windows-stage${{ inputs.stage }}
+          name: ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-windows-stage${{ inputs.stage }}
           path: ${{ runner.temp }}/sccache
+          overwrite: true
           retention-days: 3
           compression-level: 0
 
+      - name: Keep the compiler cache for later builds
+        if: always() && steps.configure.outcome == 'success' && (steps.state.outputs.state != 'continue' || inputs.stage == 3)
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: ${{ inputs.rehearsal && 'rehearsal-' || '' }}sccache-windows-x64-${{ env.FIREFOX_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Package (inside MozillaBuild)
-        id: pkg
-        if: steps.compile.outcome == 'success'
+        id: mach_package
+        if: steps.state.outputs.state == 'done' && !inputs.rehearsal
         continue-on-error: true
         shell: cmd
         run: |
           set MOZILLABUILD=C:\mozilla-build\
           C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && engine/gecko/step.sh \"$(cygpath -u '%METRICS%')/timings.csv\" package engine/gecko/win-mach.sh \"%SRCDIR_U%\" package > \"$(cygpath -u '%METRICS%')/package.log\" 2>&1; RC=$?; tail -n 60 \"$(cygpath -u '%METRICS%')/package.log\"; exit $RC"
 
-      - name: Collect package
-        id: out
-        if: steps.pkg.outcome == 'success'
+      - name: Collect and check package
+        id: pkg
+        if: steps.state.outputs.state == 'done' && (inputs.rehearsal || steps.mach_package.outcome == 'success')
         continue-on-error: true
         # Python stdlib only (engine/gecko/win_package.py). Windows #1 (run 45637464606) picked
         # the 264 KB xpt_artifacts zip via `ls dist/firefox-*.zip | head -1`; Windows #3
         # (run 48976165836) stopped with `unzip: command not found` (exit 127) on runner image
         # 20261207.335.1. Selection is exact and every assumption is asserted.
         run: >-
-          python engine/gecko/win_package.py collect
-          "$SRC_ROOT/obj-brizo/dist" "$METRICS/package.log" "$FIREFOX_VERSION" "$OUT" "$METRICS"
+          python -B engine/gecko/win_package.py collect "$SRC_ROOT/obj-brizo/dist" "$METRICS/package.log" "$OUT" "$METRICS"
+          "${{ !inputs.rehearsal && inputs.channel || '' }}"
 
-      - name: Smoke and security test (packaged build)
+      - name: Smoke, security and identity test (packaged build)
         id: smoke
-        if: steps.out.outcome == 'success'
+        if: steps.pkg.outcome == 'success'
         continue-on-error: true
         env:
           # The smoke test prints page titles and error text; never fail on console encoding.
           PYTHONIOENCODING: utf-8
         run: |
-          python engine/gecko/win_package.py extract "${{ steps.out.outputs.pkg }}" "$RUNNER_TEMP/app"
-          engine/gecko/step.sh "$METRICS/timings.csv" smoke_test python engine/gecko/smoke_test.py "$RUNNER_TEMP/app/firefox/firefox.exe" "$METRICS/smoke"
+          APP="$(cygpath -m "$RUNNER_TEMP")/app"
+          python -B engine/gecko/win_package.py extract "${{ steps.pkg.outputs.pkg }}" "$APP"
+          engine/gecko/step.sh "$METRICS/timings.csv" smoke_test python -B engine/gecko/smoke_test.py ${{ inputs.rehearsal && '--stand-in' || '' }} \
+            ${{ !inputs.rehearsal && inputs.channel != '' && format('--channel {0}', inputs.channel) || '' }} \
+            "$APP/$BRIZO_PACKAGE_DIR/$BRIZO_WINDOWS_EXE" "$METRICS/smoke"
 
-      - name: Classify package
+      - name: Update file, not signed yet (a rehearsal also signs it and shows it to the updater)
+        id: update
+        if: steps.pkg.outcome == 'success' && env.CHANNEL != ''
+        continue-on-error: true
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          mkdir -p "$UPDATE_DIR"
+          python -B engine/gecko/win_package.py extract "${{ steps.pkg.outputs.pkg }}" "$UPDATE_DIR/app"
+          APP="$UPDATE_DIR/app/$BRIZO_PACKAGE_DIR"; UNSIGNED="$UPDATE_DIR/unsigned-windows-x64.mar"; SIGNED="$UPDATE_DIR/signed.mar"
+          engine/gecko/step.sh "$METRICS/timings.csv" pack_update python -B engine/gecko/updates.py pack "$APP" windows-x64 "$CHANNEL" "$UNSIGNED"
+          if [ "${{ inputs.rehearsal }}" = true ]; then
+            BRIZO_MAR_SIGNING_KEY="$(cat "$RUNNER_TEMP/throwaway-key.pem")" python -B engine/gecko/updates.py sign windows-x64 "$CHANNEL" "$UNSIGNED" "$SIGNED"
+            python -B engine/gecko/updates.py manifest windows-x64 "$CHANNEL" "$SIGNED" "$UPDATE_DIR/windows-x64.xml"
+            engine/gecko/step.sh "$METRICS/timings.csv" prove_update python -B engine/gecko/prove_update.py "$APP" "$SIGNED" windows-x64
+          fi
+
+      - name: Upload the update file, not signed yet
+        if: steps.update.outcome == 'success' && !inputs.rehearsal
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: update-unsigned-windows-x64
+          path: ${{ runner.temp }}/update/unsigned-windows-x64.mar
+          overwrite: true
+          retention-days: 5
+          compression-level: 0
+
+      - name: Classify package (the security checks decide the label)
         id: label
         if: always()
-        run: |
-          python - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os
-          p = os.path.join(os.environ["METRICS"], "smoke", "smoke.json")
-          r = json.load(open(p)) if os.path.exists(p) else []
-          sec = [x for x in r if x["check"].startswith(("content_sandbox", "certificate_validation"))]
-          print("suffix=" + ("" if sec and all(x["status"] == "pass" for x in sec) else "-DIAGNOSTIC-security-unverified"))
-          PY
+        run: python -B engine/gecko/acceptance.py --suffix "$METRICS" windows-x64 | tee -a "$GITHUB_OUTPUT"
 
       - name: Summarise measurements
         if: always()
         run: |
           kill "$(cat "$METRICS/monitor.pid")" 2>/dev/null || true
-          python engine/gecko/write_env.py "$METRICS" "windows-latest stage ${{ inputs.stage }}" "${{ steps.src.outputs.source_sha256 }}" "${{ steps.compile.outcome }}" "${{ steps.out.outputs.pkg }}"
-          python engine/gecko/summarize.py "$METRICS"
+          python -B engine/gecko/write_env.py "$METRICS" "windows-latest stage ${{ inputs.stage }}${{ inputs.rehearsal && ' (rehearsal)' || '' }}" "${{ steps.src.outputs.source_sha256 }}" "${{ steps.state.outputs.state }}" "${{ steps.pkg.outputs.pkg }}"
+          python -B engine/gecko/summarize.py "$METRICS"
 
       - name: Upload metrics and logs
         id: up_metrics
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: gecko-windows-x64-metrics-stage${{ inputs.stage }}
+          name: ${{ inputs.rehearsal && 'rehearsal' || 'brizo' }}-windows-x64-metrics-stage${{ inputs.stage }}
           path: ${{ runner.temp }}/metrics
+          overwrite: true
           retention-days: 30
 
-      - name: Upload experimental package
+      - name: Upload test build
         id: up_pkg
-        if: steps.out.outcome == 'success'
+        if: steps.pkg.outcome == 'success' && !inputs.rehearsal
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: brizo-gecko-experiment-${{ env.FIREFOX_VERSION }}-windows-x86_64${{ steps.label.outputs.suffix }}
+          name: ${{ env.BRIZO_ARTIFACT_NAME }}-windows-x64${{ steps.label.outputs.suffix }}
           path: ${{ runner.temp }}/out
+          overwrite: true
           retention-days: 30
           compression-level: 0
 
-      - name: Acceptance gate (only when this stage finished the build)
-        if: always() && steps.compile.outcome == 'success'
+      - name: Acceptance gate (unless the next stage goes on)
+        if: always() && steps.state.outputs.state != 'continue'
         env:
           OUTCOME_SOURCE: ${{ steps.src.outcome }}
           OUTCOME_CONFIGURE: ${{ steps.configure.outcome }}
-          OUTCOME_COMPILE: ${{ steps.compile.outcome }}
-          OUTCOME_PACKAGE: ${{ steps.out.outcome }}
+          OUTCOME_COMPILE: ${{ steps.state.outputs.state == 'done' && 'success' || 'failure' }}
+          OUTCOME_PACKAGE: ${{ steps.pkg.outcome }}
           OUTCOME_SMOKE: ${{ steps.smoke.outcome }}
+          OUTCOME_UPDATE: ${{ steps.update.outcome }}
           OUTCOME_METRICS_UPLOAD: ${{ steps.up_metrics.outcome }}
           OUTCOME_PACKAGE_UPLOAD: ${{ steps.up_pkg.outcome }}
-        run: python engine/gecko/acceptance.py "$METRICS" windows-x64
+        run: python -B engine/gecko/acceptance.py ${{ inputs.rehearsal && '--rehearsal' || '' }} ${{ inputs.channel != '' && format('--channel {0}', inputs.channel) || '' }} "$METRICS" windows-x64

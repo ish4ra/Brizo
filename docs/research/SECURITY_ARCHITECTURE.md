@@ -33,6 +33,11 @@ extension signature enforcement.
 | CI hardening | `permissions: contents: read` by default, no `pull_request_target` with untrusted code, protected `release` environment needing owner approval |
 | Reproducibility | Record toolchain versions; aim for reproducible Linux builds first [A] |
 
+**Status 2026-12-23:** the update mechanism is written as planned ([D-026](../DECISIONS.md), [how it
+works](../../engine/gecko/README.md#updates)). Each channel has its own key, in a GitHub environment that only `main`
+can use. A Beta comes with SHA-256 checksums and is published by the one job that can write. Attestations, an SBOM and
+reproducible builds are still open, and no Beta exists yet.
+
 ## 4. Platform distribution limits without paid accounts
 
 | Platform | Without paid membership | Consequence |

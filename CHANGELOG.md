@@ -6,6 +6,105 @@ releases yet, so there are no version numbers.
 
 ## [Unreleased]
 
+### Added — Task 004: signed updates, and a workflow for Betas
+- Brizo can update itself on macOS arm64 and Windows x64 (D-026): with Help > Check for Updates, in the About window
+  and in Settings, and by itself twice a day. It is Firefox's own updater with Brizo's keys. It asks Brizo's page on
+  GitHub and never Mozilla's update server. Test builds still have no updater.
+- Two separate channels, `beta` and `stable`, each with its own key. The updater of one refuses files of the other, and
+  everything that is older than itself, changed or wrongly signed.
+- A workflow that makes a Beta: it builds, signs, shows the update to the real updaters on macOS and Windows, and only
+  then publishes a pre-release. It has not run yet: GitHub can start it only from `main`.
+- The public certificate of the `beta` channel, `engine/gecko/update/beta.der`. The project owner made the key.
+- A rehearsal now compiles Brizo's updater and lets it judge a right update file and five wrong ones. It passed on
+  Windows and on macOS (Apple Silicon and Intel).
+- GitHub often has no free Mac and then ends a job after 15 minutes. A small workflow repeats such jobs by itself. It
+  leaves real failures alone, and works once it is on `main`. A rehearsal can also use one of GitHub's Intel Macs.
+- Settings > About Brizo: "Share ideas and feedback" leads to Brizo's issue page instead of Mozilla's forum.
+
+### Changed — Task 004: the sailboat, and Brizo's own colours
+- The sailboat is the app icon on macOS, Windows and Linux and the logo inside the browser (D-024). It also
+  replaces Firefox's logo and fox in 53 pictures on its pages and panels. The diamond placeholders are gone.
+- Brizo Dark is the default, with Brizo Light next to it (D-025): slate surfaces and ocean blue instead of
+  purple, brown and orange, and a solid window frame. The empty bookmarks toolbar is hidden.
+- Checked in Firefox 161.0.1 on Linux with Brizo's files added. A build for macOS or Windows has not shown it yet.
+
+### Verified — Task 004: second Brizo builds
+- Brizo with Firefox 161.0.1 passed all 21 checks on macOS arm64 and Windows x64, and the acceptance gate.
+- First test on a real computer: the macOS build installs and starts on an M1 Mac. Icon, colours and the empty
+  bookmarks toolbar did not convince and are being replaced.
+
+### Fixed — Task 004: what the first Brizo builds showed
+- The first builds collected extended telemetry in memory, because Firefox took them for the private build of a
+  Firefox developer. Nothing was sent, and the acceptance gate refused both builds. Brizo now uses the
+  `release` channel.
+- Other developer settings are off as well: remote debugging, output to the terminal, and the "Restart
+  (Developer)" command with its shortcut. The smoke test checks for them.
+- Windows: the compiler cache skipped 4,406 compiles per build because of how Firefox writes three flags. A
+  patch changes that. In the second Windows build, only 164 calls were left that it could not store.
+
+### Changed — Task 004: Firefox 161.0.1
+- Builds use Firefox 161.0.1 instead of 161.0. The hash comes from Mozilla's signed list.
+- The source folder has the same name for every Firefox version, so the compiler cache survives updates.
+
+### Added — Task 004: tests on every push, and a test checklist
+- `Validate` runs the offline tests of the build scripts, the extension bridge and the Media Grabber.
+- `docs/OWNER_TEST_CHECKLIST.md`: what the owner tests on an M1 Mac and a Windows PC.
+- "Submit Feedback" in the About window leads to Brizo's issue page instead of Mozilla.
+
+### Added — Task 004: Media Grabber, standalone core
+- `features/media-grabber/` recognises what a tab loads (videos, sounds, HLS and DASH streams, images, archives),
+  refuses DRM, and saves the rest with aria2, FFmpeg and yt-dlp in a queue with pause, resume and retry. It
+  speaks Firefox's native messaging protocol. Not connected to the browser, and the programs aren't bundled.
+
+### Added — Task 004: Chrome extension bridge, standalone core
+- `features/crx-bridge/` checks a Chrome extension package (`.crx`) with its signatures, converts its manifest
+  for Gecko and reports what won't work. Not connected to the browser: the result can't be installed in Brizo yet.
+
+### Added — Task 004: packaging, signing and checks
+- The macOS app is signed as a whole, with the hardened runtime and without debugging rights, before it
+  goes on the disk image, and the image keeps that signature valid. It is still not notarised.
+- The acceptance gate now requires Brizo's name, its own profile folder, active policies, default
+  settings, site isolation and enforced add-on signatures. A check that never ran counts as failed.
+- A rehearsal of the macOS and Windows builds without the compile, with Mozilla's Firefox as a stand-in.
+- Patches: Firefox's Windows installer and uninstaller no longer report to Mozilla.
+
+### Changed — Task 004: build workflows
+- Browser builds start by hand only. The trigger files of Task 003 are gone.
+- Package, app and program names come from `brand.json` everywhere.
+- The compiler cache of macOS and Windows builds is kept for the next build. A compile error stops the
+  build at once instead of starting the next stage.
+- Every GitHub action is pinned to a commit, with its exact version.
+
+### Fixed — Task 004
+- `docs/research/GECKO_BUILD_EXPERIMENT.md` said that the compiler cache was not used on macOS and Windows.
+  It was; the report now has a list of corrections.
+
+### Added — Task 004: Brizo identity and defaults
+- `engine/gecko/brand.json` and `VERSION`: one place for every name, and for the Firefox version with
+  its verified hash.
+- Branding overlay with generated placeholder icons, and a patch pipeline, run on every platform
+  between unpacking and configure.
+- Defaults: telemetry, studies, sponsored content and Mozilla's updater off; Strict tracking protection,
+  Global Privacy Control, low-memory tab unloading and a dark interface on; uBlock Origin installed from
+  addons.mozilla.org on first launch. Signature checks stay on.
+- Offline tests for all of it in `engine/gecko/tests/`.
+
+### Added — Task 004: governance
+- `LICENSE`: Mozilla Public License 2.0 (D-021), and `THIRD_PARTY_NOTICES.md`.
+- Decisions D-020 to D-023: Gecko architecture, licence, official tagline, single-config app identity.
+- `validate.mjs` pins the licence text, the official tagline, and the README sailboat's geometry and colours.
+
+### Changed — Task 004: governance
+- Official tagline **Fast · Private · Lightweight · Open** (D-022) in the README and its artwork.
+- Licence and phase badges and the roadmap graphic show the current state.
+- Requirements, roadmap and the other project documents now describe the Gecko base.
+
+### Added — Task 003: Gecko build experiment
+- `engine/gecko/` and the `gecko-*` workflows: verified-source builds of unbranded Firefox 161.0 on free
+  GitHub-hosted runners for Linux x64, macOS arm64 and Windows x64, with a headless smoke test and a
+  security gate. All three passed in CI (`docs/research/GECKO_BUILD_EXPERIMENT.md`).
+- Published sailing hero in the README (D-015).
+
 ### Added — Task 002 (part B): engine feasibility research
 - `docs/research/`: engine comparison, free-build feasibility, extension
   compatibility and test plan, content blocking, Media Grabber, performance

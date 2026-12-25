@@ -25,6 +25,10 @@ export const PALETTE = Object.freeze({
 });
 export const PRIMARY_COLORS = [PALETTE.lightSail, PALETTE.primary, PALETTE.deepOcean];
 
+// Official tagline (D-022): middle dots, no trailing full stop. Every generator
+// and the validator read it from here, so it can never drift between assets.
+export const TAGLINE = 'Fast \u00B7 Private \u00B7 Lightweight \u00B7 Open';
+
 // ---------------------------------------------------------------------------
 // Fonts — Inter (SIL OFL 1.1) via @fontsource/inter. Text is converted to
 // outlined paths so GitHub / any viewer renders it identically without

@@ -1,24 +1,15 @@
-# Task 003: Gecko build experiment, Linux x64 (attempt 3 layout).
-# EXPERIMENTAL feasibility build of unmodified, unbranded Firefox source on a
-# standard GitHub-hosted runner (free for public repositories). Not a release.
+# Brizo test build for Linux x64. Started by hand only, never by a commit or a merge:
+# Actions > "Brizo build (Linux x64)" > Run workflow.
 #
-# Changes after attempt 2 (run 45584240076):
-#  * all uploaded paths are canonical RUNNER_TEMP paths (attempt 2 lost its
-#    artifacts to "Relative pathing '.' and '..' is not allowed");
-#  * every stage has an explicit outcome and a final acceptance gate fails the
-#    job if compile/package/smoke/security/upload failed (no hidden failures);
-#  * smoke test v2 (Firefox's own sandbox report, Marionette privileged checks,
-#    process-type classification), run with an Ubuntu-style AppArmor userns
-#    profile, which enables, not weakens, Firefox's namespace sandbox;
-#  * packages that fail the security gate are uploaded only as clearly
-#    labelled DIAGNOSTIC artifacts.
-# Unchanged: Firefox 161.0, mozconfig.linux-x64, 16 GiB swap, sccache (GHA).
-name: Gecko build experiment (Linux x64)
+# One free ubuntu-latest job with 16 GiB of swap. The compiler cache lives in GitHub's cache
+# service (sccache talks to it directly). Uploaded paths are always canonical RUNNER_TEMP paths,
+# every stage has an explicit outcome, and the acceptance gate fails the job if any stage or
+# required check failed. The smoke test runs under an Ubuntu-style AppArmor profile, which turns
+# Firefox's user-namespace sandbox on, not off. A package whose security checks did not all pass
+# is uploaded only under a DIAGNOSTIC name. The result is a downloadable test build, not a release.
+name: Brizo build (Linux x64)
 
 on:
-  push:
-    branches: ["claude/task-003-gecko-build"]
-    paths: ["engine/gecko/triggers/linux.txt"]
   workflow_dispatch:
 
 permissions:
@@ -29,18 +20,20 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FIREFOX_VERSION: "161.0"          # tag FIREFOX_161_0_RELEASE
   SCCACHE_GHA_ENABLED: "true"
+  SCCACHE_DIRECT: "false"          # always preprocess: never trust an earlier build's list of headers
+  SCCACHE_IDLE_TIMEOUT: "0"        # keep the server, and its statistics, until the end
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 355            # GitHub limit is 360 min per job
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Canonical paths and resource monitor
         run: |
+          python3 -B engine/gecko/brand.py env >> "$GITHUB_ENV"
           for v in METRICS=metrics OUT=out SRC_ROOT=src MOZBUILD_STATE_PATH=.mozbuild; do
             echo "${v%%=*}=$RUNNER_TEMP/${v#*=}" >> "$GITHUB_ENV"; done
           mkdir -p "$RUNNER_TEMP/metrics" "$RUNNER_TEMP/out"
@@ -62,25 +55,32 @@ jobs:
           sudo mkswap /swapfile-brizo >/dev/null && sudo swapon /swapfile-brizo
           free -m | tee "$METRICS/memory-after-swap.txt"
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
       - name: Fetch and verify Firefox source
         id: src
-        run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$FIREFOX_VERSION" "$SRC_ROOT"
+        run: engine/gecko/step.sh "$METRICS/timings.csv" fetch_verify_unpack engine/gecko/fetch-source.sh "$SRC_ROOT"
 
-      - name: Set up sccache
-        uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+      - name: Turn the source into Brizo (patches, branding, defaults, mozconfig)
+        run: engine/gecko/step.sh "$METRICS/timings.csv" prepare_source engine/gecko/prepare-source.sh "${{ steps.src.outputs.srcdir }}" linux-x64
+
+      - name: Give sccache access to GitHub's cache service
+        uses: mozilla-actions/sccache-action@7d986dd989559c6ecdb630a3fd2557667be217ad # v0.0.9
+        with:
+          version: v0.21.0
+          # Its own report comes after the server has stopped, and shows only zeros.
+          disable_annotations: true
 
       - name: Configure (bootstraps pinned upstream toolchains)
         id: configure
         working-directory: ${{ steps.src.outputs.srcdir }}
         run: |
-          cp "$GITHUB_WORKSPACE/engine/gecko/mozconfig.linux-x64" mozconfig
           export MOZCONFIG="$PWD/mozconfig"
-          "$GITHUB_WORKSPACE/engine/gecko/step.sh" "$METRICS/timings.csv" configure ./mach --no-interactive configure > "$METRICS/configure.log" 2>&1
-          RC=$?; tail -n 40 "$METRICS/configure.log"; exit $RC
+          RC=0
+          "$GITHUB_WORKSPACE/engine/gecko/step.sh" "$METRICS/timings.csv" configure ./mach --no-interactive configure > "$METRICS/configure.log" 2>&1 || RC=$?
+          tail -n 40 "$METRICS/configure.log"; exit $RC
 
       - name: Compile
         id: compile
@@ -103,6 +103,16 @@ jobs:
           echo "compile exit code: $RC (124 = 300 min timeout)"
           exit $RC
 
+      - name: Record compiler cache statistics and stop sccache
+        if: always()
+        run: |
+          # Configure fetched this one. The server of one version may not understand another version.
+          SCCACHE="$MOZBUILD_STATE_PATH/sccache/sccache"
+          # Ask before stopping: the numbers live in the server, and a new one starts at zero.
+          "$SCCACHE" --show-stats 2>&1 | tee "$METRICS/sccache-stats.txt" || true
+          "$SCCACHE" --show-stats --stats-format json > "$METRICS/sccache-stats.json" 2>/dev/null || true
+          "$SCCACHE" --stop-server >/dev/null 2>&1 || true
+
       - name: Package
         id: pkg
         if: steps.compile.outcome == 'success'
@@ -111,67 +121,58 @@ jobs:
         run: |
           export MOZCONFIG="$PWD/mozconfig"
           "$GITHUB_WORKSPACE/engine/gecko/step.sh" "$METRICS/timings.csv" package ./mach --no-interactive package > "$METRICS/package.log" 2>&1 || { tail -n 80 "$METRICS/package.log"; exit 1; }
-          PKG=$(ls ../obj-brizo/dist/firefox-*.tar.* | head -1)
-          F="brizo-gecko-experiment-${FIREFOX_VERSION}-linux-x86_64.tar.${PKG##*.tar.}"
-          cp "$PKG" "$OUT/$F"
+          F="$BRIZO_ARTIFACT_NAME-linux-x64.tar.xz"
+          cp "$SRC_ROOT/obj-brizo/dist/$BRIZO_MACH_PACKAGE_LINUX" "$OUT/$F"
           (cd "$OUT" && sha256sum "$F" > SHA256SUMS.txt && cat SHA256SUMS.txt)
           echo "pkg=$OUT/$F" >> "$GITHUB_OUTPUT"
 
-      - name: Smoke and security test (packaged build, AppArmor userns profile)
+      - name: Smoke, security and identity test (packaged build, AppArmor userns profile)
         id: smoke
         if: steps.pkg.outcome == 'success'
         continue-on-error: true
         run: |
           pip install --quiet "websockets==15.0.1"
+          PROGRAM="$RUNNER_TEMP/app/$BRIZO_PACKAGE_DIR/$BRIZO_BINARY_NAME"
           mkdir -p "$RUNNER_TEMP/app" && tar -xf "${{ steps.pkg.outputs.pkg }}" -C "$RUNNER_TEMP/app"
           engine/gecko/host-sandbox-facts.sh | tee "$METRICS/host-facts.txt"
-          engine/gecko/install-apparmor-profile.sh "$RUNNER_TEMP/app/firefox" | tee -a "$METRICS/host-facts.txt"
-          engine/gecko/step.sh "$METRICS/timings.csv" smoke_test python engine/gecko/smoke_test.py "$RUNNER_TEMP/app/firefox/firefox" "$METRICS/smoke"
+          engine/gecko/install-apparmor-profile.sh "$PROGRAM" | tee -a "$METRICS/host-facts.txt"
+          engine/gecko/step.sh "$METRICS/timings.csv" smoke_test python -B engine/gecko/smoke_test.py "$PROGRAM" "$METRICS/smoke"
 
-      - name: Classify package (security gate decides the label)
+      - name: Classify package (the security checks decide the label)
         id: label
         if: always()
-        run: |
-          python - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os
-          p = os.path.join(os.environ["METRICS"], "smoke", "smoke.json")
-          r = json.load(open(p)) if os.path.exists(p) else []
-          sec = [x for x in r if x["check"].startswith(("content_sandbox", "linux_content", "certificate_validation"))]
-          ok = bool(sec) and all(x["status"] == "pass" for x in sec)
-          print("suffix=" + ("" if ok else "-DIAGNOSTIC-security-unverified"))
-          PY
+        run: python -B engine/gecko/acceptance.py --suffix "$METRICS" linux-x64 | tee -a "$GITHUB_OUTPUT"
 
       - name: Summarise measurements
         if: always()
         run: |
           kill "$(cat "$METRICS/monitor.pid")" 2>/dev/null || true
-          sccache --show-stats > "$METRICS/sccache-stats.txt" 2>&1 || true
           df -h / | tee "$METRICS/disk-final.txt"
-          python engine/gecko/write_env.py "$METRICS" ubuntu-latest "${{ steps.src.outputs.source_sha256 }}" "${{ steps.compile.outcome }}" "${{ steps.pkg.outputs.pkg }}"
-          python engine/gecko/summarize.py "$METRICS"
+          python -B engine/gecko/write_env.py "$METRICS" ubuntu-latest "${{ steps.src.outputs.source_sha256 }}" "${{ steps.compile.outcome }}" "${{ steps.pkg.outputs.pkg }}"
+          python -B engine/gecko/summarize.py "$METRICS"
 
       - name: Upload metrics and logs
         id: up_metrics
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: gecko-linux-x64-metrics
+          name: brizo-linux-x64-metrics
           path: ${{ runner.temp }}/metrics
           retention-days: 30
 
-      - name: Upload experimental package
+      - name: Upload test build
         id: up_pkg
         if: steps.pkg.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4 (runner-resolved in runs 45637464100/458/606, 2026-11-25)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: brizo-gecko-experiment-${{ env.FIREFOX_VERSION }}-linux-x86_64${{ steps.label.outputs.suffix }}
+          name: ${{ env.BRIZO_ARTIFACT_NAME }}-linux-x64${{ steps.label.outputs.suffix }}
           path: ${{ runner.temp }}/out
           retention-days: 30
           compression-level: 0
 
-      - name: Acceptance gate (fails the job if any stage or security check failed)
+      - name: Acceptance gate (fails the job if any stage or required check failed)
         if: always()
         env:
           OUTCOME_SOURCE: ${{ steps.src.outcome }}
@@ -181,4 +182,4 @@ jobs:
           OUTCOME_SMOKE: ${{ steps.smoke.outcome }}
           OUTCOME_METRICS_UPLOAD: ${{ steps.up_metrics.outcome }}
           OUTCOME_PACKAGE_UPLOAD: ${{ steps.up_pkg.outcome }}
-        run: python engine/gecko/acceptance.py "$METRICS" linux-x64
+        run: python -B engine/gecko/acceptance.py "$METRICS" linux-x64

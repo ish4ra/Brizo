@@ -1,0 +1,181 @@
+# Builds the version in engine/gecko/brand.json for the Beta channel and publishes it as a GitHub
+# pre-release. Installed Betas then update themselves. Started by hand only, and only on main:
+# Actions > "Brizo Beta release" > Run workflow.
+#
+# Before the first time, the project owner makes a signing key: engine/gecko/update/README.md.
+# Before every further time, raise the version in engine/gecko/brand.json.
+#
+#   ready     minutes. Do the version, the certificate and the key fit? Is the version new?
+#   macos     \  hours, side by side. The same as a test build, but with the update channel "beta"
+#   windows   /
+#   sign      signs the two update files. Besides "ready", the only job that sees the key
+#   prove     the real updaters refuse wrong files and install the right one, also over the last Beta
+#   publish   the only job that may write to the repository. It changes what browsers see last
+#
+# "rehearsal" is on unless you switch it off. It checks everything up to the builds, tries every
+# step of the builds except the compile, and publishes nothing. It takes about half an hour.
+# If a job fails for a passing reason, "Re-run failed jobs" goes on without building again.
+name: Brizo Beta release
+run-name: Brizo Beta release${{ inputs.rehearsal && ', rehearsal' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: "Rehearsal: checks everything and publishes nothing. Switch it off to build and publish the Beta."
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gecko-release-beta
+  cancel-in-progress: false
+
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: beta
+    steps:
+      - name: Only from the branch main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::A release is made from the branch main only, not from $GITHUB_REF"
+          exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Version and certificate
+        run: python3 -B engine/gecko/updates.py ready beta
+      - name: Does the signing key fit the certificate?
+        env:
+          BRIZO_MAR_SIGNING_KEY: ${{ secrets.BRIZO_MAR_SIGNING_KEY }}
+        run: python3 -B engine/gecko/updates.py key beta
+      - name: Is this version new?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B engine/gecko/publish_update.py check beta
+
+  macos:
+    needs: ready
+    uses: ./.github/workflows/gecko-build-macos.yml
+    with: { channel: beta, rehearsal: "${{ inputs.rehearsal }}" }
+
+  windows:
+    needs: ready
+    uses: ./.github/workflows/gecko-build-windows.yml
+    with: { channel: beta, rehearsal: "${{ inputs.rehearsal }}" }
+
+  sign:
+    needs: [macos, windows]
+    if: ${{ !inputs.rehearsal }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: beta
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: python3 -B engine/gecko/brand.py env >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: update-unsigned-*
+          path: unsigned
+          merge-multiple: true
+      - name: Sign both update files
+        env:
+          BRIZO_MAR_SIGNING_KEY: ${{ secrets.BRIZO_MAR_SIGNING_KEY }}
+        run: |
+          for platform in macos-arm64 windows-x64; do
+            mkdir -p "signed/$platform"
+            python3 -B engine/gecko/updates.py sign "$platform" beta "unsigned/unsigned-$platform.mar" "signed/$platform/$BRIZO_ARTIFACT_NAME-$platform.mar"
+          done
+      - name: Describe them for the browsers
+        run: |
+          for platform in macos-arm64 windows-x64; do
+            python3 -B engine/gecko/updates.py manifest "$platform" beta "signed/$platform/$BRIZO_ARTIFACT_NAME-$platform.mar" "signed/$platform/$platform.xml"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: update-signed-macos-arm64
+          path: signed/macos-arm64
+          overwrite: true
+          retention-days: 30
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: update-signed-windows-x64
+          path: signed/windows-x64
+          overwrite: true
+          retention-days: 30
+          compression-level: 0
+
+  prove:
+    needs: sign
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-arm64, os: macos-latest }
+          - { platform: windows-x64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: python -B engine/gecko/brand.py env >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ env.BRIZO_ARTIFACT_NAME }}-${{ matrix.platform }}
+          path: new
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: update-signed-${{ matrix.platform }}
+          path: update
+      - name: Fetch the Beta that people have now
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          OLD="$(python -B engine/gecko/publish_update.py previous beta "$PLATFORM" old)"
+          echo "OLD_PACKAGE=$OLD" | tee -a "$GITHUB_ENV"
+      - name: The real updater refuses wrong files and installs the right one
+        run: |
+          unpack() {
+            if [ "$RUNNER_OS" = macOS ]; then
+              engine/gecko/mac_package.sh extract "$1" "$2" "$2-log" >&2; echo "$2/$BRIZO_MACOS_APP"
+            else
+              python -B engine/gecko/win_package.py extract "$1" "$2" >&2; echo "$2/$BRIZO_PACKAGE_DIR"
+            fi
+          }
+          NEW_APP="$(unpack new/"$BRIZO_ARTIFACT_NAME-$PLATFORM".* apps-new)"
+          set -- "$NEW_APP" "update/$BRIZO_ARTIFACT_NAME-$PLATFORM.mar" "$PLATFORM"
+          if [ -n "$OLD_PACKAGE" ]; then OLD_APP="$(unpack "$OLD_PACKAGE" apps-old)"; set -- "$@" "$OLD_APP"; fi
+          python -B engine/gecko/prove_update.py "$@"
+
+  publish:
+    needs: prove
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: python3 -B engine/gecko/brand.py env >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: ${{ env.BRIZO_ARTIFACT_NAME }}-*
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: update-signed-*
+          path: release
+      - name: Release first, then the files that browsers look for
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B engine/gecko/publish_update.py publish beta release

@@ -1,0 +1,6 @@
+# The upstream Firefox Release that Brizo builds. The only place these two values are written.
+# FIREFOX_SOURCE_SHA256 is Mozilla's own hash of firefox-<version>.source.tar.xz, read from the
+# GPG-signed SHA256SUMS of that release. fetch-source.sh checks the signature, the file and this
+# value on every build. Never fill in a hash that was not verified that way.
+FIREFOX_VERSION=161.0.1
+FIREFOX_SOURCE_SHA256=6b87d451c34a5d9887ba8943fd422b41178c0ec8e7fe5e06e96a9d7689947967

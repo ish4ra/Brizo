@@ -1,17 +1,19 @@
 #!/usr/bin/env node
-// Repository validation for Task-001-era content. Exit code 1 on any failure.
+// Repository validation for docs, licence and generated artwork. Exit code 1 on any failure.
 //   node validate.mjs
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { Resvg } from '@resvg/resvg-js';
-import { PALETTE, PRIMARY_COLORS, REPO, decodePNG, pngInfo, ICNS_TYPES } from './lib.mjs';
+import { PALETTE, PRIMARY_COLORS, REPO, TAGLINE, decodePNG, pngInfo, ICNS_TYPES } from './lib.mjs';
 
 const errors = [];
 const notes = [];
 const fail = (m) => errors.push(m);
 const ok = (m) => notes.push(m);
 const rel = (p) => path.relative(REPO, p);
+const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
 
 const tracked = execSync('git ls-files -co --exclude-standard', { cwd: REPO, encoding: 'utf8' })
   .split('\n').filter(Boolean).filter((f) => !f.includes('node_modules/'));
@@ -30,7 +32,8 @@ for (const f of svgs) {
   try { new Resvg(src); } catch (e) { fail(`${f}: SVG does not parse (${e.message})`); continue; }
   if (/<script|\son[a-z]+\s*=|javascript:/i.test(src)) fail(`${f}: contains script or event handler`);
   if (/(?:href|src)\s*=\s*"(?:https?:)?\/\//i.test(src) || /@import|url\(\s*['"]?https?:/i.test(src)) fail(`${f}: references external resources`);
-  if (/<text[\s>]/.test(src)) fail(`${f}: contains live <text>; outline text for consistent GitHub rendering`);
+  // The browser's own wordmarks are templates (@APP_NAME@) that Gecko draws with the system font.
+  if (/<text[\s>]/.test(src) && !f.startsWith('engine/gecko/branding/')) fail(`${f}: contains live <text>; outline text for consistent GitHub rendering`);
   for (const c of src.match(/#[0-9a-fA-F]{6}\b/g) ?? []) if (!ALLOWED.has(c.toUpperCase())) fail(`${f}: colour ${c} is not in the brand system`);
   if (f.startsWith('assets/readme/') && src.includes('@keyframes') && !src.includes('prefers-reduced-motion')) fail(`${f}: animated without reduced-motion fallback`);
   // static fallback present and sized like the viewBox
@@ -54,6 +57,16 @@ for (const f of PUBLISHED_LOGO_FILES) {
   const src = fs.existsSync(path.join(REPO, f)) ? fs.readFileSync(path.join(REPO, f), 'utf8') : '';
   if (!src.includes('PROVISIONAL Brizo mark') || !src.includes('BRAND_PROVENANCE')) fail(`${f}: published logo file lacks the provenance banner`);
 }
+// The published sailboat is a permanent owner decision (D-015): its three shapes
+// and colours are pinned, so a text or layout change can never alter them.
+const BOAT_SHA256 = '61808979c115c8b7a3b907d57ec1fb6d62984d61cb03daccd0930d6821c18054';
+for (const f of PUBLISHED_LOGO_FILES) {
+  const src = fs.existsSync(path.join(REPO, f)) ? fs.readFileSync(path.join(REPO, f), 'utf8') : '';
+  const boat = src.match(/<g class="rock"><g transform="[^"]+">(.*?)<\/g><\/g>/s)?.[1] ?? '';
+  const shapes = [...boat.matchAll(/<path fill="(#[0-9A-F]{6})" d="([^"]+)"\/>/g)].map((m) => `${m[1]} ${m[2]}`);
+  if (shapes.length !== 3 || sha256(shapes.join('\n')) !== BOAT_SHA256) fail(`${f}: the approved sailboat geometry or colours changed (D-015)`);
+}
+ok('published sailboat geometry and colours unchanged (D-015)');
 const master = path.join(REPO, 'branding-private/source/brizo-mark.svg');
 if (fs.existsSync(master)) {
   const ds = [...fs.readFileSync(master, 'utf8').matchAll(/\sd="([^"]{40,})"/g)].map((m) => m[1].slice(0, 40));
@@ -67,6 +80,19 @@ if (fs.existsSync(master)) {
 } else ok('private logo master not present (skipped leak check against geometry)');
 for (const f of tracked) if (f.startsWith('branding-private/')) fail(`${f}: private branding file is tracked`);
 for (const f of tracked) if (/\.(webp|icns|ico|bmp)$/i.test(f)) fail(`${f}: logo-type binary in tracked files`);
+
+// 3b. Licence (D-021) and tagline (D-022).
+const LICENSE_SHA256 = 'fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85'; // official MPL-2.0 text
+const licence = path.join(REPO, 'LICENSE');
+if (!fs.existsSync(licence) || sha256(fs.readFileSync(licence)) !== LICENSE_SHA256) fail('LICENSE: not the unmodified MPL-2.0 text (D-021)');
+if (!fs.readFileSync(path.join(REPO, 'assets/readme/badge-licence.svg'), 'utf8').includes('aria-label="licence: MPL-2.0"')) fail('badge-licence.svg: does not say MPL-2.0 (D-021)');
+const OLD_TAGLINE = ['Fast', 'Private', 'Lightweight', 'Open'].join('. ');
+for (const f of ['README.md', ...PUBLISHED_LOGO_FILES]) {
+  const src = fs.readFileSync(path.join(REPO, f), 'utf8');
+  if (!src.includes(TAGLINE)) fail(`${f}: official tagline "${TAGLINE}" missing (D-022)`);
+  if (src.includes(OLD_TAGLINE)) fail(`${f}: still uses the superseded tagline (D-022)`);
+}
+ok('MPL-2.0 licence text, licence badge and official tagline');
 
 // 4. Markdown links & anchors.
 const slug = (h) => h.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');

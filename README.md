@@ -4,14 +4,14 @@
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="assets/readme/static/hero-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/static/hero-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
-  <img alt="Brizo — Fast. Private. Lightweight. Open. The Brizo sailboat sails across animated waves. Early development: architecture and foundation." src="assets/readme/hero-light.svg" width="100%">
+  <img alt="Brizo — Fast · Private · Lightweight · Open. The Brizo sailboat sails across animated waves. Early development: architecture and foundation." src="assets/readme/hero-light.svg" width="100%">
 </picture>
 
 <br>
 
 [![Status: early development](assets/readme/badge-status.svg)](docs/DEVELOPMENT_STATE.md)
-[![Phase 0: foundation](assets/readme/badge-phase.svg)](docs/ROADMAP.md)
-[![Licence: pending decision](assets/readme/badge-licence.svg)](#licence)
+[![Phase 3: browser prototype](assets/readme/badge-phase.svg)](docs/ROADMAP.md)
+[![Licence: MPL-2.0](assets/readme/badge-licence.svg)](LICENSE)
 [![Targets: Windows, macOS, Linux (planned)](assets/readme/badge-targets.svg)](#platform-targets)
 
 **A lightweight, privacy-first, open-source desktop web browser — in its earliest stage.**
@@ -25,10 +25,10 @@
 </div>
 
 > [!IMPORTANT]
-> **Brizo is not usable yet.** There is no browser build, no release and no
-> download. This repository currently contains the project foundation:
-> documentation, design direction and tooling. Everything listed below as a
-> feature is **planned**, not implemented.
+> **Brizo is not ready to use.** There is no release and no public download, and
+> no platform is supported yet. The first Brizo-branded build (v0.1 alpha) is
+> being prepared for the owner's own testing only. Everything listed below as a
+> feature is **planned** unless the [status table](#development-status) says otherwise.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="assets/readme/static/divider-dark.png">
@@ -63,16 +63,16 @@ Read the full [project vision](docs/PROJECT_VISION.md).
 </picture>
 
 <details>
-<summary><b>Dual extension ecosystem</b> (planned, research pending)</summary>
+<summary><b>Dual extension ecosystem</b> (Firefox add-ons native; Chrome bridge planned)</summary>
 
-- Chrome extensions and Firefox WebExtension add-ons managed in one place.
-- Chrome Web Store and Mozilla Add-ons integration **where their terms permit**.
-- CRX / XPI installation where technically and securely feasible.
-- Manifest V2 / V3 compatibility research; compatibility layers where required.
-- A strict, transparent permission model.
+- Firefox WebExtension add-ons (Manifest V2 and V3) run natively on the Gecko engine.
+- A best-effort **Chrome `.crx` Compatibility Bridge** for extensions that have no
+  Firefox edition: it converts what Gecko can run and says plainly what it can't.
+- Both kinds managed in one place, with a strict, transparent permission model.
+- Extension signature checks stay on.
 
-Universal compatibility is **not** promised. What is achievable depends on the
-browser foundation chosen in the upcoming feasibility study.
+Universal Chrome compatibility is **not** promised. The boundaries are listed in
+[Feature requirements](docs/FEATURE_REQUIREMENTS.md#chrome-compatibility-boundaries).
 </details>
 
 <details>
@@ -93,8 +93,9 @@ Goal: basic protection without installing a separate ad blocker.
 - Bulk image download, queue with pause / resume / retry, parallel transfers.
 - Audio/video merging and optional local conversion.
 
-Brizo will **not** implement DRM circumvention or unauthorised access.
-Candidate components (yt-dlp, FFmpeg, aria2) will be evaluated later.
+Brizo will **not** implement DRM circumvention or unauthorised access:
+protected streams are detected and refused. The planned helper programs are
+yt-dlp, FFmpeg and aria2 ([licences](THIRD_PARTY_NOTICES.md)).
 </details>
 
 <details>
@@ -129,15 +130,24 @@ Full detail is in [docs/FEATURE_REQUIREMENTS.md](docs/FEATURE_REQUIREMENTS.md).
 
 ## Development status
 
-**Early Development: Architecture & Foundation (Phase 0).**
+**Early Development: Core browsing prototype (Phase 3), first Beta in preparation.**
+
+"CI-verified" means automated checks passed on a GitHub-hosted runner. It does
+not mean that anyone has used the build on a real computer.
 
 | Area | Status |
 | --- | --- |
-| Project documentation & rules | ✅ In place (this branch) |
-| Brand palette & guidelines | ✅ Drafted, owner review pending |
-| Logo | 🟡 Provisional candidate, provenance & trademark **unresolved** |
-| Browser engine / foundation | 🟡 Feasibility study done: [conditional recommendation](docs/research/README.md), owner decision pending |
-| Browser builds | ⬜ None exist |
+| Project documentation & rules | ✅ In place |
+| Licence | ✅ [MPL-2.0](LICENSE) |
+| Brand palette & tagline | ✅ Fixed by the owner. The browser's colours are built on the palette ([D-025](docs/DECISIONS.md)) |
+| Logo & name | 🟡 Provisional mark; provenance & trademark **unresolved** |
+| Browser engine | ✅ Gecko, tracking Firefox Release ([D-020](docs/DECISIONS.md)) |
+| Unbranded engine builds | ✅ CI-verified on Linux x64, macOS arm64 and Windows x64 ([evidence](docs/research/GECKO_BUILD_EXPERIMENT.md)) |
+| Brizo-branded v0.1 build | 🟡 First builds CI-verified on macOS arm64 and Windows x64 ([evidence](docs/research/GECKO_BUILD_EXPERIMENT.md)). The sailboat icons and Brizo's own colours are written and wait for the next build ([development state](docs/DEVELOPMENT_STATE.md)) |
+| Signed updates inside the browser | 🟡 Written ([D-026](docs/DECISIONS.md)). The updater passed its tests with throwaway keys on macOS, Windows and Linux; no Beta exists yet |
+| Chrome `.crx` bridge | 🟡 [Standalone core](features/crx-bridge/) with tests; not connected to the browser |
+| Media Grabber | 🟡 [Standalone core](features/media-grabber/) with tests; not connected to the browser |
+| Tests on a physical device | 🟡 First start on an M1 Mac works; the [checklist](docs/OWNER_TEST_CHECKLIST.md) is not finished, and Windows is untested |
 | Releases | ⬜ None exist |
 
 ## Technical roadmap
@@ -146,16 +156,19 @@ Full detail is in [docs/FEATURE_REQUIREMENTS.md](docs/FEATURE_REQUIREMENTS.md).
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="assets/readme/static/roadmap-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/static/roadmap-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/roadmap-dark.svg">
-  <img alt="Roadmap phases 0 to 7: foundation, engine feasibility, free CI build pipeline, core browsing prototype, privacy engine, extension ecosystem, media grabber, public beta. Currently phase 0." src="assets/readme/roadmap-light.svg" width="100%">
+  <img alt="Roadmap phases 0 to 7: foundation, engine feasibility, free CI build pipeline, core browsing prototype, privacy engine, extension ecosystem, media grabber, public beta. Phases 0 to 2 are done; currently phase 3." src="assets/readme/roadmap-light.svg" width="100%">
 </picture>
 
-Phases after Phase 1 depend on its outcome. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Later phases are plans, not commitments. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### How Brizo is built
 
 The project is designed to need **no local toolchain and no paid
-infrastructure**. Whether a full browser can realistically be built on free
-GitHub-hosted runners has **not** been proven yet. Answering that is Phase 1.
+infrastructure**. Free GitHub-hosted runners have compiled, packaged and
+launched the unbranded engine for Linux, macOS and Windows
+([measured results](docs/research/GECKO_BUILD_EXPERIMENT.md)). The Brizo build
+adds a small overlay to the same official source: branding, defaults and
+policies ([build pipeline](engine/gecko/README.md)).
 
 ```mermaid
 flowchart LR
@@ -210,12 +223,16 @@ contribution right now. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the
 
 ## Licence
 
-**Not yet chosen, deliberately.** Brizo will be free and open source. The
-licence will be selected after the browser foundation is chosen, so that it is
-compatible with every upstream licensing obligation (for example BSD-style
-licences for Chromium or MPL-2.0 for Firefox). Until a `LICENSE` file is added,
-no licence is granted for the contents of this repository. See
-[docs/DECISIONS.md](docs/DECISIONS.md).
+Brizo's own code and documentation are licensed under the
+[Mozilla Public License 2.0](LICENSE) (MPL-2.0), the same licence as the Firefox
+source that Brizo builds on. Third-party components keep their own licences: see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+MPL-2.0 grants no trademark rights, and no licence is offered for the “Brizo”
+name or the provisional sailboat mark (see below).
+
+Brizo is an independent project. It is not affiliated with or endorsed by Mozilla.
+“Firefox” and “Mozilla” are trademarks of the Mozilla Foundation.
 
 ## Brand notice
 
@@ -227,5 +244,5 @@ cleared. Details: [docs/BRAND_PROVENANCE.md](docs/BRAND_PROVENANCE.md).
 
 <div align="center">
 <br>
-<sub>Fast. Private. Lightweight. Open. A working tagline, pending owner approval.</sub>
+<sub>Fast · Private · Lightweight · Open</sub>
 </div>

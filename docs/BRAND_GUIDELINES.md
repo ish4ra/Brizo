@@ -9,7 +9,7 @@ see [BRAND_PROVENANCE.md](BRAND_PROVENANCE.md) before using it anywhere public.
 | --- | --- |
 | Project name | **Brizo** |
 | Product name | **Brizo Browser** |
-| Working tagline | *Fast. Private. Lightweight. Open.* (pending owner approval) |
+| Official tagline | **Fast · Private · Lightweight · Open** (middle dots, no trailing full stop; [D-022](DECISIONS.md)) |
 | Personality | Serious, modern, calm, premium. Not a gaming, crypto or student-project look. |
 | Themes | Freedom & exploration · effortless browsing · privacy & protection · speed · independence · the open web |
 
@@ -88,6 +88,8 @@ Construction rules:
 `#111A2E`, `#1E2B44`, `#475569`, `#A9B8CC`, `#C7D9EE`, `#24344F` are **proposed** supporting neutrals
 (owner approval pending). They do not replace any brand colour.
 
+The browser has its own list with more shades, built on this one: `engine/gecko/theme/tokens.css` (D-025).
+
 ### Measured contrast (WCAG 2.x)
 
 | Foreground | on `#FFFFFF` | on `#F4F8FC` | on `#0B1220` |
@@ -133,14 +135,18 @@ Consequences:
 ## 6. Do not
 
 - Use proprietary assets or trade dress from Chrome, Firefox, Brave, Safari, Edge or others.
-- Add gradients or effects to the mark.
-- Publish the provisional logo while provenance is unresolved.
-- Present the tagline as final before owner approval.
+- Add gradients or effects to the mark. The dark plate of the macOS icon is behind it, not part of it.
+- Publish the provisional logo outside the README hero files (D-015) and Brizo's app icons (D-024) while
+  provenance is unresolved.
+- Write the tagline with full stops, or change its words or order (D-022).
 
 ## 7. Asset sources
 
 | What | Where |
 | --- | --- |
 | Generators | `scripts/brand/` (`build-brand-assets.mjs`, `build-readme-assets.mjs`) |
-| README artwork | `assets/readme/` (generated, public, source-independent) |
+| README artwork | `assets/readme/` (generated, public). Only the hero contains the provisional mark (D-015) |
+| Application icons and pictures inside the browser | The sailboat, drawn at build time by `engine/gecko/generate_icons.py` and `brizo_pictures.py` (D-024). Not committed |
+| Wordmark in the browser | `engine/gecko/branding/wordmark.json`, made by `npm run build:wordmark` |
+| Colours of the browser | `engine/gecko/theme/` (D-025) |
 | Logo master & exports | `branding-private/` (**git-ignored**) + the owner's private review page |

@@ -1,6 +1,7 @@
 # Project Vision
 
-> Everything in this document describes **goals**. None of it is implemented yet.
+> Everything in this document describes **goals**. For what exists today, see
+> [DEVELOPMENT_STATE.md](DEVELOPMENT_STATE.md).
 
 ## Mission
 
@@ -24,8 +25,8 @@ and protection, speed, independence and the open web.**
 
 ## Long-term goals
 
-1. **Dual extension ecosystem.** Chrome extensions and Firefox add-ons under one
-   secure manager, as far as research proves possible.
+1. **Dual extension ecosystem.** Firefox add-ons natively, and Chrome extensions
+   through a best-effort compatibility bridge, under one secure manager.
 2. **Built-in privacy engine.** Blocking of ads, trackers and cosmetic clutter on
    by default, at a level comparable to uBlock Origin.
 3. **Integrated Media Grabber.** Detection and download of authorised, non-DRM
@@ -48,13 +49,13 @@ Details: [FEATURE_REQUIREMENTS.md](FEATURE_REQUIREMENTS.md).
 
 ## Development model
 
-- Free and open source. Licence pending (see [DECISIONS.md](DECISIONS.md)).
+- Free and open source under MPL-2.0 ([D-021](DECISIONS.md)).
 - Developed primarily through Claude Code Cloud and GitHub:
   development branch → pull request → GitHub Actions (free runners) →
   downloadable test builds → owner testing → stable release.
 - No mandatory local toolchain, no paid CI, no mandatory paid Apple Developer
-  membership. Whether this is achievable for a full browser is the open
-  question of [Phase 1](TECHNICAL_RESEARCH_PLAN.md).
+  membership. Free runners have built the engine for three platforms
+  ([evidence](research/GECKO_BUILD_EXPERIMENT.md)).
 
 ## Platform targets
 
