@@ -66,9 +66,13 @@ with open(os.path.join(own, "precomplete")) as f:
     for name in re.findall(r'^remove "(.+)"$', f.read(), re.M):
         if BAD != "leaves old files" and os.path.exists(os.path.join(target, name)):
             os.remove(os.path.join(target, name))
-for name in re.findall(r'^rmrfdir "(.+)"$', lzma.decompress(file.entries[0][2]).decode(), re.M):
+instructions = lzma.decompress(file.entries[0][2]).decode()
+for name in re.findall(r'^rmrfdir "(.+)"$', instructions, re.M):
     if BAD != "lets old updaters pile up":
         shutil.rmtree(os.path.join(target, name), ignore_errors=True)
+for name in re.findall(r'^remove "(.+)"$', instructions, re.M):
+    if BAD != "ignores the list of removed files" and os.path.exists(os.path.join(target, name)):
+        os.remove(os.path.join(target, name))
 for name, mode, content in file.entries[1:]:
     path = os.path.join(target, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -215,6 +219,20 @@ class Prove(unittest.TestCase):
                 mock.write(older, "Contents/Resources/precomplete", 'remove "Contents/Resources/old.ini"\n')
             status, _, problem = self.prove(app, older)
             self.assertEqual((status, reason in problem), (1, True), problem)
+
+    def test_a_file_that_the_old_version_does_not_list(self):
+        """0.1.0-beta.1 has a policies.json, and Firefox leaves the folder distribution/ out of `precomplete`.
+        If the file stayed, people would go on reading that an organization manages their browser."""
+        for platform, resources in ((MAC, "Contents/Resources/"), (WINDOWS, "")):
+            self.platform = platform
+            name = "Brizo.app" if platform == MAC else "brizo"
+            for bad, good in ((None, True), ("ignores the list of removed files", False)):
+                app = self.app(f"{bad}/{name}", bad)
+                older = self.app(f"{bad}-older/{name}", bad, text="old")
+                mock.write(older, resources + "distribution/policies.json", "{}")
+                self.sign(app)
+                status, _, problem = self.prove(app, older)
+                self.assertEqual((status, f"{resources}distribution/policies.json" in problem), (int(not good), not good), problem)
 
     def test_wrong_use(self):
         err = io.StringIO()

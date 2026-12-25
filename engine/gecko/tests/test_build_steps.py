@@ -10,6 +10,7 @@ import unittest
 
 import mock_firefox as mock
 import brand
+import own_files
 
 NAMES = brand.load()
 BASH = os.environ.get("TEST_BASH", "bash")
@@ -87,7 +88,8 @@ class MacPackage(Steps):
         self.program(app + "MacOS/brizo", "MACHO program")
         mock.write(self.root, app + "MacOS/XUL", "MACHO library")
         mock.write(self.root, app + "Resources/omni.ja", "text")
-        mock.write(self.root, app + "Resources/distribution/policies.json", "{}")
+        for name in own_files.FILES:
+            mock.write(self.root, app + "Resources/" + name, "x")
 
     def build(self, **env):
         return self.run_script("mac_package.sh", "build", self.path("source"), self.path("dist"), self.path("out"), self.path("metrics"), **env)
@@ -108,7 +110,7 @@ class MacPackage(Steps):
         self.assertIn("2 programs and libraries", text)
         code, text = self.extract()
         self.assertEqual(code, 0, text)
-        self.assertTrue(os.path.isfile(self.path("app/Brizo.app/Contents/Resources/distribution/policies.json")))
+        self.assertEqual(own_files.problems_in(self.path("app/Brizo.app/Contents/Resources")), [])
         self.assertIn("rejected", self.read("metrics", "gatekeeper-assessment.txt"))
 
     def refused(self, message, step=None, **env):
@@ -118,7 +120,7 @@ class MacPackage(Steps):
 
     def test_problems_stop_the_build(self):
         for message, env in {"signing failed": {"SIGNING_FAILS": "1"},
-                             "does not cover Contents/Resources/distribution/policies.json": {"UNSEALED": "policies"},
+                             "does not cover distribution/distribution.ini": {"UNSEALED": "distribution.ini"},
                              "signed with debugging rights": {"ENTITLEMENTS": "<key>com.apple.security.get-task-allow</key>"},
                              "not an Apple Silicon program": {"ARCHS": "x86_64"}}.items():
             with self.subTest(message):
@@ -141,8 +143,12 @@ class MacPackage(Steps):
         self.refused("Contents/MacOS/libnss3.dylib is signed without the hardened runtime")
 
     def test_missing_files_stop_the_build(self):
-        os.remove(self.path("dist/brizo/Brizo.app/Contents/Resources/distribution/policies.json"))
-        self.refused("has no Contents/Resources/distribution/policies.json")
+        resources = "dist/brizo/Brizo.app/Contents/Resources/"
+        os.remove(self.path(resources + "distribution/distribution.ini"))
+        self.refused("distribution/distribution.ini is missing")
+        mock.write(self.root, resources + "distribution/distribution.ini", "x")
+        mock.write(self.root, resources + "distribution/policies.json", "{}")
+        self.refused("distribution/policies.json must not be there")
         shutil.rmtree(self.path("dist/brizo"))
         self.refused("mach package did not leave an app")
 
@@ -181,7 +187,7 @@ class StandIn(Steps):
         self.assertEqual(self.read(app, "MacOS/updater.app/Contents/MacOS/org.mozilla.updater"), "MACHO, Brizo's")
         self.assertFalse(os.path.exists(os.path.join(app, updater + "only-in-mozillas")))
         self.assertEqual(self.read(app, "Resources/application.ini"), "Name=Brizo")
-        self.assertTrue(os.path.isfile(os.path.join(app, "Resources/distribution/policies.json")))
+        self.assertEqual(own_files.problems_in(os.path.join(app, "Resources")), [])
         self.assertIn("-replace CFBundleIdentifier -string io.github.ish4ra.brizo", self.read("log"))
 
     def test_windows(self):
@@ -195,11 +201,63 @@ class StandIn(Steps):
                          ["application.ini", "brizo.exe", "distribution", "update-settings.ini", "updater.exe"])
         self.assertEqual([self.read("dist/brizo", name) for name in ("application.ini", "update-settings.ini", "updater.exe")],
                          ["Name=Brizo", "brizo-beta", "Brizo's"])
+        self.assertEqual(own_files.problems_in(self.path("dist/brizo")), [])
         self.assertTrue(os.path.isfile(self.path("dist", NAMES["MACH_PACKAGE_WINDOWS"])))
         self.assertIn(f"Created package: {self.path('dist')}/{NAMES['MACH_PACKAGE_WINDOWS']}", self.read("package.log"))
 
     def test_not_for_linux(self):
         self.assertEqual(self.run_script("stand-in.sh", "linux-x64", "a", self.path("b"), "c")[0], 2)
+
+
+class Compose(Steps):
+    """A browser for tests: Brizo's interface, packaged by Firefox's own tools around Mozilla's programs."""
+
+    def setUp(self):
+        super().setUp()
+        mock.write(self.root, "source/mozconfig", "mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj\nac_add_options --with-ccache=sccache\n"
+                   "ac_add_options --enable-bootstrap\nac_add_options --with-app-name=brizo\n")
+        self.program("source/mach", '#!/bin/sh\necho "mach $2: $(cat "$MOZCONFIG" | tr "\\n" " ")" >> "$TOOL_LOG"\n'
+                     '[ "$2" != "$FAILS" ] || { echo "the reason"; exit 1; }\nmkdir -p ../obj/dist/bin/browser\necho pages > ../obj/dist/bin/omni.ja\n')
+        # What the packager does with the list in package-manifest.in: Brizo's files, the program, no libmozwayland.so.
+        self.program("bin/make", '#!/bin/sh\necho "make $*" >> "$TOOL_LOG"\ncd "$2/../.."\nmkdir -p dist/brizo/browser "dist/brizo/$DISTRIBUTION"\n'
+                     'cp -R dist/bin/omni.ja dist/bin/libxul.so dist/bin/gmp-clearkey dist/bin/brizo dist/bin/brizo-bin dist/brizo/\n'
+                     'echo Name=Brizo > dist/brizo/application.ini\ntouch "dist/brizo/$DISTRIBUTION/distribution.ini"\n')
+        os.makedirs(self.path("obj/browser/installer"))
+        for name in ("libxul.so", "libmozwayland.so", "libxul.so.sig", "dependentlibs.list", "gfxtest", "pingsender", "gmp-clearkey/x"):
+            mock.write(self.root, "official/" + name, "Mozilla's " + name)
+        self.program("official/firefox", "#!/bin/sh\n")
+        self.program("official/firefox-bin", '#!/bin/sh\necho "$XUL_APP_FILE" "$@"\n')
+
+    def compose(self, **env):
+        return self.run_script("compose.sh", self.path("source"), self.path("official"), self.path("out"), **{"DISTRIBUTION": "distribution", **env})
+
+    def test_a_browser_that_says_its_own_name(self):
+        code, text = self.compose()
+        self.assertEqual(code, 0, text)
+        self.assertIn("for tests only", text)
+        log = self.read("log")
+        self.assertEqual(log.count("--disable-compile-environment"), 2)  # configure and build
+        for option in ("ccache", "--enable-bootstrap"):
+            self.assertNotIn(option, log)
+        app = self.path("out/brizo")
+        self.assertEqual(self.read(app, "libmozwayland.so"), "Mozilla's libmozwayland.so")
+        self.assertEqual(self.read(app, "browser/application.ini"), "Name=Brizo\n")
+        started = subprocess.run([os.path.join(app, "brizo"), "--headless", "two words"], capture_output=True, text=True, timeout=20)
+        self.assertEqual(started.stdout, f"{os.path.realpath(app)}/browser/application.ini --headless two words\n")
+
+    def test_problems(self):
+        for step in ("configure", "build"):
+            code, text = self.compose(FAILS=step)
+            self.assertEqual(code, 1)
+            self.assertIn("the reason\n::error::failed: ./mach --no-interactive " + step, text)
+            shutil.rmtree(self.path("out"))
+        code, text = self.compose(DISTRIBUTION="elsewhere")
+        self.assertNotEqual(code, 0)
+        self.assertIn("distribution/distribution.ini is missing", text)
+        code, text = self.compose()
+        self.assertEqual((code, "already exists" in text), (1, True))
+        code, text = self.run_script("compose.sh")
+        self.assertEqual((code, "compose.sh <source-dir> <official-dir> <out-dir>" in text), (2, True))
 
 
 class BuildUpdater(Steps):

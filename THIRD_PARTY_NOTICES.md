@@ -37,8 +37,8 @@ official branding.
 | --- | --- |
 | Licence | GPL-3.0 |
 | Author | Raymond Hill and contributors, <https://github.com/gorhill/uBlock> |
-| How it is used | A browser policy asks Gecko to install the **unmodified package signed by Mozilla** from addons.mozilla.org on first launch. The browser verifies the signature |
-| Bundled with Brizo? | No. It is not in this repository or in the build. It is a separate add-on, and the user can turn it off |
+| How it is used | On first launch, Brizo installs the **unmodified package signed by Mozilla** from addons.mozilla.org, the way a user would. The browser verifies the signature |
+| Bundled with Brizo? | No. It is not in this repository or in the build. It is a separate add-on, and the user can turn it off or remove it |
 
 uBlock Origin is not affiliated with Brizo.
 

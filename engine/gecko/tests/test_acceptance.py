@@ -49,7 +49,7 @@ class Gate(unittest.TestCase):
         required = set(acceptance.SECURITY + acceptance.FUNCTION + acceptance.IDENTITY + acceptance.IDENTITY_BRIZO_ONLY)
         self.assertLessEqual({"launch", "https_navigation", "certificate_validation", "tabs_open_close",
                               "settings_page_runtime", "extension_manager_page_runtime", "content_sandbox_level",
-                              "brand_name", "release_build", "profile_location", "policies_active", "look",
+                              "brand_name", "release_build", "profile_location", "not_managed", "own_files", "look",
                               "updates"}, required)
 
     def test_a_missing_store_does_not_block_but_a_broken_extension_does(self):

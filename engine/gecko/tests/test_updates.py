@@ -48,7 +48,7 @@ def fake_app(root, platform, certificate, channel="beta", build=BUILD, **changes
         place + "browser/omni.ja": "browser",
         place + "precomplete": f'remove "{place}platform.ini"\n',
         place + "removed-files": "# old names\n" + place + "gone.dll\n" + place + "gone/\n" + place + "gone/*\n",
-        place + "distribution/policies.json": updates.policies(channel),
+        place + "distribution/distribution.ini": "[Global]\n",
         updates.INSIDE[platform]["updater"]: program,
         updates.INSIDE[platform]["channels"]: f"\x00{accepted}\x00" if mac else f"[Settings]\nACCEPTED_MAR_CHANNEL_IDS={accepted}\n",
     }
@@ -154,12 +154,6 @@ class Channels(WithKeys):
         first, second = updates.certificates("beta")
         self.assertEqual([os.path.basename(path) for path in (first, second)], ["beta.der", "beta-next.der"])
 
-    def test_policies(self):
-        test_build, beta = json.loads(updates.policies()), json.loads(updates.policies("beta"))
-        self.assertIs(test_build["policies"].pop("DisableAppUpdate"), True)
-        self.assertEqual(test_build, beta)
-        self.assertEqual(updates.policies("beta"), updates.policies("stable"))
-
 
 class Packing(WithKeys):
     def test_the_whole_app_goes_in(self):
@@ -182,11 +176,20 @@ class Packing(WithKeys):
         self.assertEqual(lines[-5:], [f'add "{name}"' for name in ("xul.dll", "browser/omni.ja", "omni.ja", "mozglue.dll", "brizo.exe")])
         # "tobedeleted" is where an earlier update left its updater, because Windows cannot delete a running program.
         self.assertEqual([line for line in lines if line.startswith("r")],
-                         ['rmrfdir "tobedeleted/"', 'rmrfdir "gone/"', 'rmdir "gone/"', 'remove "gone.dll"'])
+                         ['rmrfdir "tobedeleted/"', 'rmrfdir "gone/"', 'rmdir "gone/"', 'remove "gone.dll"',
+                          'remove "distribution/policies.json"'])
         added = re.findall(r'^add "(.+)"$', text, re.M)
         self.assertEqual(sorted(added), sorted(updates.files_of(app)))  # every file, and no file twice
-        mac = updates.pack(self.app("macos-arm64", "mac"), "brizo-beta", "1").content(updates.INSTRUCTIONS)
-        self.assertNotIn(b"tobedeleted", lzma.decompress(mac))
+        mac = lzma.decompress(updates.pack(self.app("macos-arm64", "mac"), "brizo-beta", "1").content(updates.INSTRUCTIONS))
+        self.assertNotIn(b"tobedeleted", mac)
+        self.assertIn(b'\nremove "Contents/Resources/distribution/policies.json"\n', mac)
+
+    def test_a_file_that_is_back_is_not_removed(self):
+        app = self.app("windows-x64")
+        mock.write(app, updates.GONE[0], "{}")
+        text = lzma.decompress(updates.pack(app, "brizo-beta", "1", "brizo.exe").content(updates.INSTRUCTIONS)).decode()
+        self.assertNotIn(f'remove "{updates.GONE[0]}"', text)
+        self.assertIn(f'add "{updates.GONE[0]}"', text)
 
     def test_unusable_folders(self):
         with self.assertRaisesRegex(updates.UpdateError, "not a packaged browser"):

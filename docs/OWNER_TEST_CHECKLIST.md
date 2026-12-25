@@ -78,15 +78,16 @@ Leave the protections of macOS and Windows switched on.
 
 ## 4. Protection
 
-- [ ] `about:support`: **Fission Windows** says *Enabled by default*. **Enterprise Policies** says *Active*.
+- [ ] `about:support`: **Fission Windows** says *Enabled by default*. **Enterprise Policies** says *Inactive*.
       Under **Sandbox**, both levels of the content process are 3 (Mac) or 9 (Windows).
-- [ ] `about:policies` lists `DisableTelemetry` as `true`, and in a test build also `DisableAppUpdate`.
-- [ ] `about:config`: `xpinstall.signatures.required` is `true`, and `toolkit.telemetry.enabled` is `false`.
-- [ ] **Settings › Privacy and security** shows **Strict**. (It also says that your organization manages the
-      browser. That is Firefox's text for any browser with built-in rules.)
+- [ ] `about:config`: `xpinstall.signatures.required` is `true`. `toolkit.telemetry.enabled` and
+      `datareporting.healthreport.uploadEnabled` are `false` and locked.
+- [ ] **Settings** no longer says "Your browser is being managed by your organization", on no page.
+      **Settings › Privacy and security** shows **Strict**.
 - [ ] `https://expired.badssl.com` shows a warning instead of the page. `https://example.com` opens normally.
 - [ ] After a minute, `about:addons` lists **uBlock Origin**, switched on. A page with many ads shows few or
-      none, and the number on uBlock Origin's button grows.
+      none, and the number on uBlock Origin's button grows. (After an update from `0.1.0-beta.1` it is the same
+      uBlock Origin as before, with your settings.)
 - [ ] Switch off the internet and start Brizo again: it starts normally.
 
 ## 5. Everyday use

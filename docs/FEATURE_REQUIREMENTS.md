@@ -52,7 +52,7 @@ that expects Chrome-only web platform features. The report is a prediction, not 
 ## B. Built-in privacy engine
 
 v0.1 relies on two existing parts: Gecko's Enhanced Tracking Protection in Strict mode, and
-the unmodified, Mozilla-signed uBlock Origin add-on, installed by policy on first launch.
+the unmodified, Mozilla-signed uBlock Origin add-on, which Brizo installs on first launch.
 A native Brizo engine stays a Phase 4 question.
 
 | ID | Requirement | Priority | Status | v0.1 approach |
@@ -66,7 +66,7 @@ A native Brizo engine stays a Phase 4 question.
 | PRV-7 | Popup blocking | P0 | Gecko | On by default upstream |
 | PRV-8 | Advanced-user controls (dynamic filtering-style) | P2 | In progress | uBlock Origin's advanced mode |
 | PRV-9 | Filter list updates over HTTPS with integrity checks | P0 | Planned | uBlock Origin fetches its lists over HTTPS; extra integrity checks are not evaluated |
-| PRV-10 | Global Privacy Control on, upstream telemetry and studies off | P0 | In progress | Default preferences and policies |
+| PRV-10 | Global Privacy Control on, upstream telemetry and studies off | P0 | In progress | Default preferences; those against telemetry and studies are locked |
 
 Later building block to evaluate: Brave `adblock-rust` (MPL-2.0) as an optional native layer.
 

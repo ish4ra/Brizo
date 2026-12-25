@@ -3,8 +3,8 @@
 # every step after the compile can be tried in minutes instead of hours.
 #   stand-in.sh <macos-arm64|windows-x64> <official-dir> <dist-dir> <package-log>
 # <official-dir> comes from fetch-official-binary.sh. The result is Mozilla's program with Brizo's
-# file names, policies and updater (build-updater.sh). It has Mozilla's name inside and must never
-# be published; the rehearsal has no upload step for it. Works in bash 3.2.
+# file names and updater (build-updater.sh). It has Mozilla's name inside and must never be
+# published; the rehearsal has no upload step for it. Works in bash 3.2.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ "$#" -eq 4 ] || { sed -n '4s/^#  *//p' "${BASH_SOURCE[0]}"; exit 2; }
@@ -15,10 +15,10 @@ BINARY="$(brand BINARY_NAME)"
 STAGED="$DIST/$(brand PACKAGE_DIR)"
 mkdir -p "$STAGED"
 
-# The policies, and the file in which a build of Brizo says what it is and where it looks for updates.
+# The files that every package of Brizo must have, and the file in which a build of Brizo says what it is
+# and where it looks for updates.
 add_brizo() {
-  mkdir -p "$1/distribution"
-  cp "$HERE/policies/policies.json" "$1/distribution/"
+  "$PY" -B "$HERE/own_files.py" copy "$1"
   cp "$DIST/../build/application.ini" "$1/"
 }
 

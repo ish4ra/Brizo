@@ -21,12 +21,12 @@ authorship with no AI co-author trailer (CLAUDE.md §5a).
 | --- | --- | --- |
 | 1 | App icon: only the sailboat, transparent, no plate | Open |
 | 2 | No sparkle symbols (AI symbols) in the browser, the README or the artwork | Open |
-| 3 | No "managed by your organization" notice, with all privacy settings and uBlock Origin kept | Open |
+| 3 | No "managed by your organization" notice, with all privacy settings and uBlock Origin kept | **Done in the overlay** (D-027). Seen in a composed browser: no notice, policies inactive, every setting has its value. Still open: uBlock Origin from the real addons.mozilla.org (not reachable from Claude's sandbox; a signed add-on of Mozilla from a local server installed as it should) |
 | 4 | Support Brizo (Patreon, Ko-fi, GitHub Sponsors): Settings, `.github/FUNDING.yml`, README | Open |
 | 5 | Media Grabber in the browser: toolbar button, panel, connection to `features/media-grabber/` | Open |
 | 6 | Chrome extension bridge in the browser: report, suggestion of the Firefox edition, conversion | Open |
 | 7 | Version `0.1.0-beta.2`, and a safe update from `0.1.0-beta.1` | Open |
-| 8 | Tests, smoke test, gate, and a way to try the whole overlay in a real Firefox without a compile | Open |
+| 8 | Tests, smoke test, gate, and a way to try the whole overlay in a real Firefox without a compile | In progress. `engine/gecko/compose.sh` puts a running Brizo together without a compile (15 seconds), and the smoke test runs against it (`--composed`) |
 | 9 | README, roadmap, changelog, decisions, checklist and all other documents up to date | Open |
 | 10 | All checks, push, `Validate`, PR, report. Then stop | Open |
 
@@ -48,11 +48,11 @@ the [checklist](OWNER_TEST_CHECKLIST.md) is open. Windows PC: not tested. No pla
 ### Upstream version
 Builds use the Firefox **161.0.1** source (sha256 `6b87d451…947967`). On 2026-12-22 Mozilla's signature on the
 list of hashes, the hash of the archive and the pinned value in `engine/gecko/VERSION` were checked against
-each other. Every build repeats that. Test builds lack the security fixes of Firefox 162, so they are for
+each other. Every build repeats that. These builds lack the security fixes of Firefox 162, so they are for
 testing only.
 
 **Follow-up: Firefox 162.** Its hash is verified as well (162.0.2: `179f6e20…fd33e9`), and Brizo's patches,
-branding, policies and settings fit without a change. It needs the macOS SDK 27.2, though. GitHub's
+branding and settings fit without a change (checked before Task 005). It needs the macOS SDK 27.2, though. GitHub's
 `macos-latest` has nothing newer than Xcode 26.6 (SDK 26.5):
 [probe of 2026-12-22](https://github.com/ish4ra/Brizo/actions/runs/51133482645). Start `runner-probe.yml` to look
 again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_api.py`, rehearse and build.

@@ -9,14 +9,14 @@ Everything that Brizo changes without a patch happens here:
   2. small, exact text replacements in Firefox's build files (edits() below);
   3. Brizo's pictures in place of Firefox's logo and mascot (brizo_pictures.py) and Brizo's colours
      (brizo_theme.py);
-  4. Brizo's default preferences, policies and distribution.ini;
+  4. Brizo's own parts of the browser (additions/), default preferences and distribution.ini;
   5. <source-dir>/mozconfig, if a platform is given (mozconfig.common + mozconfig.<platform>);
   6. with a channel (beta or stable), the updater: Firefox's own, with Brizo's keys, channel and
      address (updates.py). Without a channel the result is a test build that has no updater.
 
 All names come from brand.json. The result is the same for every run, and running it again on the
-same tree is safe. If Firefox changes a text that Brizo replaces, or drops a preference or policy
-that Brizo relies on, this script stops instead of building something half Brizo, half Firefox.
+same tree is safe. If Firefox changes a text that Brizo replaces, or drops a preference that Brizo
+relies on, this script stops instead of building something half Brizo, half Firefox.
 Python standard library only.
 """
 import json
@@ -35,7 +35,10 @@ import mar  # noqa: E402
 import updates  # noqa: E402
 
 UPSTREAM_BRANDING = "browser/branding/unofficial"
-POLICY_SCHEMA = "browser/components/enterprisepolicies/schemas/policies-schema.json"
+# Brizo's own code becomes a component of the browser, next to Firefox's. The name says what it is
+# and not whose it is, so that it can stay if the browser is ever renamed.
+ADDITIONS = "browser/components/additions/"
+TEXTS = "browser/locales/en-US/browser/"
 # Firefox 161 has no brand.dtd any more. The template is only used if upstream still has the file.
 ONLY_IF_UPSTREAM_HAS_IT = {"locales/en-US/brand.dtd"}
 PLATFORMS = ("linux-x64", "macos-arm64", "windows-x64")
@@ -75,16 +78,24 @@ def edits(v):
             ("#if defined(DESKTOP_LAUNCHER_ENABLED)\n"
              "@BINPATH@/desktop-launcher/desktop-launcher@BIN_SUFFIX@\n#endif\n", ""),
             ("#if defined(BUILT_BY_MOZILLA)\n@RESPATH@/distribution/*\n#endif\n",
-             "@RESPATH@/distribution/*\n")],
+             "@RESPATH@/distribution/*\n"),
+            # Mozilla's installer lets Windows start this program once a day. It reports to Mozilla
+            # and asks for the place as default browser. The browser itself doesn't need it.
+            ("#if defined(XP_WIN) && defined(MOZ_DEFAULT_BROWSER_AGENT)\n"
+             "@BINPATH@/default-browser-agent@BIN_SUFFIX@\n#endif\n", "")],
         "browser/branding/branding-common.mozbuild": [
             (tile.format("firefox") + tile.format("private_browsing"),
              # The build system insists on sorted lists.
              "".join(tile.format(name) for name in sorted((v["BINARY_NAME"], "private_browsing"))))],
-        # Package policies.json and distribution.ini.
+        # Package distribution.ini, and never a policies.json next to it: Firefox takes that file for
+        # the rules of an administrator, and tells every user that "your organization" manages the
+        # browser. Brizo's rules are default preferences, patches and the additions.
         "browser/app/distribution/moz.build": [
             ('if CONFIG["BUILT_BY_MOZILLA"]:\n    FINAL_TARGET_FILES.distribution += [\n'
              '        "distribution.ini",\n    ]\n',
-             'FINAL_TARGET_FILES.distribution += [\n    "distribution.ini",\n    "policies.json",\n]\n')],
+             'FINAL_TARGET_FILES.distribution += [\n    "distribution.ini",\n]\n')],
+        "browser/components/moz.build": [
+            ('    "aboutwelcome",\n', '    "aboutwelcome",\n    "additions",\n')],
         # File properties of the Windows program.
         "browser/app/module.ver": [
             ("WIN32_MODULE_COMPANYNAME=Mozilla Corporation\n",
@@ -367,21 +378,24 @@ def add_windows_manifest(tree):
     write(tree.path(f"browser/app/{tree.values['WINDOWS_EXE']}.manifest"), text)
 
 
-def add_distribution(tree, channel):
-    folder = "browser/app/distribution/"
-    tree.upstream(folder + "distribution.ini")
-    write(tree.path(folder + "distribution.ini"),
-          template(os.path.join(HERE, "policies", "distribution.ini"), tree.values))
-    policies = updates.policies(channel)
-    known = json.loads(read(tree.path(POLICY_SCHEMA)))["properties"]
-    for name, value in json.loads(policies)["policies"].items():
-        if name not in known:
-            raise OverlayError(f"policies.json: Firefox no longer has the policy {name}")
-        inner = known[name].get("properties")
-        if isinstance(value, dict) and inner and name != "ExtensionSettings":
-            if unknown := sorted(set(value) - set(inner)):
-                raise OverlayError(f"policies.json: {name} no longer has {', '.join(unknown)}")
-    write(tree.path(folder + "policies.json"), policies)
+def add_distribution(tree):
+    name = "browser/app/distribution/distribution.ini"
+    tree.upstream(name)
+    tree.write(name, template(os.path.join(HERE, "branding", "distribution.ini"), tree.values))
+
+
+def add_additions(tree):
+    """Brizo's own parts of the browser: the files in additions/ and their texts."""
+    source = os.path.join(HERE, "additions")
+    if os.path.exists(tree.path(ADDITIONS)):
+        if not os.path.exists(tree.path(ADDITIONS + "additions.manifest")):
+            raise OverlayError(f"{ADDITIONS}: Firefox now has a component with this name")
+        shutil.rmtree(tree.path(ADDITIONS))
+    names = list(files_below(source))
+    for name in names:
+        target = TEXTS + name.removeprefix("locales/") if name.startswith("locales/") else ADDITIONS + name
+        tree.write(target, template(os.path.join(source, *name.split("/")), tree.values))
+    return len(names)
 
 
 PREF_FOLDERS = ("browser/app/profile", "browser/base/content", "browser/components", "browser/modules",
@@ -449,14 +463,15 @@ def apply(source, platform=None, channel=None, values=None):
     pictures = brizo_pictures.apply(tree)
     colours, themed = brizo_theme.apply(tree)
     add_windows_manifest(tree)
-    add_distribution(tree, channel)
+    add_distribution(tree)
+    added = add_additions(tree)
     if platform:
         write_mozconfig(tree, platform, channel)
     kind = f"updates from the channel {channel}" if channel else "a test build without updates"
     return (f"{tree.values['APP_NAME']} {tree.values['BRAND_VERSION']}, {kind}, on Firefox "
             f"{tree.values['FIREFOX_VERSION']}: {count} icon files, {pictures} pictures, "
             f"{len(changes)} edited files, {colours} colours in {themed} files, {len(pref_names())} default preferences, "
-            "policies and distribution.ini")
+            f"{added} files of Brizo's own")
 
 
 def main(argv):

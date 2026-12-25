@@ -168,7 +168,7 @@ infrastructure**. Free GitHub-hosted runners have compiled, packaged and
 launched the unbranded engine for Linux, macOS and Windows
 ([measured results](docs/research/GECKO_BUILD_EXPERIMENT.md)). The Brizo build
 adds a small overlay to the same official source: branding, defaults and
-policies ([build pipeline](engine/gecko/README.md)).
+Brizo's own features ([build pipeline](engine/gecko/README.md)).
 
 ```mermaid
 flowchart LR

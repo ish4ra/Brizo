@@ -257,3 +257,22 @@ browser, automatic updates for the beta channel, and strictly separate `beta` an
   replace itself (App Management). A copy in a folder that the user cannot change has to be updated by hand.
 - **Not decided here:** a Beta on a public repository is a public release. D-023 (check of the name, and an owner
   and legal decision) still has to happen before the first one.
+
+## D-027 · 2026-12-25 · Accepted (owner request): Brizo's rules are defaults, not an administrator's policies
+On the first Mac, every page of Settings said "Your browser is being managed by your organization". Firefox says that as
+soon as it finds a file `policies.json`, and that is how `0.1.0-beta.1` switched telemetry off and installed uBlock Origin.
+- **Not chosen:** hiding the sentence. Then a computer that an organization really manages would not say so either.
+- **How:** Brizo has no `policies.json` any more. What it did is now done where Firefox has its own defaults:
+  default preferences (`prefs/brizo-defaults.js`; the ones against telemetry, studies and changes from outside are
+  locked), two small patches (0007, 0008), and a small component that installs uBlock Origin once
+  (`additions/DefaultExtensions.sys.mjs`). It checks for Mozilla's signature and respects an administrator's veto.
+- **What people gain:** they can now remove uBlock Origin as well, and it stays removed. Before, they could only switch
+  it off. Every rule of Brizo stands in one readable file.
+- **What is different, too:** `about:telemetry` opens again (it shows that nothing is collected). Firefox's short
+  introduction in the translation panel appears once. The program `default-browser-agent.exe`, which belongs to
+  Mozilla's installer and reports to Mozilla, is no longer in the Windows package.
+- **The update from `0.1.0-beta.1`** needs help: Firefox leaves the folder `distribution/` out of the list of files that an
+  update removes, so the old file would stay, and the notice with it. The update file names it explicitly now, and
+  `prove_update.py` compares every single file with the new version before anything is published.
+- The smoke test reads Settings in the running browser and fails if the sentence is there. A package with a
+  `policies.json` is refused.

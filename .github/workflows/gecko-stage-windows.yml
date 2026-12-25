@@ -214,9 +214,7 @@ jobs:
         # the 264 KB xpt_artifacts zip via `ls dist/firefox-*.zip | head -1`; Windows #3
         # (run 48976165836) stopped with `unzip: command not found` (exit 127) on runner image
         # 20261207.335.1. Selection is exact and every assumption is asserted.
-        run: >-
-          python -B engine/gecko/win_package.py collect "$SRC_ROOT/obj-brizo/dist" "$METRICS/package.log" "$OUT" "$METRICS"
-          "${{ !inputs.rehearsal && inputs.channel || '' }}"
+        run: python -B engine/gecko/win_package.py collect "$SRC_ROOT/obj-brizo/dist" "$METRICS/package.log" "$OUT" "$METRICS"
 
       - name: Smoke, security and identity test (packaged build)
         id: smoke

@@ -8,3 +8,5 @@
 0004-no-developer-restart-command.patch
 0005-windows-compiler-flags-for-the-cache.patch
 0006-start-new-profiles-in-dark-mode.patch
+0007-do-not-switch-on-firefox-suggest-by-country.patch
+0008-leave-out-features-without-a-policy.patch

@@ -56,7 +56,9 @@ FILES = {
         "@RESPATH@/document.icns\n@RESPATH@/Assets.car\n@BINPATH@/@MOZ_APP_NAME@.exe\n"
         "@BINPATH@/firefox.VisualElementsManifest.xml\n@BINPATH@/private_browsing.exe\n\n"
         "#if defined(DESKTOP_LAUNCHER_ENABLED)\n@BINPATH@/desktop-launcher/desktop-launcher@BIN_SUFFIX@\n"
+        "#endif\n\n#if defined(XP_WIN) && defined(MOZ_DEFAULT_BROWSER_AGENT)\n@BINPATH@/default-browser-agent@BIN_SUFFIX@\n"
         "#endif\n\n#if defined(BUILT_BY_MOZILLA)\n@RESPATH@/distribution/*\n#endif\n"),
+    "browser/components/moz.build": 'DIRS += [\n    "about",\n    "aboutwelcome",\n    "asrouter",\n]\n',
     "browser/branding/branding-common.mozbuild": (
         '        FINAL_TARGET_FILES[".."] += [\n            "firefox.VisualElementsManifest.xml",\n'
         '            "private_browsing.VisualElementsManifest.xml",\n        ]\n'),
@@ -231,14 +233,9 @@ def create(root, apply_branding):
 
     create_theme(root)
     create_pictures(root)
-    # Which preferences and policies exist in Firefox was checked against the real source.
+    # Which preferences exist in Firefox was checked against the real source.
     prefs = "".join(f'pref("{name}", true);\n' for name in apply_branding.pref_names())
     write(root, "browser/app/profile/firefox.js", prefs)
-    with open(os.path.join(GECKO, "policies", "policies.json"), encoding="utf-8") as f:
-        policies = json.load(f)["policies"]
-    schema = {name: {"properties": {key: {} for key in value}} if isinstance(value, dict) else {}
-              for name, value in policies.items()}
-    write(root, apply_branding.POLICY_SCHEMA, json.dumps({"properties": schema}))
     return root
 
 

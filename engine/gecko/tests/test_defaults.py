@@ -11,18 +11,23 @@ PROTECTED = re.compile(r"xpinstall\.|extensions\.(langpacks\.)?signatures|sandbo
                        r"extensions\.blocklist|extensions\.webextensions\.(base-)?content-security-policy", re.I)
 
 
-class Preferences(unittest.TestCase):
+class Defaults(unittest.TestCase):
     def setUp(self):
         with open(os.path.join(mock.GECKO, "prefs", "brizo-defaults.js"), encoding="utf-8") as f:
             self.lines = [line.rstrip("\n") for line in f]
-        self.prefs = {}
+        self.prefs, self.locked = {}, set()
         for line in self.lines:
             if line and not line.startswith("//"):
-                match = re.fullmatch(r'pref\("([a-zA-Z0-9._-]+)", (true|false|\d+|"[^"\\]*")\);', line)
+                match = re.fullmatch(r'pref\("([a-zA-Z0-9._-]+)", (true|false|\d+|"[^"\\]*")(, locked)?\);', line)
                 self.assertTrue(match, f"not a plain default preference: {line}")
-                self.assertNotIn(match.group(1), self.prefs, "set twice")
-                self.prefs[match.group(1)] = json.loads(match.group(2))
+                name, value, locked = match.groups()
+                self.assertNotIn(name, self.prefs, "set twice")
+                self.prefs[name] = json.loads(value)
+                if locked:
+                    self.locked.add(name)
 
+
+class Preferences(Defaults):
     def test_values_the_owner_asked_for(self):
         for name, value in {
                 "datareporting.healthreport.uploadEnabled": False, "toolkit.telemetry.enabled": False,
@@ -62,32 +67,63 @@ class Preferences(unittest.TestCase):
             self.assertIn('+      Services.prefs.setStringPref(this.PREF_CB_CATEGORY, "strict");', f.read())
 
 
-class Policies(unittest.TestCase):
-    def setUp(self):
-        with open(os.path.join(mock.GECKO, "policies", "policies.json"), encoding="utf-8") as f:
-            self.document = json.load(f)
-        self.policies = self.document["policies"]
+class WithoutPolicies(Defaults):
+    """0.1.0-beta.1 had an administrator's policies.json, and so Firefox told every user that an organization
+    manages the browser. Everything that the file did has to be somewhere else, and stay there."""
 
-    def test_policies_the_owner_asked_for(self):
-        self.assertEqual(list(self.document), ["policies"])
-        for name in ("DisableTelemetry", "DisableFirefoxStudies", "DisablePocket", "DisableAppUpdate"):
-            self.assertIs(self.policies[name], True, name)
-        home = self.policies["FirefoxHome"]
-        for name in ("SponsoredTopSites", "SponsoredStories", "SponsoredPocket", "Stories", "Pocket"):
-            self.assertIs(home[name], False, name)
+    def test_no_telemetry_and_no_studies(self):  # DisableTelemetry, DisableFirefoxStudies
+        for name in ("datareporting.policy.dataSubmissionEnabled", "datareporting.healthreport.uploadEnabled",
+                     "datareporting.usage.uploadEnabled", "toolkit.telemetry.archive.enabled", "app.normandy.enabled",
+                     "app.shield.optoutstudies.enabled", "nimbus.rollouts.enabled", "extensions.systemAddon.update.enabled"):
+            self.assertIs(self.prefs[name], False, name)
+            self.assertIn(name, self.locked)
 
-    def test_ublock_origin_is_the_signed_official_package_and_stays_optional(self):
-        self.assertEqual(self.policies["ExtensionSettings"], {"uBlock0@raymondhill.net": {
-            "installation_mode": "normal_installed",
-            "install_url": "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"}})
+    def test_nothing_else_is_locked(self):
+        """Everything else is the user's choice."""
+        self.assertEqual({name for name in self.locked if not name.startswith(
+            ("datareporting.", "toolkit.telemetry.", "app.normandy.", "app.shield.", "nimbus.", "extensions.systemAddon."))},
+            {"browser.ipProtection.enabled"})  # Mozilla's own service, which needs Mozilla's account
 
-    def test_nothing_is_locked_or_weakened(self):
-        text = json.dumps(self.policies)
-        self.assertNotIn('"Locked": true', text)
-        self.assertFalse(PROTECTED.search(text))
-        for name in ("Preferences", "Certificates", "DisableSecurityBypass", "DisableSafeMode",
-                     "EnableTrackingProtection", "SkipTermsOfUse", "SSLVersionMin", "DisabledCiphers"):
-            self.assertNotIn(name, self.policies)
+    def test_no_sponsored_content(self):  # FirefoxHome, DisablePocket, FirefoxSuggest
+        start = "browser.newtabpage.activity-stream."
+        for name in (start + "showSponsored", start + "showSponsoredTopSites", start + "feeds.section.topstories",
+                     start + "feeds.section.highlights", start + "showWeather", "browser.urlbar.quicksuggest.online.enabled",
+                     "browser.topsites.contile.enabled"):
+            self.assertIs(self.prefs[name], False, name)
+        self.assertEqual(self.prefs[start + "default.sites"], "")
+
+    def test_no_messages_of_mozilla(self):  # UserMessaging, OverrideFirstRunPage, OverridePostUpdatePage
+        start = "browser.newtabpage.activity-stream.asrouter.providers."
+        self.assertEqual({name.removeprefix(start): value for name, value in self.prefs.items() if name.startswith(start)},
+                         dict.fromkeys(("cfr", "message-groups", "messaging-experiments", "onboarding"), "null"))
+        for name in ("startup.homepage_welcome_url", "startup.homepage_override_url"):
+            self.assertEqual(self.prefs[name], "", name)
+        self.assertIs(self.prefs["browser.preferences.moreFromMozilla"], False)
+
+    def test_features_that_nobody_gets(self):
+        """Firefox asks isAllowed() for them. The name of a feature must be spelled as Firefox spells it."""
+        with open(os.path.join(mock.GECKO, "patches", "0008-leave-out-features-without-a-policy.patch"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("+    return !LEFT_OUT.has(feature) && !(feature in DisallowedFeatures);\n", text)
+        self.assertEqual(re.findall(r'^\+  "(\w+)",$', text, re.M),
+                         ["FirefoxLabs", "defaultBookmarks", "feedbackCommands", "urlbarinterventions"])
+
+    def test_suggestions_stay_off_in_every_country(self):
+        with open(os.path.join(mock.GECKO, "patches", "0007-do-not-switch-on-firefox-suggest-by-country.patch"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('+  "suggest.quicksuggest.all": {},\n', text)
+        self.assertEqual(text.count("-    defaultValues: {\n"), 2)
+
+    def test_ublock_origin_is_the_signed_official_package_and_stays_optional(self):  # ExtensionSettings
+        with open(os.path.join(mock.GECKO, "additions", "DefaultExtensions.sys.mjs"), encoding="utf-8") as f:
+            code = f.read()
+        self.assertEqual(re.findall(r'^  "(\S+@\S+)":\n    "(\S+)",$', code, re.M), [
+            ("uBlock0@raymondhill.net", "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi")])
+        # Installed like any other add-on: with its signature, once, and not against an administrator's will.
+        for part in ("getInstallForURL(", "!== lazy.AddonManager.SIGNEDSTATE_SIGNED", "mayInstallAddon({ id,", "this.done.includes(id)"):
+            self.assertIn(part, code)
+        self.assertFalse(PROTECTED.search(code))
+        self.assertNotIn("installTemporaryAddon", code)
 
 
 if __name__ == "__main__":

@@ -48,6 +48,11 @@ INSTRUCTIONS = "updatev3.manifest"
 # Windows cannot delete a program while it runs. So the old updater is still there after an update: it moves
 # itself into this folder (toolkit/mozapps/update/common/updatedefines.h).
 LEFTOVERS = "tobedeleted/"
+# The updater removes what the installed version lists in its file `precomplete`. Firefox leaves everything in
+# distribution/ out of that list (config/createprecomplete.py), so files that Brizo no longer has there need a
+# line of their own. If they stayed, the result would not be the new version: 0.1.0-beta.1 had the file below,
+# and with it Settings says that an organization manages the browser.
+GONE = ("distribution/policies.json",)
 # Where a browser keeps the files that decide about its updates.
 _MAC_UPDATER = "Contents/MacOS/updater.app/Contents/"
 INSIDE = {
@@ -126,18 +131,6 @@ def certificates(channel, folder=None):
     return pair
 
 
-def policies(channel=None):
-    """The text of policies.json. A test build has no updater and says so; a channel build may
-    update itself. Nothing else differs."""
-    with open(os.path.join(HERE, "policies", "policies.json"), encoding="utf-8") as f:
-        text = f.read()
-    if not channel:
-        return text
-    known = json.loads(text)
-    del known["policies"]["DisableAppUpdate"]
-    return json.dumps(known, indent=2) + "\n"
-
-
 # ----------------------------------------------------------------------------- pack
 
 def pack_bytes(content, x86):
@@ -183,7 +176,7 @@ def instructions(names, removed, program):
 
 def pack(folder, channel_id, version, program="", x86=True):
     """The whole app as an update file. The updater removes the old version's files by itself: the
-    installed version lists them in its file `precomplete`."""
+    installed version lists them in its file `precomplete`. GONE has the few that it doesn't list."""
     found = files_of(folder)
     resources = "Contents/Resources/" if "Contents/Info.plist" in found else ""
     if resources + "precomplete" not in found:
@@ -195,9 +188,9 @@ def pack(folder, channel_id, version, program="", x86=True):
     def content(name):
         with open(path(name), "rb") as f:
             return f.read()
-    removed = []
+    removed = [resources + name for name in GONE if resources + name not in found]
     if resources + "removed-files" in found:
-        removed = [line.strip() for line in content(resources + "removed-files").decode().splitlines()]
+        removed += [line.strip() for line in content(resources + "removed-files").decode().splitlines()]
     if not resources:  # Windows would empty it at a restart, but only for administrators
         removed.append(LEFTOVERS + "*")
     biggest_first = sorted(found, key=lambda name: os.path.getsize(path(name)), reverse=True)

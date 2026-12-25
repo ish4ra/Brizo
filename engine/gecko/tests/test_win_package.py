@@ -9,7 +9,7 @@ from unittest import mock as patching
 
 import mock_firefox as mock
 import brand
-import updates
+import own_files
 import win_package
 
 NAMES = brand.load()
@@ -23,8 +23,8 @@ class WindowsPackage(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         self.dist, self.out, self.metrics = (os.path.join(self.root, n) for n in ("dist", "out", "metrics"))
         self.log = os.path.join(self.root, "package.log")
-        with open(os.path.join(mock.GECKO, "policies", "policies.json"), "rb") as f:
-            self.files = {"brizo/brizo.exe": EXE, "brizo/xul.dll": b"library", "brizo/distribution/policies.json": f.read()}
+        self.files = {"brizo/brizo.exe": EXE, "brizo/xul.dll": b"library",
+                      **{"brizo/" + name: b"x" for name in own_files.FILES}}
         self.mach_says("D:\\a\\_temp\\src\\obj-brizo\\dist\\" + ZIP)
         self.output = os.path.join(self.root, "github-output")
         for change in (patching.patch.object(win_package, "MIN_BYTES", 100),
@@ -77,27 +77,14 @@ class WindowsPackage(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertTrue(os.path.isfile(os.path.join(app, "brizo", "brizo.exe")))
 
-    def test_policies_may_have_windows_line_ends(self):
-        policies = self.files["brizo/distribution/policies.json"].replace(b"\n", b"\r\n")
-        self.pack({**self.files, "brizo/distribution/policies.json": policies})
-        self.assertEqual(self.collect()[0], 0)
-
-    def test_policies_depend_on_the_channel(self):
-        self.pack({**self.files, "brizo/distribution/policies.json": updates.policies("beta").encode()})
-        self.refused("policies.json differs")
-        beta = (self.dist, self.log, self.out, self.metrics, "beta")
-        self.assertEqual(self.run_quietly(win_package.collect, *beta)[0], 0)
-        self.pack(self.files)
-        self.assertEqual(self.run_quietly(win_package.collect, *beta)[0], 1)
-
     def test_wrong_contents(self):
         for message, change in {
             "brizo/brizo.exe is missing": {"brizo/brizo.exe": None},
             "no embedded Windows manifest": {"brizo/brizo.exe": b"MZ"},
             "still a firefox.exe": {"brizo/firefox.exe": b"MZ"},
             "outside the brizo folder: firefox/xul.dll": {"firefox/xul.dll": b"x"},
-            "policies.json is missing": {"brizo/distribution/policies.json": None},
-            "policies.json differs": {"brizo/distribution/policies.json": b'{"policies": {}}'},
+            "distribution/distribution.ini is missing": {"brizo/distribution/distribution.ini": None},
+            "distribution/policies.json must not be there": {"brizo/distribution/policies.json": b'{"policies": {}}'},
         }.items():
             with self.subTest(message):
                 self.pack({k: v for k, v in {**self.files, **change}.items() if v is not None})

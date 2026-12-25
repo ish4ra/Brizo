@@ -73,32 +73,21 @@ class Identity(unittest.TestCase):
 
 
 class Settings(unittest.TestCase):
-    def setUp(self):
-        self.wanted = smoke.brizo_policies()["policies"]
-        self.info = {"status": 1, "active": dict(self.wanted), "upload": {"value": False, "locked": True}}
-
-    def test_policies(self):
-        self.assertEqual(smoke.check_policies(self.info, self.wanted), [])
-        for name in ("DisableTelemetry", "DisableAppUpdate"):
-            self.assertTrue(self.wanted[name])
-            active = {k: v for k, v in self.wanted.items() if k != name}
-            self.assertIn(f"{name} is not active", smoke.check_policies({**self.info, "active": active}, self.wanted))
-            self.assertTrue(smoke.check_policies({**self.info, "active": {**active, name: False}}, self.wanted))
-        for change in ({"status": 0}, {"status": 2}, {"active": {}},
-                       {"upload": {"value": True, "locked": True}}, {"upload": {"value": False, "locked": False}}):
-            self.assertTrue(smoke.check_policies({**self.info, **change}, self.wanted), change)
-
-    def test_a_channel_build_has_no_policy_against_updates(self):
-        beta = smoke.brizo_policies("beta")["policies"]
-        self.assertEqual(set(self.wanted) - set(beta), {"DisableAppUpdate"})
-        self.assertEqual(smoke.check_policies({**self.info, "active": beta}, beta), [])
+    def test_no_word_about_an_organization(self):
+        good = {"status": 0, "notice": False}
+        self.assertEqual(smoke.check_not_managed(good), [])
+        for change, problem in (({"status": 1}, "status 1"), ({"status": 2}, "status 2"),
+                                ({"notice": True}, "an organization manages the browser"),
+                                ({"notice": None}, "no longer has the notice")):
+            problems = smoke.check_not_managed({**good, **change})
+            self.assertEqual(len(problems), 1, change)
+            self.assertIn(problem, problems[0])
 
     def test_updates_of_a_test_build(self):
-        good = {"built_in": False, "allowed": False, "address": None}
+        good = {"built_in": False, "allowed": True, "address": None}
         self.assertEqual(smoke.check_updates(good, False, None), [])
         self.assertEqual(len(smoke.check_updates(good, True, None)), 1)
         self.assertEqual(len(smoke.check_updates({**good, "built_in": True}, False, None)), 1)
-        self.assertEqual(len(smoke.check_updates({**good, "allowed": True}, False, None)), 1)
 
     def test_updates_of_a_channel_build(self):
         address = updates.settings(NAMES, "beta", "macos-arm64")["UPDATE_URL"]
@@ -110,23 +99,21 @@ class Settings(unittest.TestCase):
                        {"address": address.replace("/beta/", "/stable/")}, {"address": address + "?force=1"}):
             self.assertEqual(len(smoke.check_updates({**good, **change}, True, address)), 1, change)
 
-    def test_the_policy_that_firefox_dropped_is_the_only_exception(self):
-        active = {k: v for k, v in self.wanted.items() if k != "DisablePocket"}
-        self.assertEqual(smoke.check_policies({**self.info, "active": active}, self.wanted), [])
-        self.assertEqual(smoke.POLICIES_WITHOUT_EFFECT, {"DisablePocket"})
-
     def test_default_settings(self):
         wanted = smoke.brizo_defaults()
-        self.assertGreater(len(wanted), 30)
-        self.assertIs(wanted["privacy.globalprivacycontrol.enabled"], True)
+        self.assertGreater(len(wanted), 60)
+        gpc, upload = "privacy.globalprivacycontrol.enabled", "datareporting.healthreport.uploadEnabled"
+        self.assertEqual((wanted[gpc], wanted[upload]), ([True, False], [False, True]))  # value, locked
         good = (dict(wanted), wanted, "strict", [smoke.THEME])
         self.assertEqual(smoke.check_settings(*good), [])
-        for i, bad in ((0, {**wanted, "privacy.globalprivacycontrol.enabled": False}), (0, {}),
-                       (0, {**wanted, "privacy.globalprivacycontrol.enabled": 1}), (2, "standard"), (2, None), (3, []),
-                       (3, ["firefox-compact-dark@mozilla.org"])):
+        for i, bad in ((0, {**wanted, gpc: [False, False]}), (0, {}), (0, {**wanted, gpc: [1, False]}), (0, {**wanted, gpc: [None, False]}),
+                       (0, {**wanted, upload: [False, False]}), (0, {**wanted, upload: [True, True]}),
+                       (2, "standard"), (2, None), (3, []), (3, ["firefox-compact-dark@mozilla.org"])):
             values = list(good)
             values[i] = bad
             self.assertTrue(smoke.check_settings(*values), bad)
+        # Firefox itself locks one of them (toolkit.telemetry.enabled). That is no problem.
+        self.assertEqual(smoke.check_settings({**wanted, gpc: [True, True]}, *good[1:]), [])
 
     def test_look(self):
         good = {"mode": 1, "dark": True, "frame": {"colour": [15, 24, 41, 255], "image": "none"},
@@ -270,7 +257,7 @@ class ProfileFolder(unittest.TestCase):
                 mock.write(self.foreign, "profiles.ini", "changed")
             return True
 
-        def first_start(program, root, env, report, has_policies):
+        def first_start(program, root, env, report, stand_in):
             mock.write(root, "Profiles/a.default-release/extensions.json", "{}")
             return os.path.join(root, "Profiles", "a.default-release")
 

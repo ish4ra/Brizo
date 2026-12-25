@@ -73,13 +73,13 @@ class Overlay(unittest.TestCase):
         manifest = self.text("browser/installer/package-manifest.in")
         self.assertNotIn("Assets.car", manifest)
         self.assertNotIn("desktop-launcher", manifest)
+        self.assertNotIn("default-browser-agent", manifest)
         self.assertNotIn("#", manifest)
         self.assertIn("\n@RESPATH@/distribution/*\n", manifest)
         self.assertIn("\n@BINPATH@/@MOZ_APP_NAME@.VisualElementsManifest.xml\n", manifest)
         self.assertNotIn("CFBundleIconName", self.text("browser/app/macbuild/Contents/Info.plist.in"))
         self.assertEqual(self.text("browser/app/distribution/moz.build"),
-                         'DIST_SUBDIR = ""\n\nFINAL_TARGET_FILES.distribution += [\n'
-                         '    "distribution.ini",\n    "policies.json",\n]\n')
+                         'DIST_SUBDIR = ""\n\nFINAL_TARGET_FILES.distribution += [\n    "distribution.ini",\n]\n')
         ver = self.text("browser/app/module.ver")
         self.assertIn("WIN32_MODULE_COMPANYNAME=Brizo\n", ver)
         self.assertIn("=\xa9Firefox and Mozilla Developers, and the Brizo project; ", ver)
@@ -104,10 +104,42 @@ class Overlay(unittest.TestCase):
         self.assertIn("{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}", manifest)
         self.assertTrue(os.path.exists(os.path.join(self.tree, "browser/branding/brizo/brizo.VisualElementsManifest.xml")))
 
+    def test_no_rules_of_an_administrator(self):
+        """With a policies.json, Settings says: Your browser is being managed by your organization."""
+        ab.apply(self.tree)
+        self.assertEqual([name for name in mock.contents(self.tree) if "policies.json" in name], [])
+        self.assertNotIn("policies", self.text("browser/app/distribution/moz.build"))
+
+    def test_own_parts_of_the_browser(self):
+        ab.apply(self.tree)
+        self.assertIn('    "aboutwelcome",\n    "additions",\n', self.text("browser/components/moz.build"))
+        files = {name: data.decode("latin-1") for name, data in mock.contents(self.tree).items() if name.startswith(ab.ADDITIONS)}
+        self.assertIn('"uBlock0@raymondhill.net"', files[ab.ADDITIONS + "DefaultExtensions.sys.mjs"])
+        rules = files[ab.ADDITIONS + "moz.build"]
+        manifest = files[ab.ADDITIONS + "additions.manifest"]
+        # Whatever the component has is packaged, and whatever starts with the browser exists.
+        for name in files:
+            if name.endswith((".mjs", ".manifest")):
+                self.assertIn(f'"{name.removeprefix(ab.ADDITIONS)}"', rules, name)
+        for address in re.findall(r"moz-src:///(\S+)", manifest):
+            self.assertIn(address, files)
+        for lines in re.findall(r"\+= \[\n(.*?)\]", rules, re.S):  # Firefox's build system refuses unsorted lists
+            self.assertEqual(lines.splitlines(), sorted(lines.splitlines(), key=str.lower))
+        for name, text in files.items():
+            self.assertIn("Mozilla Public", text, name) if name.endswith((".mjs", ".build")) else None
+
+    def test_files_of_an_earlier_version_do_not_stay(self):
+        ab.apply(self.tree)
+        mock.write(self.tree, ab.ADDITIONS + "Old.sys.mjs", "// of an earlier version of Brizo\n")
+        ab.apply(self.tree)
+        self.assertNotIn(ab.ADDITIONS + "Old.sys.mjs", mock.contents(self.tree))
+
+    def test_stops_when_firefox_takes_the_name(self):
+        mock.write(self.tree, ab.ADDITIONS + "moz.build", "# Mozilla's own\n")
+        self.fails("Firefox now has a component with this name")
+
     def test_defaults_are_packaged(self):
         ab.apply(self.tree)
-        with open(os.path.join(mock.GECKO, "policies", "policies.json"), encoding="utf-8") as f:
-            self.assertEqual(self.text("browser/app/distribution/policies.json"), f.read())
         prefs = self.text("browser/branding/brizo/pref/firefox-branding.js")
         self.assertIn('pref("browser.toolbars.bookmarks.visibility", "never");', prefs)
         self.assertIn('pref("app.update.url.manual", "https://github.com/ish4ra/Brizo/releases");', prefs)
@@ -170,7 +202,6 @@ class Overlay(unittest.TestCase):
         text = self.text("mozconfig")
         self.assertIn("\nac_add_options --disable-updater\n", text)
         self.assertNotIn("MAR_CHANNEL", text)
-        self.assertIs(json.loads(self.text("browser/app/distribution/policies.json"))["policies"]["DisableAppUpdate"], True)
 
     def test_the_version_stands_there_once_and_feedback_goes_to_brizo(self):
         ab.apply(self.tree)
@@ -214,7 +245,6 @@ class Overlay(unittest.TestCase):
             self.assertRegex(ftl, r"menu-about =\n.*\n.*\n(app)?menu-check-for-updates =\n    \.label = Check for Updates…\n")
         self.assertIn('<menuitem id="menu_checkForUpdates"', self.text("browser/base/content/browser-menubar.inc.xhtml"))
         self.assertIn('"menu_checkForUpdates", "aboutName"', self.text("browser/components/customizableui/content/panelUI.js"))
-        self.assertNotIn("DisableAppUpdate", self.text("browser/app/distribution/policies.json"))
         self.assertIn("\nabout=Brizo 0.1.0-beta.1\n", self.text("browser/app/distribution/distribution.ini"))
 
         # The same tree again, this time for a test build: nothing of the updater may be left.
@@ -260,14 +290,6 @@ class Overlay(unittest.TestCase):
     def test_stops_when_a_preference_is_gone(self):
         self.change("browser/app/profile/firefox.js", '"browser.tabs.unloadOnLowMemory"', '"browser.tabs.other"')
         self.fails("browser.tabs.unloadOnLowMemory")
-
-    def test_stops_when_a_policy_is_gone(self):
-        self.change(ab.POLICY_SCHEMA, '"DisableTelemetry"', '"DisableOther"')
-        self.fails("DisableTelemetry")
-
-    def test_stops_when_part_of_a_policy_is_gone(self):
-        self.change(ab.POLICY_SCHEMA, '"SponsoredTopSites"', '"Other"')
-        self.fails("FirefoxHome", "SponsoredTopSites")
 
     def test_stops_on_new_or_resized_mozilla_artwork(self):
         mock.write(self.tree, UNOFFICIAL + "content/new-logo.png", mock.picture("default16.png"))

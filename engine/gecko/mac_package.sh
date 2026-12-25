@@ -24,11 +24,10 @@ usage() { sed -n '3,4s/^#  *//p' "${BASH_SOURCE[0]}"; exit 2; }
 
 APP_LEAF="$(brand MACOS_APP)"
 BINARY="$(brand BINARY_NAME)"
-POLICIES="Contents/Resources/distribution/policies.json"
 
 # Complete, unchanged, sealed together with Brizo's own files, and hardened in every part.
 check_app() {
-  local app="$1" file info count=0
+  local app="$1" file info name count=0
   [ -x "$app/Contents/MacOS/$BINARY" ] || die "$app has no Contents/MacOS/$BINARY"
   case " $(lipo -archs "$app/Contents/MacOS/$BINARY") " in
     *" arm64 "*) ;; *) die "$BINARY is not an Apple Silicon program" ;;
@@ -37,9 +36,11 @@ check_app() {
     xattr -lr "$app" | head -n 40 || true  # attached data is the usual reason
     die "the signature of $app is not valid"
   fi
-  [ -f "$app/$POLICIES" ] || die "$app has no $POLICIES"
-  grep -q "<key>${POLICIES#Contents/}</key>" "$app/Contents/_CodeSignature/CodeResources" \
-    || die "the signature does not cover $POLICIES"
+  "$PY" -B "$HERE/own_files.py" check "$app/Contents/Resources" || die "$app does not have the right files"
+  for name in $("$PY" -B "$HERE/own_files.py" list); do
+    grep -q "<key>Resources/$name</key>" "$app/Contents/_CodeSignature/CodeResources" \
+      || die "the signature does not cover $name"
+  done
   while IFS= read -r -d '' file; do
     case "$(file -b "$file")" in Mach-O*) ;; *) continue ;; esac
     info="$(codesign -d --verbose=2 "$file" 2>&1)" || die "${file#"$app"/} is not signed"
