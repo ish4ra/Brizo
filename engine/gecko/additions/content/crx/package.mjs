@@ -44,14 +44,22 @@ function join(parts) {
 const hex = data =>
   Array.from(data, byte => byte.toString(16).padStart(2, "0")).join("");
 
+const sha256 = async data =>
+  hex(new Uint8Array(await crypto.subtle.digest("SHA-256", data)));
+
 const viewOf = data =>
   new DataView(data.buffer, data.byteOffset, data.byteLength);
 
-/** Check a package and open its archive. */
-export async function openPackage(data) {
-  if (data.length > MAX_PACKAGE_SIZE) {
+/** Refuse a package that is too large to be opened. */
+export function checkPackageSize(size) {
+  if (size > MAX_PACKAGE_SIZE) {
     refuse(`The package is larger than ${MAX_PACKAGE_SIZE / 1024 ** 2} MiB.`);
   }
+}
+
+/** Check a package and open its archive. */
+export async function openPackage(data) {
+  checkPackageSize(data.length);
   const start = new TextDecoder("latin1").decode(data.subarray(0, 4));
   if (start != "Cr24") {
     refuse("This is not a Chrome extension package (.crx).");
@@ -92,6 +100,7 @@ async function checkSignatures(header, archive) {
   viewOf(size).setUint32(0, signed.length, true);
   const prefix = new TextEncoder().encode("CRX3 SignedData\0");
   const content = join([prefix, size, signed, archive]);
+  const digest = await sha256(content);
   const signers = [];
   for (const [number, value] of fields) {
     const isValid = { 2: rsaSignatureIsValid, 3: ecdsaSignatureIsValid }[
@@ -103,13 +112,12 @@ async function checkSignatures(header, archive) {
     const proof = new Map(protobufFields(value));
     const key = proof.get(1n) ?? new Uint8Array();
     const signature = proof.get(2n) ?? new Uint8Array();
-    if (!(await isValid(key, signature, content))) {
+    if (!(await isValid(key, signature, { content, digest }))) {
       refuse(
         "A signature of the package is invalid. The file is damaged or was changed."
       );
     }
-    const hash = await crypto.subtle.digest("SHA-256", key);
-    signers.push(hex(new Uint8Array(hash)));
+    signers.push(await sha256(key));
   }
   if (!signers.some(signer => signer.startsWith(hex(id)))) {
     refuse(
@@ -212,36 +220,44 @@ function twoNumbers(sequence) {
   });
 }
 
-async function verify(key, algorithm, signature, content) {
-  try {
-    const imported = await crypto.subtle.importKey(
-      "spki",
-      key,
-      algorithm,
-      false,
-      ["verify"]
-    );
-    return await crypto.subtle.verify(algorithm, imported, signature, content);
-  } catch {
-    return false; // The browser refuses the key.
-  }
-}
+const toNumber = data => BigInt(`0x0${hex(data)}`);
 
-async function rsaSignatureIsValid(key, signature, content) {
+// What a signature with SHA-256 contains in front of the digest (PKCS#1 v1.5)
+const SHA256_INFO = "3031300d060960864801650304020105000420";
+
+/**
+ * This is only arithmetic with public numbers. The browser's own check refuses
+ * keys with 1,024 bits, and many older extensions have such a key.
+ */
+function rsaSignatureIsValid(key, signature, { digest }) {
   const [modulus, exponent] = twoNumbers(publicKey(key, RSA));
   const bits = modulus.length * 8 - Math.clz32(modulus[0]) + 24;
-  const power = exponent.reduce((sum, byte) => sum * 256 + byte, 0);
   if (
-    !(bits >= 1024 && bits <= 8192 && power >= 3 && power < 2 ** 33) ||
-    exponent.at(-1) % 2 == 0
+    !(bits >= 1024 && bits <= 8192) ||
+    exponent.length > 5 ||
+    signature.length != modulus.length
   ) {
     return false;
   }
-  const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-  return verify(key, algorithm, signature, content);
+  const divisor = toNumber(modulus);
+  let power = toNumber(exponent);
+  let base = toNumber(signature);
+  if (power < 3n || power >= 2n ** 33n || !(power & 1n) || base >= divisor) {
+    return false;
+  }
+  let result = 1n;
+  for (; power; power >>= 1n) {
+    if (power & 1n) {
+      result = (result * base) % divisor;
+    }
+    base = (base * base) % divisor;
+  }
+  const end = `00${SHA256_INFO}${digest}`;
+  const padding = "ff".repeat(modulus.length - 2 - end.length / 2);
+  return result == BigInt(`0x0001${padding}${end}`);
 }
 
-async function ecdsaSignatureIsValid(key, signature, content) {
+async function ecdsaSignatureIsValid(key, signature, { content }) {
   const point = publicKey(key, ECDSA_P256);
   const numbers = twoNumbers(signature);
   if (
@@ -251,12 +267,23 @@ async function ecdsaSignatureIsValid(key, signature, content) {
   ) {
     return false;
   }
-  // The browser wants both numbers side by side.
+  // WebCrypto wants both numbers with 32 bytes each.
   const pair = new Uint8Array(64);
   pair.set(numbers[0], 32 - numbers[0].length);
   pair.set(numbers[1], 64 - numbers[1].length);
   const algorithm = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
-  return verify(key, algorithm, pair, content);
+  try {
+    const imported = await crypto.subtle.importKey(
+      "spki",
+      key,
+      algorithm,
+      false,
+      ["verify"]
+    );
+    return await crypto.subtle.verify(algorithm, imported, pair, content);
+  } catch {
+    return false; // The key is no point of the curve.
+  }
 }
 
 // Archives

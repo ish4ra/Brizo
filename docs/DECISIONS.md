@@ -320,3 +320,27 @@ languages, and shows the downloads.
   somebody opens it. Measured on 2026-12-25 with a composed Brizo on Linux, two series of six starts each: the first
   picture appeared after 738 and 755 ms with the Media Grabber, and after 742 and 749 ms without it (medians). A switch
   in Settings turns it off completely.
+
+## D-030 · 2026-12-25 · Accepted (owner request): The Chrome extension bridge is a page of the browser, and the signature rule stays
+`about:chrome-extensions` finds the Firefox edition of an extension, or shows what the Chrome version would do in Brizo and
+converts it. Ways to it: the add-ons manager, a button on the pages of the Chrome Web Store, and `.crx` files that somebody
+opens or drops in the add-ons manager.
+- **The Firefox edition comes first.** It is signed, gets updates and works, so it stands above the report with one button.
+  The answer comes from Mozilla's own list for people who change from Chrome. The browser loads the whole list and searches
+  it on the computer. Mozilla only learns of an extension that it has, when the browser asks for the details.
+- **No way to install converted packages.** They have no signature of Mozilla. An installer of Brizo's own for unsigned
+  packages would be exactly the hole that the signature rule closes: malware could use it as well, and nobody would check
+  or update what comes through it. The page says this openly, and leads to what is possible: Firefox's page for temporary
+  add-ons, Mozilla's free signing, and a request to the developer.
+- **No downloads from the Chrome Web Store.** Google's terms allow access only through its own interface ([sources](../features/crx-bridge/README.md#no-downloads-from-the-chrome-web-store)).
+  Instead the page reads `.crx` files, and extensions that other browsers on the same computer have installed. For many
+  people that is easier than finding a `.crx` file. If the owner wants downloads from the store, the terms have to be
+  cleared first.
+- **JavaScript in the browser instead of the Python program**, for the same reason as in D-029: most Macs have no Python
+  3.12. The Python version stays as the command line tool and the reference. Both share their tables, and a test compares
+  their answers.
+- **RSA by hand.** Firefox's cryptography refuses keys with 1,024 bits, and many extensions from Chrome's early years have
+  one. The check needs no secret, only a power and a comparison with the complete expected block, so the page does this
+  itself. The hash and the check of elliptic-curve signatures come from the browser.
+- **Startup:** one small module registers the address and looks at the address of each new page. Everything else loads
+  with the page.

@@ -90,6 +90,45 @@ export function parseManifest(data) {
     : refuse("The extension's manifest.json can't be read.");
 }
 
+/**
+ * The texts of the default language, by their names in lower case. `read` gives
+ * the content of a file, or null if there is no such file.
+ */
+async function readMessages(manifest, read) {
+  let messages = {};
+  const data = await read(`_locales/${manifest.default_locale}/messages.json`);
+  try {
+    messages = data ? parseManifest(data) : {};
+  } catch (error) {
+    if (!(error instanceof PackageError)) {
+      throw error;
+    }
+  }
+  return new Map(
+    Object.entries(messages)
+      .filter(([, entry]) => typeof entry?.message == "string")
+      .map(([name, { message }]) => [name.toLowerCase(), message])
+  );
+}
+
+/** Replace "__MSG_name__" with that entry of the default language. */
+const localize = (text, messages) =>
+  text.replace(
+    /__MSG_([A-Za-z0-9_@]+?)__/g,
+    (match, name) => messages.get(name.toLowerCase()) ?? match
+  );
+
+/** The name and the version of an extension, or null if it isn't one. */
+export async function describe(read) {
+  const data = await read("manifest.json");
+  const manifest = data ? parseManifest(data) : {};
+  const { name, version, app, theme } = manifest;
+  if (typeof name != "string" || typeof version != "string" || app || theme) {
+    return null;
+  }
+  return { name: localize(name, await readMessages(manifest, read)), version };
+}
+
 const PATTERN =
   /^(\*|https?|wss?|ftp):\/\/(\*|(?:\*\.)?[^*/:[\]]+|\[[0-9A-Fa-f:.]+\])(:(?:\*|[0-9]+))?(\/[^\n]*)$/;
 const SHORTCUT =
@@ -242,7 +281,9 @@ class Conversion {
   }
 
   async run() {
-    this.messages = await this.readMessages();
+    this.messages = await readMessages(this.manifest, name =>
+      this.files.has(name) ? this.files.read(name) : null
+    );
     const result = new Map();
     for (const [key, value] of Object.entries(this.manifest)) {
       const [oldest, newest] = this.keys.get(key) ?? [2, 3];
@@ -285,7 +326,7 @@ class Conversion {
     return {
       extensionId: this.extensionId,
       addonId,
-      name: this.localize(this.manifest.name),
+      name: localize(this.manifest.name, this.messages),
       version: this.manifest.version,
       manifestVersion: this.version,
       firefoxEdition: this.declaredFirefoxId(),
@@ -376,34 +417,6 @@ class Conversion {
           await this.files.read(file)
         )
       : "";
-  }
-
-  /** The texts of the default language, by their names in lower case. */
-  async readMessages() {
-    const file = `_locales/${this.manifest.default_locale}/messages.json`;
-    let messages = {};
-    if (this.files.has(file)) {
-      try {
-        messages = parseManifest(await this.files.read(file));
-      } catch (error) {
-        if (!(error instanceof PackageError)) {
-          throw error;
-        }
-      }
-    }
-    return new Map(
-      Object.entries(messages)
-        .filter(([, entry]) => typeof entry?.message == "string")
-        .map(([name, { message }]) => [name.toLowerCase(), message])
-    );
-  }
-
-  /** Replace "__MSG_name__" with that entry of the default language. */
-  localize(text) {
-    return text.replace(
-      /__MSG_([A-Za-z0-9_@]+?)__/g,
-      (match, name) => this.messages.get(name.toLowerCase()) ?? match
-    );
   }
 
   /** An ID that the developer uses for Firefox. */
@@ -919,10 +932,11 @@ const CONVERTERS = {
     );
     const provider = this.known(wanted, "search_provider");
     const textOf = name =>
-      this.localize(
+      localize(
         typeof provider[name] == "string"
           ? provider[name]
-          : JSON.stringify(provider[name] ?? "")
+          : JSON.stringify(provider[name] ?? ""),
+        this.messages
       );
     const isAllowed = name =>
       /^(?:https:\/\/|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])[:/])/.test(

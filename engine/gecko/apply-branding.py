@@ -54,6 +54,8 @@ CHAT = "chrome://browser/content/firefoxview/view-chats.svg"  # a speech bubble
 # Brizo's own pages in Settings: id, sign, groups, and the entry of the list that it comes after. The
 # file additions/content/<id>.mjs describes the page, and its texts are pane-<id>-title and <id>-header.
 CONTENT = "chrome://browser/content/additions/"
+BRIDGE = ('const { ChromeExtensions } = ChromeUtils.importESModule(\n'
+          '  "moz-src:///browser/components/additions/ChromeExtensions.sys.mjs"\n);\n')
 PAGES = (("grabber", "media", ("grabberMain", "grabberHelpers"), "downloads"),
          ("support", "heart", ("donateIntro", "donateLinks"), "about-firefox"))
 
@@ -186,6 +188,29 @@ def edits(v):
                f'      <html:moz-page-nav-button id="category-{name}"\n        view="pane{name[0].upper()}{name[1:]}"\n'
                f'        iconsrc="{CONTENT}icons/{sign}.svg"\n        data-l10n-id="pane-{name}-title">\n'
                '      </html:moz-page-nav-button>\n') for name, sign, _, after in PAGES)],
+        # The add-ons manager leads to about:chrome-extensions, and hands it every package for Chrome.
+        "toolkit/mozapps/extensions/content/aboutaddons.html": [
+            ('    <link rel="localization" href="toolkit/about/aboutAddons.ftl" />\n',
+             '    <link rel="localization" href="toolkit/about/aboutAddons.ftl" />\n'
+             '    <link rel="localization" href="browser/additions.ftl" />\n')],
+        "toolkit/mozapps/extensions/content/components/categories-box.mjs": [
+            ('        <moz-page-nav-button\n          slot="secondary-nav"\n          id="preferencesButton"\n',
+             '        <moz-page-nav-button\n          slot="secondary-nav"\n          id="chromeExtensionsButton"\n'
+             '          href="about:chrome-extensions"\n          iconsrc="chrome://browser/skin/import.svg"\n'
+             '          data-l10n-id="bridge-menu"\n        >\n          <span data-l10n-id="bridge-title"></span>\n'
+             '        </moz-page-nav-button>\n'
+             '        <moz-page-nav-button\n          slot="secondary-nav"\n          id="preferencesButton"\n')],
+        "toolkit/mozapps/extensions/content/aboutaddons-utils.mjs": [
+            ("const { AddonSettings } = ", BRIDGE + "const { AddonSettings } = "),
+            ('    fp.appendFilter(filterName.value, "*.xpi;*.jar;*.zip");\n',
+             '    fp.appendFilter(filterName.value, "*.xpi;*.jar;*.zip;*.crx");\n'),
+            ("      for (let file of fp.files) {\n",
+             "      for (let file of fp.files) {\n"
+             "        if (ChromeExtensions.take(window, Services.io.newFileURI(file).spec)) {\n          continue;\n        }\n")],
+        "toolkit/mozapps/extensions/content/components/drag-drop-addon-installer.mjs": [
+            ("const { XPCOMUtils } = ", BRIDGE + "const { XPCOMUtils } = "),
+            ("    for (let url of urls) {\n",
+             "    for (let url of urls) {\n      if (ChromeExtensions.take(window, url)) {\n        continue;\n      }\n")],
     }
 
 
@@ -444,10 +469,12 @@ def add_additions(tree):
     for name in names:
         target = TEXTS + name.removeprefix("locales/") if name.startswith("locales/") else ADDITIONS + name
         tree.write(target, template(os.path.join(source, *name.split("/")), tree.values))
-    program = [(name, origin) for name, origin in own_files.FILES.items() if name.startswith("media-grabber/")]
-    for name, origin in program:
+    others = {name: origin for name, origin in own_files.FILES.items() if name.startswith("media-grabber/")}
+    # What the bridge knows about both browsers' functions
+    others |= {f"content/crx/{name}": f"../../features/crx-bridge/{name}" for name in ("gecko_api.json", "rules.json")}
+    for name, origin in others.items():
         tree.write(ADDITIONS + name, read(os.path.join(HERE, *origin.split("/"))))
-    return len(names) + len(program)
+    return len(names) + len(others)
 
 
 PREF_FOLDERS = ("browser/app/profile", "browser/base/content", "browser/components", "browser/modules",

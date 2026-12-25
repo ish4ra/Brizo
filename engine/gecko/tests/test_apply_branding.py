@@ -163,24 +163,65 @@ class Overlay(unittest.TestCase):
         self.assertEqual(re.findall(r'href: "(.*?)"', support), [
             "https://www.patreon.com/c/ish4ra", "https://ko-fi.com/ish4ra", "https://github.com/sponsors/ish4ra"])
 
+    def test_chrome_extensions(self):
+        ab.apply(self.tree)
+        for name in ("gecko_api.json", "rules.json"):  # the same knowledge as in the command line tool
+            with open(os.path.join(mock.GECKO, "..", "..", "features", "crx-bridge", name), encoding="latin-1") as f:
+                self.assertEqual(self.text(f"{ab.ADDITIONS}content/crx/{name}"), f.read())
+        manager = "toolkit/mozapps/extensions/content/"
+        self.assertIn('href="browser/additions.ftl"', self.text(manager + "aboutaddons.html"))
+        self.assertRegex(self.text(manager + "components/categories-box.mjs"),
+                         r'(?s)href="about:chrome-extensions".*data-l10n-id="bridge-title".*id="preferencesButton"')
+        # A package for Chrome goes to the page. Everything else is installed as before, with every check of Firefox.
+        for name, install in (("aboutaddons-utils.mjs", "getInstallForFile(file)"),
+                              ("components/drag-drop-addon-installer.mjs", "getInstallForURL(url)")):
+            text = self.text(manager + name)
+            self.assertIn("ChromeExtensions } = ChromeUtils.importESModule(", text)
+            self.assertRegex(text, r"if \(ChromeExtensions\.take\(window, [^{}]*\)\) \{\n +continue;\n +\}\n"
+                                   r" +let install = await AddonManager\." + re.escape(install))
+        self.assertIn('"*.xpi;*.jar;*.zip;*.crx"', self.text(manager + "aboutaddons-utils.mjs"))
+
+    def test_no_way_around_the_signatures_of_addons(self):
+        """The page converts extensions, but only Mozilla's signature makes them installable (D-030)."""
+        folder = os.path.join(mock.GECKO, "additions")
+        for name in ab.files_below(folder):
+            if name.endswith((".mjs", ".html", ".manifest")):
+                with open(os.path.join(folder, *name.split("/")), encoding="utf-8") as f:
+                    self.assertNotRegex(f.read(), r"installTemporaryAddon|signatures\.required|REQUIRE_SIGNING|installBuiltinAddon", name)
+
+    def test_every_address_of_the_additions_exists(self):
+        ab.apply(self.tree)
+        files = mock.contents(self.tree)
+        code = "".join(data.decode("latin-1") for name, data in files.items() if name.endswith((".mjs", ".html", ".manifest", ".js", ".xhtml")))
+        addresses = set(re.findall(r"chrome://browser/content/additions/([\w./-]*\.\w+)", code))
+        self.assertIn("crx/worker.mjs", addresses)
+        for address in addresses:
+            self.assertIn(f"{ab.ADDITIONS}content/{address}", files)
+        for address in re.findall(rf"moz-src:///({ab.ADDITIONS}[\w./-]*)", code):
+            self.assertIn(address, files)
+
     def test_every_text_of_the_additions_exists_and_is_used(self):
         """A missing text leaves a button without a name, and nothing else would notice."""
-        folder, texts = os.path.join(mock.GECKO, "additions"), {".mjs": "", ".css": "", ".ftl": ""}
+        ab.apply(self.tree)
+        folder, texts = os.path.join(mock.GECKO, "additions"), {".mjs": "", ".html": "", ".css": "", ".ftl": ""}
         for name in ab.files_below(folder):
             kind = os.path.splitext(name)[1]
             if kind in texts:
                 with open(os.path.join(folder, *name.split("/")), encoding="utf-8") as f:
                     texts[kind] += f.read()
-        code = texts[".mjs"]
+        code = texts[".mjs"] + texts[".html"] + self.text("toolkit/mozapps/extensions/content/components/categories-box.mjs")
         defined = re.findall(r"^([a-z][\w-]*) =", texts[".ftl"], re.M)
         self.assertEqual(len(defined), len(set(defined)))
         asked = {f"pane-{page[0]}-title" for page in ab.PAGES} | {f"{page[0]}-header" for page in ab.PAGES}
+        asked |= set(re.findall(r"\{ ([a-z][\w-]*) \}", texts[".ftl"]))  # part of another text
         # Some names have a part that the code fills in.
         begins = "|".join({name.split("-")[0] for name in defined})
         kinds = re.findall(r'^  (\w+): "\w+",$', re.search(r"const SIGNS = \{\n(.*?)\};", code, re.S).group(1), re.M)
         problems = set(re.findall(r'(?:UnreadableManifest\(|problem = )[^")]*"([\w-]+)"', code))
+        verdicts = re.findall(r"(\w+):", re.search(r"const VERDICTS = \{(.*?)\};", code).group(1))
         parts = {"media-kind-": kinds, "media-error-manifest-": problems, "media-step-": ("queued", "merging"),
-                 "grabber-program-": ("yt-dlp", "ffmpeg", "aria2c", "python"), "grabber-install-": ("macosx", "win", "linux")}
+                 "grabber-program-": ("yt-dlp", "ffmpeg", "aria2c", "python"), "grabber-install-": ("macosx", "win", "linux"),
+                 "bridge-verdict-": verdicts, "bridge-support-": ("unsupported", "shimmable", "caveat", "native")}
         self.assertEqual(set(re.findall(rf"`((?:{begins})-[\w-]*-)\$\{{", code)), set(parts))
         asked |= {begin + part for begin, values in parts.items() for part in values}
         # Every other name in quotes that begins like a text is one, unless a style sheet has it as a class or an id.

@@ -5,6 +5,7 @@
 DIRS += ["media-grabber"]
 
 MOZ_SRC_FILES += [
+    "ChromeExtensions.sys.mjs",
     "DefaultExtensions.sys.mjs",
     "media/Drm.sys.mjs",
     "media/Manifests.sys.mjs",

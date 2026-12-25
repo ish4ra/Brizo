@@ -24,14 +24,14 @@ section assumed a Chromium base, with the priorities the other way round.)
 
 | ID | Requirement | Priority | Status | Notes |
 | --- | --- | --- | --- | --- |
-| EXT-1 | Run Chrome extensions that have no Firefox edition | P2 | In progress | The [bridge core](../features/crx-bridge/) checks a `.crx`, converts it and reports what won't work. Installing the result and all shims are still missing. See the boundaries below |
+| EXT-1 | Run Chrome extensions that have no Firefox edition | P2 | In progress | The [bridge](../features/crx-bridge/) checks an extension, reports what won't work and converts it. The result can only be tried as a temporary add-on, because it has no signature (D-030). All shims are still missing. See the boundaries below |
 | EXT-2 | Install and run Firefox WebExtension add-ons | P0 | Gecko | Manifest V2 and V3, including blocking `webRequest`, so uBlock Origin runs at full strength |
 | EXT-3 | Unified extension manager UI | P1 | Planned | One list, one permission model. Converted extensions carry a visible label |
-| EXT-4 | Chrome Web Store integration | P2 | Research | Only where store terms permit. The bridge works on a `.crx` file the user already has |
+| EXT-4 | Chrome Web Store integration | P2 | In progress | A button on the store's pages checks the extension. Brizo loads no packages from the store, because its terms don't permit it (D-030) |
 | EXT-5 | Mozilla Add-ons (AMO) integration | P0 | Gecko | Terms for third-party browsers must be read before a public release |
-| EXT-6 | Local CRX / XPI install | P2 | XPI: Gecko · CRX: Research | XPI files must be signed. A converted CRX isn't signed by Mozilla, so it needs a Brizo-controlled installer. Signature checks are never turned off |
-| EXT-7 | Manifest V2 / V3 compatibility analysis | P1 | Core done | The bridge core reports what is missing or different, with a score. Not visible in the browser yet |
-| EXT-8 | Secure, transparent permission prompts | P0 | Gecko · bridge: Planned | No silent permission escalation. AMO is checked first, so a real Firefox edition always wins over a conversion |
+| EXT-6 | Local CRX / XPI install | P2 | XPI: Gecko · CRX: convert only | XPI files must be signed. A converted CRX isn't, so Brizo saves it and explains what is possible. Signature checks are never turned off, and there is no way around them (D-030) |
+| EXT-7 | Manifest V2 / V3 compatibility analysis | P1 | In progress | The page `about:chrome-extensions` shows what is missing or different, with a score. Not tested with extensions from the store yet |
+| EXT-8 | Secure, transparent permission prompts | P0 | Gecko | No silent permission escalation. The bridge offers the Firefox edition first, with the browser's usual question |
 
 Acceptance: compatibility is measured against a published test list of real
 extensions. No "works with all extensions" claim.

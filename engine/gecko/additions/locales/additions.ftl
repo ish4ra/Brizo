@@ -163,3 +163,116 @@ grabber-copy =
     .label = Copy
 grabber-check =
     .label = Check again
+
+## Extensions for Chrome: about:chrome-extensions
+
+bridge-title = Chrome extensions
+# The link in the add-ons manager
+bridge-menu =
+    .title = { bridge-title }
+# The button in the address bar on a page of the Chrome Web Store
+bridge-check = Check this extension for { -brand-short-name }
+bridge-header =
+    .heading = Chrome extensions
+    .description = Find the Firefox edition of an extension, or see what the Chrome version would do in { -brand-short-name }.
+
+bridge-link =
+    .label = Link from the Chrome Web Store, or the extension’s ID
+    .placeholder = https://chromewebstore.google.com/detail/…
+bridge-search =
+    .label = Check
+bridge-no-id =
+    .message = This is neither a link to an extension in the Chrome Web Store nor an ID.
+bridge-open =
+    .label = Open a .crx file…
+bridge-open-title = Open an extension package from Chrome
+bridge-show-installed =
+    .label = Show extensions of my other browsers
+
+bridge-installed = Installed in other browsers on this computer
+bridge-installed-searching = Looking for other browsers on this computer…
+bridge-installed-none =
+    .message = There is no other browser with extensions on this computer.
+
+bridge-edition = There is a Firefox edition
+bridge-edition-why = It also works in { -brand-short-name }. Take this one: Mozilla has signed it, and it gets updates.
+bridge-edition-searching = Looking for a Firefox edition…
+bridge-edition-failed =
+    .message = Mozilla’s list of Firefox editions can’t be loaded.
+bridge-edition-none =
+    .message = Mozilla’s list has no Firefox edition of this extension. Another add-on may do the same.
+# Variables:
+#   $author (string) - who made the add-on
+bridge-edition-author = by { $author }
+# Variables:
+#   $rating (number) - the average rating, from 1 to 5
+#   $count (number) - reviews
+bridge-edition-rating =
+    { $count ->
+        [one] Rated { NUMBER($rating, maximumFractionDigits: 1) } of 5 ({ $count } review)
+       *[other] Rated { NUMBER($rating, maximumFractionDigits: 1) } of 5 ({ $count } reviews)
+    }
+bridge-edition-add =
+    .label = Add to { -brand-short-name }
+bridge-edition-added = Installed
+bridge-edition-manage =
+    .label = Manage
+bridge-edition-details = More about it on addons.mozilla.org
+bridge-similar =
+    .label = Search for similar add-ons
+bridge-retry =
+    .label = Try again
+
+bridge-no-package = To see what the Chrome version would do, open its .crx file. { -brand-short-name } doesn’t load packages from Google’s store.
+bridge-checking = Checking the extension…
+# Variables:
+#   $reason (string) - a sentence
+bridge-error =
+    .heading = This package can’t be used
+    .message = { $reason }
+bridge-error-unreadable =
+    .message = This file can’t be read.
+bridge-report = What the Chrome version would do
+# Variables:
+#   $browser (string) - such as Chrome
+bridge-report-copy = from { $browser } on this computer
+# Variables:
+#   $score (number) - from 0 to 100
+bridge-estimate = { $score } of 100 points. This is an estimate from the extension’s files. Nobody has tried it.
+bridge-verdict-works =
+    .heading = It will probably work
+    .message = { bridge-estimate }
+bridge-verdict-partly =
+    .heading = It will only work in part
+    .message = { bridge-estimate }
+bridge-verdict-fails =
+    .heading = It will probably not work
+    .message = { bridge-estimate }
+bridge-support-unsupported = Doesn’t work
+bridge-support-shimmable = Doesn’t work yet, but { -brand-short-name } could learn it
+bridge-support-caveat = Works differently
+bridge-support-native = Works as in Chrome
+bridge-copy =
+    .label = Copy report
+bridge-copied =
+    .label = Copied
+
+bridge-convert =
+    .heading = Convert it to an add-on
+bridge-convert-signed = { -brand-short-name } only installs add-ons that Mozilla has signed. This protects you from harmful ones, and nobody can switch it off. The converted package isn’t signed, so you can’t simply install it. This is what you can do with it:
+bridge-convert-try = Try it until you close { -brand-short-name }. Do this only if you trust the extension, because it gets all its permissions at once.
+bridge-temporary = Open the page for temporary add-ons
+bridge-convert-sign = Let Mozilla sign it for free, if it’s your own extension or its licence allows it.
+bridge-developers = Open Mozilla’s Developer Hub
+bridge-convert-ask = Ask the developer for a Firefox edition. This helps everybody.
+bridge-save =
+    .label = Save as .xpi…
+bridge-save-title = Save the converted add-on
+# Variables:
+#   $file (string) - the name of the file
+bridge-saved =
+    .message = Saved as { $file }
+bridge-save-failed =
+    .message = The file can’t be saved there.
+bridge-show-file =
+    .label = Show in folder

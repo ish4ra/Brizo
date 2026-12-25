@@ -33,7 +33,7 @@ build** that has no updater.
 | --- | --- |
 | [`apply-patches.sh`](apply-patches.sh) | Applies the files listed in [`patches/series`](patches/series), described below. An empty list is fine; a patch that doesn't apply completely stops the build |
 | [`apply-branding.py`](apply-branding.py) | Copies Firefox's `unofficial` branding to `browser/branding/brizo`, puts Brizo's texts ([`branding/brizo/`](branding/brizo)) on top, makes a few exact text replacements in build files, and adds the defaults below. It also runs the next three |
-| [`additions/`](additions) | Brizo's own parts of the browser: the Media Grabber (D-029), the pages "Media Grabber" and "Support Brizo" in Settings, and the installation of uBlock Origin. They become the component `browser/components/additions` of the browser |
+| [`additions/`](additions) | Brizo's own parts of the browser: the Media Grabber (D-029), the page for Chrome extensions (D-030), the pages "Media Grabber" and "Support Brizo" in Settings, and the installation of uBlock Origin. They become the component `browser/components/additions` of the browser |
 | [`generate_icons.py`](generate_icons.py) | Draws the sailboat in every icon format Firefox needs, from the paths in the published hero (D-024, D-028). Python only, no image library. The boat's hash is checked first |
 | [`brizo_pictures.py`](brizo_pictures.py) | Puts the sailboat in place of Firefox's logo and fox on the browser's own pages, and turns purple and orange pictures blue |
 | [`brizo_theme.py`](brizo_theme.py) | Gives Firefox's colour tokens Brizo's values from [`theme/`](theme) (D-025) |

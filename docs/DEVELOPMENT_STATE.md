@@ -5,7 +5,7 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-25 · Task 005 (Brizo 0.1.0-beta.2) started_
+_Last updated: 2026-12-25 · Task 005 (Brizo 0.1.0-beta.2), parts 1 to 6 are in the browser_
 
 ## Active state
 
@@ -24,7 +24,7 @@ authorship with no AI co-author trailer (CLAUDE.md §5a).
 | 3 | No "managed by your organization" notice, with all privacy settings and uBlock Origin kept | **Done in the overlay** (D-027). Seen in a composed browser: no notice, policies inactive, every setting has its value. Still open: uBlock Origin from the real addons.mozilla.org (not reachable from Claude's sandbox; a signed add-on of Mozilla from a local server installed as it should) |
 | 4 | Support Brizo (Patreon, Ko-fi, GitHub Sponsors): Settings, `.github/FUNDING.yml`, README | Settings and `FUNDING.yml` done, seen in a composed browser in dark and light. The README follows with part 9 |
 | 5 | Media Grabber in the browser: toolbar button, panel, connection to `features/media-grabber/` | **Done** (D-029), and tried in a composed browser on Linux with real aria2, FFmpeg and yt-dlp: a video, a sound, HLS, DASH, a page through yt-dlp, pause, cancel, a second try, a private window, a proxy, missing programs, DRM in playlists and through the browser's decryption interface. The smoke test follows with part 8 |
-| 6 | Chrome extension bridge in the browser: report, suggestion of the Firefox edition, conversion | In progress |
+| 6 | Chrome extension bridge in the browser: report, suggestion of the Firefox edition, conversion | **Done** (D-030), and tried in a composed browser on Linux with made-up packages, a made-up Chrome profile and a stand-in for addons.mozilla.org. Still open: the live list of Mozilla and real extensions. The smoke test follows with part 8 |
 | 7 | Version `0.1.0-beta.2`, and a safe update from `0.1.0-beta.1` | Open |
 | 8 | Tests, smoke test, gate, and a way to try the whole overlay in a real Firefox without a compile | In progress. `engine/gecko/compose.sh` puts a running Brizo together without a compile (15 seconds), and the smoke test runs against it (`--composed`) |
 | 9 | README, roadmap, changelog, decisions, checklist and all other documents up to date | Open |

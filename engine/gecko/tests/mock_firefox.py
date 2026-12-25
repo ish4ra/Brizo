@@ -133,6 +133,20 @@ FILES = {
     "browser/locales/en-US/browser/appmenu.ftl": (
         "appmenu-help-and-report-header =\n    .title = Help and Report\nappmenu-about =\n"
         "    .label = About { -brand-shorter-name }\n    .accesskey = A\n# The next entry\n"),
+    # The add-ons manager
+    "toolkit/mozapps/extensions/content/aboutaddons.html": (
+        '    <link rel="localization" href="branding/brand.ftl" />\n'
+        '    <link rel="localization" href="toolkit/about/aboutAddons.ftl" />\n'),
+    "toolkit/mozapps/extensions/content/components/categories-box.mjs": (
+        '        )}\n        <moz-page-nav-button\n          slot="secondary-nav"\n          id="preferencesButton"\n'
+        '          href="about:preferences"\n        ></moz-page-nav-button>\n'),
+    "toolkit/mozapps/extensions/content/aboutaddons-utils.mjs": (
+        'const { AddonSettings } = ChromeUtils.importESModule(\n  "resource://gre/modules/addons/AddonSettings.sys.mjs"\n);\n'
+        '    fp.appendFilter(filterName.value, "*.xpi;*.jar;*.zip");\n'
+        "      for (let file of fp.files) {\n        let install = await AddonManager.getInstallForFile(file);\n      }\n"),
+    "toolkit/mozapps/extensions/content/components/drag-drop-addon-installer.mjs": (
+        'const { XPCOMUtils } = ChromeUtils.importESModule(\n  "resource://gre/modules/XPCOMUtils.sys.mjs"\n);\n'
+        "    for (let url of urls) {\n      let install = await AddonManager.getInstallForURL(url);\n    }\n"),
     # Places with the star that stands for AI.
     "browser/components/firefoxview/firefoxview.html": (
         '      <moz-page-nav-button\n        view="recentbrowsing"\n'
