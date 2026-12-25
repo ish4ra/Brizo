@@ -170,6 +170,7 @@ class PackageFiles(unittest.TestCase):
         self.assertEqual(smoke.package_identity(program, NAMES)[0], ["CompanyName is 'Mozilla Corporation', not 'Brizo'"])
         mock.write(self.root, "brizo/brizo.exe", b"MZ")
         self.assertEqual(len(smoke.package_identity(program, NAMES)[0]), 3)
+        self.assertEqual(smoke.package_identity(program, NAMES, composed=True)[0], [], "this program is Mozilla's")
 
     def test_macos(self):
         plist = {"CFBundleName": "Brizo", "CFBundleExecutable": "brizo", "CFBundleIdentifier": "io.github.ish4ra.brizo"}
@@ -261,7 +262,8 @@ class ProfileFolder(unittest.TestCase):
             mock.write(root, "Profiles/a.default-release/extensions.json", "{}")
             return os.path.join(root, "Profiles", "a.default-release")
 
-        def second_start(program, args, profile, env, report):
+        def second_start(program, args, profile, env, report, then):
+            self.assertEqual(then is None, stand_in, "Mozilla's Firefox does not have Brizo's features")
             return {"profile": profile, "profile_root": self.root}
 
         with mock_all(SYSTEM=system, automated_session=automated_session, first_start=first_start,

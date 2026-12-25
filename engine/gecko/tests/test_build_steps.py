@@ -18,7 +18,8 @@ VERSION = NAMES["FIREFOX_VERSION"]
 
 # "MACHO" marks a program or library; a line "plain" in it means "signed without the hardened runtime".
 TOOLS = {
-    "ditto": 'while [ $# -gt 2 ]; do shift; done\nmkdir -p "$(dirname "$2")"\ncp -R "$1" "$2"',
+    "ditto": 'while [ $# -gt 2 ]; do shift; done\nmkdir -p "$(dirname "$2")"\n'
+             'if [ -d "$1" ]; then mkdir -p "$2"; cp -R "$1/." "$2"; else cp "$1" "$2"; fi',
     "lipo": 'echo "${ARCHS:-arm64}"',
     "xattr": 'echo "$ATTACHED"',
     "file": 'for last; do :; done\nif head -c 5 "$last" | grep -q MACHO; then echo "Mach-O 64-bit executable arm64"; else echo "ASCII text"; fi',
@@ -212,33 +213,53 @@ class StandIn(Steps):
 class Compose(Steps):
     """A browser for tests: Brizo's interface, packaged by Firefox's own tools around Mozilla's programs."""
 
+    # What Firefox's build system does. The list of its packager knows Brizo's files, but not libmozwayland.so.
+    MACH = f"""#!/bin/sh
+shift
+echo "mach $*: $(cat "$MOZCONFIG" | tr "\\n" " ")" >> "$TOOL_LOG"
+[ "$*" != "$FAILS" ] || {{ echo "the reason"; exit 1; }}
+cd ../obj
+mkdir -p dist/bin/browser
+case "$*" in
+  build) echo pages > dist/bin/omni.ja
+    [ "$SYSTEM" != macos-arm64 ] || [ -f dist/bin/brizo ] || {{ echo "no program for the app"; exit 1; }} ;;
+  *stage-package)
+    to=dist/brizo; resources=dist/brizo; program=brizo
+    case "$SYSTEM" in
+      macos-arm64) to=dist/brizo/Brizo.app/Contents/MacOS; resources=dist/brizo/Brizo.app/Contents/Resources ;;
+      windows-x64) program=brizo.exe ;;
+    esac
+    mkdir -p "$to" "$resources/browser"
+    cp dist/bin/$program "$to/"
+    cp -R dist/bin/omni.ja dist/bin/gmp-clearkey dist/bin/dependentlibs.list "$resources/"
+    if [ "$SYSTEM" = linux-x64 ]; then cp dist/bin/libxul.so dist/bin/brizo-bin "$to/"; fi
+    echo Name=Brizo > "$resources/application.ini"
+    python3 -B "{mock.GECKO}/own_files.py" copy "$resources"
+    rm -f "$resources/${{FORGOTTEN:-nothing}}" ;;
+esac
+"""
+
     def setUp(self):
         super().setUp()
         mock.write(self.root, "source/mozconfig", "mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj\nac_add_options --with-ccache=sccache\n"
-                   "ac_add_options --enable-bootstrap\nac_add_options --with-app-name=brizo\n")
-        self.program("source/mach", '#!/bin/sh\necho "mach $2: $(cat "$MOZCONFIG" | tr "\\n" " ")" >> "$TOOL_LOG"\n'
-                     '[ "$2" != "$FAILS" ] || { echo "the reason"; exit 1; }\nmkdir -p ../obj/dist/bin/browser\necho pages > ../obj/dist/bin/omni.ja\n')
-        # What the packager does with the list in package-manifest.in: Brizo's files, the program, no libmozwayland.so.
-        self.program("bin/make", '#!/bin/sh\necho "make $*" >> "$TOOL_LOG"\ncd "$2/../.."\nmkdir -p dist/brizo/browser\n'
-                     'cp -R dist/bin/omni.ja dist/bin/libxul.so dist/bin/gmp-clearkey dist/bin/brizo dist/bin/brizo-bin dist/brizo/\n'
-                     f'echo Name=Brizo > dist/brizo/application.ini\npython3 -B "{mock.GECKO}/own_files.py" copy dist/brizo\n'
-                     'rm -f "dist/brizo/${FORGOTTEN:-nothing}"\n')
-        os.makedirs(self.path("obj/browser/installer"))
+                   "ac_add_options --enable-bootstrap\nac_add_options --with-macos-sdk=/sdk\nac_add_options --with-app-name=brizo\n")
+        self.program("source/mach", self.MACH)
+        os.makedirs(self.path("obj"))
         for name in ("libxul.so", "libmozwayland.so", "libxul.so.sig", "dependentlibs.list", "gfxtest", "pingsender", "gmp-clearkey/x"):
             mock.write(self.root, "official/" + name, "Mozilla's " + name)
         self.program("official/firefox", "#!/bin/sh\n")
         self.program("official/firefox-bin", '#!/bin/sh\necho "$XUL_APP_FILE" "$@"\n')
 
-    def compose(self, **env):
-        return self.run_script("compose.sh", self.path("source"), self.path("official"), self.path("out"), **env)
+    def compose(self, system="linux-x64", **env):
+        return self.run_script("compose.sh", system, self.path("source"), self.path("official"), self.path("out"), SYSTEM=system, **env)
 
     def test_a_browser_that_says_its_own_name(self):
         code, text = self.compose()
         self.assertEqual(code, 0, text)
         self.assertIn("for tests only", text)
         log = self.read("log")
-        self.assertEqual(log.count("--disable-compile-environment"), 2)  # configure and build
-        for option in ("ccache", "--enable-bootstrap"):
+        self.assertEqual(log.count("--disable-compile-environment"), 4)  # in every step
+        for option in ("ccache", "--enable-bootstrap", "--with-macos-sdk"):
             self.assertNotIn(option, log)
         app = self.path("out/brizo")
         self.assertEqual(self.read(app, "libmozwayland.so"), "Mozilla's libmozwayland.so")
@@ -246,10 +267,36 @@ class Compose(Steps):
         started = subprocess.run([os.path.join(app, "brizo"), "--headless", "two words"], capture_output=True, text=True, timeout=20)
         self.assertEqual(started.stdout, f"{os.path.realpath(app)}/browser/application.ini --headless two words\n")
 
+    def test_macos(self):
+        for name, text in {"MacOS/firefox": "MACHO", "MacOS/XUL": "MACHO", "Frameworks/ChannelPrefs.framework/x": "x",
+                           "Library/LaunchServices/org.mozilla.updater": "MACHO", "Resources/dependentlibs.list": "XUL",
+                           "Resources/gmp-clearkey/x": "x", "Resources/omni.ja": "Mozilla's pages"}.items():
+            mock.write(self.root, "image/Firefox.app/Contents/" + name, text)
+        mock.write(self.root, "official/firefox.dmg", self.path("image"))
+        code, text = self.compose("macos-arm64")
+        self.assertEqual(code, 0, text)
+        app = self.path("out/brizo/Brizo.app/Contents")
+        self.assertIn(f"{app}/MacOS/brizo: Brizo", text)
+        self.assertEqual(self.read(app, "MacOS/brizo"), "MACHO")
+        self.assertEqual(self.read(app, "Resources/omni.ja"), "pages\n")
+        self.assertEqual(self.read(app, "Resources/browser/application.ini"), "Name=Brizo\n")
+        self.assertLessEqual({"XUL", "ChannelPrefs.framework", "org.mozilla.updater", "gmp-clearkey"}, set(os.listdir(self.path("obj/dist/bin"))))
+
+    def test_windows(self):
+        for name in ("firefox.exe", "xul.dll", "dependentlibs.list", "gmp-clearkey/x", "installation_dir_layout/x", "omni.ja"):
+            mock.write(self.root, "setup/core/" + name, "Mozilla's")
+        subprocess.run(["tar", "-cf", self.path("official/firefox-setup.exe"), "-C", self.path("setup"), "."], check=True)
+        code, text = self.compose("windows-x64")
+        self.assertEqual(code, 0, text)
+        self.assertIn(f"{self.path('out/brizo')}/brizo.exe: Brizo", text)
+        self.assertEqual(self.read("out/brizo/omni.ja"), "pages\n")
+        self.assertEqual(self.read("out/brizo/browser/application.ini"), "Name=Brizo\n")
+        self.assertEqual(sorted(os.listdir(self.path("out"))), ["brizo", "compose.log"])
+
     def test_problems(self):
-        for step in ("configure", "build"):
+        for step in ("configure", "build pre-export", "build", "build -C browser/installer stage-package"):
             code, text = self.compose(FAILS=step)
-            self.assertEqual(code, 1)
+            self.assertEqual(code, 1, step)
             self.assertIn("the reason\n::error::failed: ./mach --no-interactive " + step, text)
             shutil.rmtree(self.path("out"))
         code, text = self.compose(FORGOTTEN="distribution/distribution.ini")
@@ -258,7 +305,7 @@ class Compose(Steps):
         code, text = self.compose()
         self.assertEqual((code, "already exists" in text), (1, True))
         code, text = self.run_script("compose.sh")
-        self.assertEqual((code, "compose.sh <source-dir> <official-dir> <out-dir>" in text), (2, True))
+        self.assertEqual((code, "<source-dir> <official-dir> <out-dir>" in text), (2, True))
 
 
 class BuildUpdater(Steps):

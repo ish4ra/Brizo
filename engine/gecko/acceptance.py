@@ -31,8 +31,10 @@ FUNCTION = ("launch", "https_navigation", "tabs_open_close", "firefox_sandbox_re
             "package_contains_settings_ui", "package_contains_addons_manager")
 IDENTITY = ("brand_name", "user_agent", "release_build", "profile_location", "own_files", "not_managed")
 IDENTITY_BRIZO_ONLY = ("package_identity", "default_settings", "look", "updates")
-# Not listed anywhere: ublock_origin. It depends on addons.mozilla.org being reachable, so
-# "not-verified" is acceptable. Like every other check, it must not fail.
+# Brizo's own features, see feature_checks.py
+FEATURES = ("app_icon", "no_ai_stars", "support_page", "media_grabber", "chrome_extensions", "own_code")
+# Not listed anywhere: ublock_origin and firefox_edition. They depend on addons.mozilla.org being
+# reachable, so "not-verified" is acceptable. Like every other check, they must not fail.
 DIAGNOSTIC = "-DIAGNOSTIC-security-unverified"
 
 
@@ -49,7 +51,7 @@ def not_passed(smoke, wanted):
 
 
 def evaluate(outcomes, smoke, platform, rehearsal=False, channel=None):
-    identity = IDENTITY + (() if rehearsal else IDENTITY_BRIZO_ONLY)
+    identity = IDENTITY + (() if rehearsal else IDENTITY_BRIZO_ONLY + FEATURES)
     stages = [s for s in STAGES if not (rehearsal and s == "package_upload")
               and not (s == "update" and not rehearsal and not channel)]
     result = {

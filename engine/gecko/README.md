@@ -197,7 +197,7 @@ gh api -X POST repos/ish4ra/Brizo/actions/workflows/gecko-build-macos.yml/dispat
 
 No commit, pull request or merge starts one. `tests/test_workflows.py` fails if that changes.
 
-**Without a compile.** [`compose.sh`](compose.sh) puts a real, running Brizo together in less than a minute, on Linux.
+**Without a compile.** [`compose.sh`](compose.sh) puts a real, running Brizo together in minutes.
 Almost everything that Brizo changes is not compiled. Firefox's own build system makes and packages that part alone, and
 the compiled programs come from Mozilla's Firefox of the same version. Use it to look at a change, and for the
 smoke test (`--composed`). The result has Mozilla's programs inside, so it is never published.
@@ -205,7 +205,7 @@ smoke test (`--composed`). The result has Mozilla's programs inside, so it is ne
 ```bash
 engine/gecko/fetch-source.sh work && engine/gecko/fetch-official-binary.sh 161.0.1 official
 engine/gecko/prepare-source.sh work/firefox linux-x64
-engine/gecko/compose.sh work/firefox official/firefox composed && composed/brizo/brizo
+engine/gecko/compose.sh linux-x64 work/firefox official/firefox composed && composed/brizo/brizo
 ```
 
 **Rehearsal.** The macOS and Windows workflows have a `rehearsal` switch. It runs every step except
@@ -310,9 +310,13 @@ A check that never ran counts as failed.
 | Defaults | Every default setting has its value, and the ones against telemetry and studies are locked. Settings doesn't say that an organization manages the browser, and there is no `policies.json` |
 | Look | The final colours in the running browser are Brizo's, dark is the default, the bookmarks toolbar is hidden |
 | Updates | A test build has no updater. A build for a channel asks only its own address, trusts only its own keys and accepts only its own channel |
+| Brizo's own features | The app icon is the boat alone, see-through up to the edge. "AI controls" has the neutral sliders. The Support page has its three links and no other. The Media Grabber counts the media of a page, saves a file and refuses media with DRM. The page for Chrome extensions checks a signed package and converts it, and the browser still refuses to install the unsigned result. Brizo's code reports no error |
 
-Whether uBlock Origin installs itself is checked too, but may end as "not verified" when
-addons.mozilla.org cannot be reached. A package whose security checks did not all pass is uploaded
+[`feature_checks.py`](feature_checks.py) holds the last group. It opens its own small website and a package made for the
+test, so it needs no other computer.
+
+Two checks may end as "not verified", because they need addons.mozilla.org: whether uBlock Origin installs itself, and
+whether Brizo finds the Firefox edition of an extension for Chrome. A package whose security checks did not all pass is uploaded
 only under the name `…-DIAGNOSTIC-security-unverified`.
 
 ## Cache strategy
@@ -362,7 +366,7 @@ only under the name `…-DIAGNOSTIC-security-unverified`.
 | `fetch-source.sh`, `fetch-official-binary.sh` | Download and verify Mozilla's source, or Mozilla's Firefox as a stand-in |
 | `prepare-source.sh`, `apply-patches.sh`, `apply-branding.py`, `generate_icons.py`, `brizo_pictures.py`, `brizo_theme.py` | Turn the source into Brizo |
 | `mac_package.sh`, `win_package.py` | Sign, pack and check the package |
-| `smoke_test.py`, `acceptance.py`, `install-apparmor-profile.sh`, `host-sandbox-facts.sh` | Test the package and decide |
+| `smoke_test.py`, `feature_checks.py`, `acceptance.py`, `install-apparmor-profile.sh`, `host-sandbox-facts.sh` | Test the package and decide |
 | `build-updater.sh`, `stand-in.sh` | Rehearsal |
 | `updates.py`, `mar.py`, `prove_update.py`, `publish_update.py`, `update/` | [Updates](#updates) and their public certificates |
 | `step.sh`, `budget.sh`, `compile-state.sh`, `win-mach.sh` | Time each step, stop a compile at its time budget, tell how it ended, run mach inside MozillaBuild |

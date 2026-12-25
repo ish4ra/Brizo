@@ -15,7 +15,7 @@ Starts the packaged browser three times, always headless:
    profile, and whether uBlock Origin installs itself.
 3. The profile from step 2 again, with Marionette: name, user agent, release channel, updates,
    default settings, no word about an organization that manages the browser, site isolation and
-   add-on signature checks.
+   add-on signature checks. Then Brizo's own features, see feature_checks.py.
 
 Process-level evidence (Linux) is classified by Firefox process type; only web-content ("tab")
 processes are held to the content-sandbox gate. The fork server and utility processes have
@@ -53,6 +53,7 @@ import zipfile
 
 import brand
 import brizo_theme
+import feature_checks
 import own_files
 import updates
 
@@ -259,8 +260,8 @@ def version_strings(data):
     return found
 
 
-def package_identity(program, names):
-    """(problems, evidence) for the names in the packaged files."""
+def package_identity(program, names, composed=False):
+    """(problems, evidence) for the names in the packaged files. A composed browser has Mozilla's programs."""
     ini = configparser.ConfigParser(interpolation=None)
     ini.read(os.path.join(resource_dir(program), "application.ini"), encoding="utf-8")
     seen = {f"application.ini {key}": ini.get("App", key, fallback=None)
@@ -274,7 +275,7 @@ def package_identity(program, names):
         for key, value in (("CFBundleName", names["APP_NAME"]), ("CFBundleExecutable", names["BINARY_NAME"]),
                            ("CFBundleIdentifier", names["MACOS_BUNDLE_ID"])):
             seen[f"Info.plist {key}"], wanted[f"Info.plist {key}"] = plist.get(key), value
-    elif program.lower().endswith(".exe"):
+    elif program.lower().endswith(".exe") and not composed:
         with open(program, "rb") as f:
             strings = version_strings(f.read())
         for key, value in (("ProductName", names["APP_NAME"]), ("FileDescription", names["APP_NAME"]),
@@ -364,6 +365,11 @@ class Marionette:
 
     def chrome_js(self, script, args=()):
         return self.cmd("WebDriver:ExecuteScript", {"script": script, "args": list(args)}).get("value")
+
+    def allow(self, seconds):
+        """Let one script run for this long."""
+        self.s.settimeout(seconds + 30)
+        self.cmd("WebDriver:SetTimeouts", {"script": 1000 * seconds})
 
     def quit(self, how):
         try:
@@ -776,8 +782,9 @@ def first_start(program, root, env, report, stand_in):
         browser.stop()
 
 
-def second_start(program, args, profile, env, report):
-    """Start a profile with Marionette and read what the browser says about itself."""
+def second_start(program, args, profile, env, report, then=None):
+    """Start a profile with Marionette and read what the browser says about itself. After that, then(m)
+    can use the same browser."""
     # Automation normally changes some defaults. This switches that off, so that the values are
     # the ones that users get.
     with open(os.path.join(profile, "user.js"), "a", encoding="utf-8") as f:
@@ -796,6 +803,8 @@ def second_start(program, args, profile, env, report):
                 f.write(base64.b64decode(m.cmd("WebDriver:TakeScreenshot", {"full": False})["value"]))
         except Exception as e:  # noqa: BLE001
             print(f"no picture of the window: {e}")
+        if then:
+            then(m)
         m.quit("eAttemptQuit")
         return info
     finally:
@@ -847,7 +856,8 @@ def user_session(program, names, options, folders, report):
         if profile is None:
             profile = tempfile.mkdtemp(prefix="brizo-profile-")
             args = ["--no-remote", "--profile", profile]
-        info = second_start(program, args, profile, env, report)
+        info = second_start(program, args, profile, env, report, None if stand_in else lambda m: feature_checks.run(
+            m, program, resource_dir(program), names, report, options.composed))
         report.save("identity.json", info)
 
         if not folders.fresh:
@@ -872,6 +882,8 @@ def user_session(program, names, options, folders, report):
         report.judge("release_build", check_release_build(info), "channel release, no developer commands")
         report.judge("not_managed", check_not_managed(info["policies"]), "no policies, and no notice in Settings")
         if stand_in:
+            for name in feature_checks.CHECKS:
+                report.record(name, "not-verified", "Mozilla's Firefox does not have Brizo's features")
             report.record("default_settings", "not-verified", "Mozilla's Firefox does not have Brizo's default settings")
             report.record("look", "not-verified", "Mozilla's Firefox has its own colours")
             report.record("updates", "not-verified", "Mozilla's Firefox has Mozilla's updates")
@@ -895,7 +907,7 @@ def user_session(program, names, options, folders, report):
 
 # --------------------------------------------------------------------------------- package files
 
-def package_checks(program, names, stand_in, report):
+def package_checks(program, names, options, report):
     try:
         entries = omni_entries(program)
         report.record("package_contains_settings_ui", "pass" if any(n.endswith("preferences/preferences.xhtml") for n in entries) else "fail")
@@ -904,11 +916,11 @@ def package_checks(program, names, stand_in, report):
         report.record("package_static_checks", "not-verified", e)
 
     report.judge("own_files", own_files.problems_in(resource_dir(program)), ", ".join(own_files.FILES))
-    if stand_in:
+    if options.stand_in:
         report.record("package_identity", "not-verified", "this is Mozilla's Firefox")
     else:
         try:
-            problems, seen = package_identity(program, names)
+            problems, seen = package_identity(program, names, options.composed)
             report.judge("package_identity", problems, ", ".join(f"{k}={v}" for k, v in seen.items()))
         except (OSError, ValueError, configparser.Error) as e:
             report.record("package_identity", "fail", e)
@@ -929,6 +941,9 @@ def main(argv=None):
     program, names, report = os.path.abspath(options.program), brand.load(), Report(options.out)
     if options.stand_in:
         print("NOTE: this is Mozilla's Firefox standing in for Brizo. The results say nothing about Brizo itself.\n")
+    if options.composed:
+        # Mozilla's program finds its name, and Brizo's part of the browser, with the help of this file.
+        os.environ["XUL_APP_FILE"] = os.path.join(resource_dir(program), "browser", "application.ini")
     folders = UserFolders(names, options.stand_in)
     try:
         if automated_session(program, report):
@@ -936,7 +951,7 @@ def main(argv=None):
                 user_session(program, names, options, folders, report)
             except Exception as e:  # noqa: BLE001
                 report.record("user_session", "fail", f"{type(e).__name__}: {e}")
-            package_checks(program, names, options.stand_in, report)
+            package_checks(program, names, options, report)
     finally:
         folders.remove()
         report.save("smoke.json", report.results)
