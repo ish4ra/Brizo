@@ -44,6 +44,18 @@ class BrandJson(unittest.TestCase):
                            "profile_name": "../Firefox"}.items():
             self.assertIn(key, self.rejected(**{key: value}))
 
+    def test_the_ways_to_support_the_project(self):
+        """The owner's three addresses, and no other, in Settings (through brand.json), behind GitHub's
+        Sponsor button and in the README."""
+        wanted = ["https://www.patreon.com/c/ish4ra", "https://ko-fi.com/ish4ra", "https://github.com/sponsors/ish4ra"]
+        self.assertEqual([self.good[key] for key in ("patreon_url", "kofi_url", "github_sponsors_url")], wanted)
+        with open(os.path.join(mock.REPO, ".github", "FUNDING.yml"), encoding="utf-8") as f:
+            lines = [line for line in f.read().splitlines() if line and not line.startswith("#")]
+        # What GitHub opens for the names after these keys: github.com/sponsors/<name> and ko-fi.com/<name>.
+        self.assertEqual(lines, ["github: ish4ra", "ko_fi: ish4ra", f'custom: ["{wanted[0]}"]'])
+        for value in ("https://example.com/ish4ra", "http://ko-fi.com/ish4ra", 'https://ko-fi.com/a"b'):
+            self.assertIn("kofi_url", self.rejected(kofi_url=value))
+
     def test_missing_and_unknown_fields_are_refused(self):
         self.assertIn("vendor", self.rejected(vendor=None))
         self.assertIn("app_nme", self.rejected(app_nme="Brizo"))

@@ -1,0 +1,6 @@
+# The Sponsor button of this repository. The same three addresses are in engine/gecko/brand.json (for
+# Settings › Support Brizo) and in README.md; a unit test compares them.
+github: ish4ra
+ko_fi: ish4ra
+# Not "patreon: ish4ra", because GitHub would then open another address than the project's page.
+custom: ["https://www.patreon.com/c/ish4ra"]

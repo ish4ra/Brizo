@@ -9,3 +9,5 @@ MOZ_SRC_FILES += [
 EXTRA_COMPONENTS += [
     "additions.manifest",
 ]
+
+JAR_MANIFESTS += ["jar.mn"]

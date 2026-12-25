@@ -50,6 +50,10 @@ UPDATER_ICONS = {"updater.ico": "firefox.ico", "updater.png": "default48.png",
 
 STAR = "chrome://global/skin/icons/highlights.svg"
 CHAT = "chrome://browser/content/firefoxview/view-chats.svg"  # a speech bubble
+# Brizo's own pages in Settings: id, sign, groups, and the entry of the list that it comes after. The
+# file additions/content/<id>.mjs describes the page, and its texts are pane-<id>-title and <id>-header.
+CONTENT = "chrome://browser/content/additions/"
+PAGES = (("support", "heart", ("donateIntro", "donateLinks"), "about-firefox"),)
 
 
 class OverlayError(Exception):
@@ -163,6 +167,23 @@ def edits(v):
         # The same page shows a falling star for a round number of blocked trackers.
         "browser/extensions/newtab/content-src/components/Widgets/Privacy/Privacy.jsx": [
             ('  star: "widget-privacy-star.svg",\n', '  star: "widget-privacy-shield-check.svg",\n')],
+        # Brizo's own pages in Settings.
+        "browser/components/preferences/preferences.js": [
+            ("});\n\nvar gLastCategory = ", "".join(
+                f'  {name}: {{\n    l10nId: "{name}-header",\n    iconSrc: "{CONTENT}icons/{sign}.svg",\n'
+                f'    groupIds: {json.dumps(groups)},\n    module: "{CONTENT}{name}.mjs",\n  }},\n'
+                for name, sign, groups, _ in PAGES) + "});\n\nvar gLastCategory = ")],
+        "browser/components/preferences/preferences.xhtml": [
+            ('  <link rel="localization" href="browser/aiFeatures.ftl"/>\n',
+             '  <link rel="localization" href="browser/aiFeatures.ftl"/>\n  <link rel="localization" href="browser/additions.ftl"/>\n'),
+            ('  <link rel="stylesheet" href="chrome://browser/content/ipprotection/vpn-site-rules-list.css" />\n',
+             '  <link rel="stylesheet" href="chrome://browser/content/ipprotection/vpn-site-rules-list.css" />\n'
+             f'  <link rel="stylesheet" href="{CONTENT}settings.css" />\n'),
+            *((f'        data-l10n-id="pane-{after}-title{"2" if after == "downloads" else ""}">\n      </html:moz-page-nav-button>\n',
+               f'        data-l10n-id="pane-{after}-title{"2" if after == "downloads" else ""}">\n      </html:moz-page-nav-button>\n'
+               f'      <html:moz-page-nav-button id="category-{name}"\n        view="pane{name[0].upper()}{name[1:]}"\n'
+               f'        iconsrc="{CONTENT}icons/{sign}.svg"\n        data-l10n-id="pane-{name}-title">\n'
+               '      </html:moz-page-nav-button>\n') for name, sign, _, after in PAGES)],
     }
 
 

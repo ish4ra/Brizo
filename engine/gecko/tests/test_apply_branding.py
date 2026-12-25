@@ -135,8 +135,9 @@ class Overlay(unittest.TestCase):
         rules = files[ab.ADDITIONS + "moz.build"]
         manifest = files[ab.ADDITIONS + "additions.manifest"]
         # Whatever the component has is packaged, and whatever starts with the browser exists.
+        self.assertIn("content/browser/additions/  (content/**)\n", files[ab.ADDITIONS + "jar.mn"])
         for name in files:
-            if name.endswith((".mjs", ".manifest")):
+            if name.endswith((".mjs", ".manifest")) and not name.startswith(ab.ADDITIONS + "content/"):
                 self.assertIn(f'"{name.removeprefix(ab.ADDITIONS)}"', rules, name)
         for address in re.findall(r"moz-src:///(\S+)", manifest):
             self.assertIn(address, files)
@@ -144,6 +145,38 @@ class Overlay(unittest.TestCase):
             self.assertEqual(lines.splitlines(), sorted(lines.splitlines(), key=str.lower))
         for name, text in files.items():
             self.assertIn("Mozilla Public", text, name) if name.endswith((".mjs", ".build")) else None
+
+    def test_own_pages_in_settings(self):
+        ab.apply(self.tree)
+        panes, page = self.text("browser/components/preferences/preferences.js"), self.text("browser/components/preferences/preferences.xhtml")
+        for name, sign, groups, after in ab.PAGES:
+            entry = re.search(rf"  {name}: {{\n(.*?)\n  }},\n", panes, re.S).group(1)
+            self.assertIn(f'module: "chrome://browser/content/additions/{name}.mjs"', entry)
+            module = self.text(f"browser/components/additions/content/{name}.mjs")
+            for group in groups:
+                self.assertRegex(module, rf"\n  {group}: {{\n")
+            self.assertTrue(os.path.exists(os.path.join(self.tree, f"browser/components/additions/content/icons/{sign}.svg")))
+            self.assertRegex(page, rf'pane-{after}-title2?">\n      </html:moz-page-nav-button>\n      <html:moz-page-nav-button id="category-{name}"')
+        self.assertIn('href="browser/additions.ftl"', page)
+        support = self.text("browser/components/additions/content/support.mjs")
+        self.assertEqual(re.findall(r'href: "(.*?)"', support), [
+            "https://www.patreon.com/c/ish4ra", "https://ko-fi.com/ish4ra", "https://github.com/sponsors/ish4ra"])
+
+    def test_every_text_of_the_additions_exists_and_is_used(self):
+        """A missing text leaves a button without a name, and nothing else would notice."""
+        folder, code = os.path.join(mock.GECKO, "additions"), ""
+        for name in ab.files_below(folder):
+            if name.endswith((".mjs", ".html")):
+                with open(os.path.join(folder, *name.split("/")), encoding="utf-8") as f:
+                    code += f.read()
+        with open(os.path.join(folder, "locales", "additions.ftl"), encoding="utf-8") as f:
+            defined = re.findall(r"^([a-z][\w-]*) =", f.read(), re.M)
+        self.assertEqual(len(defined), len(set(defined)))
+        pages = {f"pane-{page[0]}-title" for page in ab.PAGES} | {f"{page[0]}-header" for page in ab.PAGES}
+        asked = set(re.findall(r"""(?:l10nId: |data-l10n-id=)["']([\w-]+)["']""", code)) | pages
+        self.assertEqual(sorted(asked - set(defined)), [], "texts that do not exist")
+        self.assertEqual([name for name in defined if name not in pages and not re.search(rf"""["'`]{name}["'`]""", code)], [],
+                         "texts that nothing uses")
 
     def test_files_of_an_earlier_version_do_not_stay(self):
         ab.apply(self.tree)

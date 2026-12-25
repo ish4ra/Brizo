@@ -112,6 +112,14 @@ FILES = {
     "browser/components/preferences/config/about-firefox.mjs": (
         "      distributionId = distroString;\n      distribution = distroAbout;\n"
         '            controlAttrs: {\n              href: "https://connect.mozilla.org/",\n            },\n'),
+    "browser/components/preferences/preferences.js": (
+        'const CONFIG_PANES = Object.freeze({\n  containers: {\n    l10nId: "containers-section-header2",\n  },\n'
+        '});\n\nvar gLastCategory = { category: undefined, subcategory: undefined };\n'),
+    "browser/components/preferences/preferences.xhtml": (
+        '  <link rel="stylesheet" href="chrome://browser/content/ipprotection/vpn-site-rules-list.css" />\n'
+        '  <link rel="localization" href="browser/aiFeatures.ftl"/>\n' + "".join(
+            f'      <html:moz-page-nav-button id="category-{name}"\n        data-l10n-id="pane-{name}-title{number}">\n'
+            '      </html:moz-page-nav-button>\n' for name, number in (("downloads", "2"), ("about-firefox", "")))),
     "browser/base/content/browser-menubar.inc.xhtml": (
         '      <menuseparator id="aboutSeparator"/>\n      <menuitem id="aboutName"\n'
         '                data-l10n-id="menu-about"\n                appmenu-data-l10n-id="appmenu-about"/>\n'),
