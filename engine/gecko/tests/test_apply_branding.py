@@ -97,6 +97,23 @@ class Overlay(unittest.TestCase):
             self.assertNotIn("Firefox", text, name)
             self.assertEqual(ET.fromstring(text).tag, "{http://www.w3.org/2000/svg}svg", name)
 
+    def test_no_star_stands_for_ai(self):
+        """Firefox's sign for AI is a four-pointed star. test_pictures.py looks at the drawings (D-028)."""
+        ab.apply(self.tree)
+        for name, count in (("browser/components/sidebar/browser-sidebar.js", 1), ("browser/components/genai/GenAI.sys.mjs", 3)):
+            text = self.text(name)
+            self.assertNotIn("highlights.svg", text)
+            self.assertEqual(text.count("chrome://browser/content/firefoxview/view-chats.svg"), count)
+        self.assertIn('iconSrc="chrome://browser/skin/window-firefox.svg"', self.text("browser/components/firefoxview/firefoxview.html"))
+        self.assertIn("Right-click the AI chatbot button in the sidebar", self.text("browser/locales/en-US/browser/genai.ftl"))
+        texts = self.text("browser/locales/en-US/browser/profiles.ftl")
+        self.assertEqual(re.findall(r"= (.*[Ss]parkle.*)", texts), [])
+        self.assertEqual(texts.lower().count("sailboat"), 3)
+        flying = self.text("browser/extensions/newtab/content-src/components/Widgets/WidgetCelebration.jsx")
+        self.assertIn("<circle ", flying)
+        self.assertNotIn("<path ", flying)
+        self.assertNotIn("privacy-star", self.text("browser/extensions/newtab/content-src/components/Widgets/Privacy/Privacy.jsx"))
+
     def test_windows_program_manifest(self):
         ab.apply(self.tree)
         manifest = self.text("browser/app/brizo.exe.manifest")

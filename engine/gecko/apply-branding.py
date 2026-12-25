@@ -48,6 +48,9 @@ UPDATER = "toolkit/mozapps/update/updater/"
 UPDATER_ICONS = {"updater.ico": "firefox.ico", "updater.png": "default48.png",
                  "macbuild/Contents/Resources/updater.icns": "firefox.icns"}
 
+STAR = "chrome://global/skin/icons/highlights.svg"
+CHAT = "chrome://browser/content/firefoxview/view-chats.svg"  # a speech bubble
+
 
 class OverlayError(Exception):
     pass
@@ -137,6 +140,29 @@ def edits(v):
             for term, feature in (("firefox-home", "Home"), ("firefoxview", "View"), ("firefox-suggest", "Suggest"),
                                   ("firefoxlabs", "Labs"), ("screenshots", "Screenshots"),
                                   ("translations", "Translations"))],
+        # The star that Firefox puts on everything about AI. brizo_pictures.py replaces the drawings;
+        # sliders fit most of these places. The others get a sign for what they really are.
+        "browser/components/firefoxview/firefoxview.html": [
+            (f'        iconSrc="{STAR}"\n', '        iconSrc="chrome://browser/skin/window-firefox.svg"\n')],
+        "browser/components/sidebar/browser-sidebar.js": [
+            (f'        iconUrl: "{STAR}",\n', f'        iconUrl: "{CHAT}",\n')],
+        "browser/components/genai/GenAI.sys.mjs": [
+            (f'      iconUrl: "{STAR}",\n', f'      iconUrl: "{CHAT}",\n'),
+            (f'    iconSrc = "{STAR}"\n', f'    iconSrc = "{CHAT}"\n'),
+            (f'    aiToggle.iconSrc = "{STAR}";\n', f'    aiToggle.iconSrc = "{CHAT}";\n')],
+        "browser/locales/en-US/browser/genai.ftl": [
+            ("Right-click the sparkles button in the sidebar", "Right-click the AI chatbot button in the sidebar")],
+        "browser/locales/en-US/browser/profiles.ftl": [
+            ("    .alt = Sparkle\n", "    .alt = Sailboat\n"),
+            ("sparkle-single-avatar = Sparkle\n", "sparkle-single-avatar = Sailboat\n"),
+            ("    .tooltiptext = Apply sparkle avatar\n", "    .tooltiptext = Apply sailboat avatar\n")],
+        # Small stars that fly up when the New Tab page counts many blocked trackers. Now they are bubbles.
+        "browser/extensions/newtab/content-src/components/Widgets/WidgetCelebration.jsx": [
+            ('            <path d="M7 0h2v5.2h5.2v1.6H9v5.2H7v-5.2H1.8V5.2H7V0z" />\n',
+             '            <circle cx="8" cy="6" r="4" />\n')],
+        # The same page shows a falling star for a round number of blocked trackers.
+        "browser/extensions/newtab/content-src/components/Widgets/Privacy/Privacy.jsx": [
+            ('  star: "widget-privacy-star.svg",\n', '  star: "widget-privacy-shield-check.svg",\n')],
     }
 
 

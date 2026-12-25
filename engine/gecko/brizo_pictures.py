@@ -1,4 +1,4 @@
-"""Brizo's pictures inside the browser, in place of Firefox's logo and mascot.
+"""Brizo's pictures inside the browser, in place of Firefox's logo, mascot and AI stars.
 
 apply-branding.py calls apply(). The branding folder (generate_icons.py) covers the application
 icons and the logo of the New Tab page. Firefox also has its logo and its fox in many other places:
@@ -8,13 +8,17 @@ empty lists, error pages, Settings, the add-ons manager, side panels. This happe
   RECOLOURED           generic drawings, such as shields, keep their shape and get Brizo's blues
   MASKS                private windows get Firefox's older mask, the one without fox ears
   EMPTY                one decoration in the shape of a fox tail is left out
+  CONTROLS ... AVATARS the four-pointed star that Firefox puts on everything about AI is gone: sliders
+                       instead, or the same picture without its star (D-028)
 
 A new picture always keeps the size of the one it replaces, so no layout changes. If Firefox removes
 or renames a file, apply() stops, because the new file would show the fox again. Pictures of
-features that Brizo has switched off (welcome tour, promotions, AI window, accounts) are not listed.
+features that Brizo has switched off (welcome tour, promotions, AI window, accounts) are not listed,
+except for those with a star. Two stars stay, because they are not Firefox's: the logo of Google Gemini.
 """
 import colorsys
 import functools
+import os
 import re
 
 import generate_icons as icons
@@ -23,6 +27,8 @@ TOOLKIT = "toolkit/themes/shared/"
 SKIN = "browser/themes/shared/"
 NEW_TAB = "browser/extensions/newtab/data/content/assets/"
 DEVTOOLS = "devtools/client/themes/images/"
+AI_WINDOW = "browser/components/aiwindow/ui/assets/"
+PROFILES = "browser/components/profiles/content/assets/"
 
 # Small pictures, next to a text: only the boat.
 BOAT = (
@@ -45,8 +51,8 @@ SCENE = (
                                                 "kit-tabs-devices", "kit-tabs-devices-error")),
     SKIN + "illustrations/tab-groups.svg",
     *(f"browser/components/firefoxview/content/{name}.svg" for name in ("history-empty", "synced-tabs-empty", "synced-tabs-error")),
-    "browser/components/profiles/content/assets/kit-profiles-dark.svg",
-    "browser/components/profiles/content/assets/kit-profiles-light.svg",
+    PROFILES + "kit-profiles-dark.svg", PROFILES + "kit-profiles-light.svg",
+    "browser/components/aboutwelcome/assets/mr-kit-smart-window.svg",
     "toolkit/components/satchel/megalist/content/icons/cpm-fox-illustration.svg",
     *(NEW_TAB + f"{name}.svg" for name in ("firefox-mascot-prop-paintbucket-rgb", "firefox-motion-head-pop-up-no-bg",
                                            "highlights/firefox-mascot-prop-paintbucket-rgb", "kit-stocks-watchlist")),
@@ -71,6 +77,27 @@ RECOLOURED = (
     *(SKIN + f"illustrations/{name}.svg" for name in ("market-opt-in", "yelpRealtime-opt-in")),
     *(NEW_TAB + f"widget-privacy-{name}.svg" for name in ("bolt", "planet", "shield", "shield-check", "star")),
 )
+# Three sliders. The first file is the sign of "AI controls" in Settings, and of much more.
+CONTROLS = {
+    TOOLKIT + "icons/highlights.svg": "text",
+    SKIN + "icons/smart-window-mono-32.svg": "text",
+    SKIN + "icons/smart-window-simplified.svg": "own",
+    AI_WINDOW + "smart-page-16.svg": "text",
+    AI_WINDOW + "smart-window.svg": "own",
+}
+# A speech bubble and a book with a star inside: the path of the star begins like this.
+WITHOUT_STAR = {
+    AI_WINDOW + "ask-icon.svg": "M7.865 5.162", "browser/components/firefoxview/content/view-chats.svg": "M7.865 5.162",
+    AI_WINDOW + "memories-on.svg": "M6.865 4.661", AI_WINDOW + "memories-off.svg": "M6.865 4.661",
+}
+# Three squares and a star. The square on its left, moved to the right, takes its place.
+GRID = {name: ("M11.184 9.307", "M4.125 8.75", 7.75) for name in (SKIN + "icons/grid-sparkle.svg", AI_WINDOW + "model-choice-0.svg")}
+NOTES = {SKIN + "protections/new-feature.svg": "warning",
+         "toolkit/components/pdfjs/content/web/images/altText_disclaimer.svg": "info"}
+# A picture that people can choose for a profile.
+AVATARS = tuple(PROFILES + f"{size}_sparkle-single.svg" for size in (16, 20, 48, 80))
+STARS = (*CONTROLS, *WITHOUT_STAR, *GRID, *NOTES, *AVATARS)
+IN_TEXT_COLOUR = ' fill="context-fill" fill-opacity="context-fill-opacity"'
 
 
 class PictureError(Exception):
@@ -164,6 +191,71 @@ def sign(kind, width, height):
     return icons.svg_boat(width / 2, height / 2, 0.92 * height, "gap", small=True)
 
 
+def controls():
+    """Three vertical sliders on a grid of 16, as one outline, so that see-through colours stay even."""
+    path = ""
+    for x, y in ((3, 10.25), (8, 5.25), (13, 9)):
+        path += (f"M{x - .75} 1.75a.75.75 0 0 1 1.5 0V{y - 1.5}h-1.5zM{x - .75} {y + 1.5}h1.5V14.25a.75.75 0 0 1-1.5 0z"
+                 f"M{x} {y - 2.25}a2.25 2.25 0 0 1 0 4.5a2.25 2.25 0 0 1 0-4.5zM{x} {y - .85}a.85.85 0 0 0 0 1.7a.85.85 0 0 0 0-1.7z")
+    return path
+
+
+def note(kind, width, height):
+    """An "i" or a "!" in a circle."""
+    x, y = width / 2, height / 2
+    if kind == "warning":
+        return (f'<circle cx="{x:g}" cy="{y:g}" r="{min(x, y):g}" fill="#{bytes(icons.PRIMARY).hex()}"/>'
+                f'<path fill="#fff" d="M{x - 1:g} {y - 5:g}h2v6h-2zm0 8h2v2h-2z"/>')
+    return (f'<path fill-rule="evenodd" d="M{x:g} {y - 7.5:g}a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15zm0 1.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12z'
+            f'm-.75 1.75h1.5v1.5h-1.5zm0 3h1.5v5h-1.5z"/>')
+
+
+def paths(name, text):
+    """[(the whole tag, its outline)] for every path in an SVG file."""
+    found = re.findall(r'(<path\b[^>]*?\bd="([^"]*)"[^>]*?/>)', text)
+    if not found:
+        raise PictureError(f"{name}: no shapes in the SVG file")
+    return found
+
+
+def one_path(name, text, start):
+    found = [(tag, outline) for tag, outline in paths(name, text) if outline.startswith(start)]
+    if len(found) != 1:
+        raise PictureError(f"{name}: Firefox changed this picture")
+    return found[0]
+
+
+def stars(tree):
+    """Take the four-pointed stars away."""
+    for name, colour in CONTROLS.items():
+        size, _, _, width, _ = frame(name, tree.upstream(name))
+        fill = IN_TEXT_COLOUR if colour == "text" else f' fill="#{bytes(icons.PRIMARY).hex()}"'
+        scale = f' transform="scale({width / 16:g})"' if width != 16 else ""
+        tree.write(name, drawing(size, f'<path{scale} d="{controls()}"/>', fill))
+    for name, start in WITHOUT_STAR.items():
+        text = tree.upstream(name)
+        tree.write(name, text.replace(one_path(name, text, start)[0], ""))
+    for name, (start, square, right) in GRID.items():
+        text = tree.upstream(name)
+        shape = one_path(name, text, square)[0]
+        tree.write(name, text.replace(one_path(name, text, start)[0], shape.replace("<path ", f'<path transform="translate({right:g})" ')))
+    for name, kind in NOTES.items():
+        size, _, _, width, height = frame(name, tree.upstream(name))
+        tree.write(name, drawing(size, note(kind, width, height)))
+    for name in AVATARS:
+        size, _, _, width, _ = frame(name, tree.upstream(name))
+        half = width / 2
+        tree.write(name, drawing(size, f'<circle cx="{half:g}" cy="{half:g}" r="{half:g}" fill="context-fill"/><g fill="context-stroke">'
+                                 + icons.svg_boat(half, half, 0.6 * width, "gap", small=width <= icons.SMALL) + "</g>"))
+    for folder in (TOOLKIT, SKIN, "browser/components/", "toolkit/components/", NEW_TAB):
+        for base, folders, names in os.walk(tree.path(folder)):
+            folders[:] = [f for f in folders if f not in ("test", "tests", "docs")]
+            for file in names:
+                name = os.path.relpath(os.path.join(base, file), tree.path(".")).replace(os.sep, "/")
+                if "sparkle" in file and file.endswith((".svg", ".png", ".webp", ".avif")) and name not in STARS:
+                    raise PictureError(f"{name}: Firefox has a new picture with a star. Give it another one")
+
+
 def masks(tree):
     """The mask and its two eyes come from the one private-window sign that has no ears."""
     text = tree.upstream(MASK)
@@ -182,7 +274,7 @@ def masks(tree):
                                        f'<path transform="scale(2.4)" fill="#fff" fill-rule="evenodd" d="{mask}"/>{edge}</g>'))
     size, _, _, width, _ = frame(sign_, tree.upstream(sign_))
     tree.write(sign_, drawing(size, f'<path transform="scale({width / 20:g})" fill-rule="evenodd" d="{mask}"/>',
-                              ' fill="context-fill" fill-opacity="context-fill-opacity"'))
+                              IN_TEXT_COLOUR))
 
 
 def apply(tree):
@@ -200,8 +292,9 @@ def apply(tree):
         tree.write(name, scene_png(width, height).decode("latin-1"))
     for name, kind in SIGNS.items():
         size, _, _, width, height = frame(name, tree.upstream(name))
-        tree.write(name, drawing(size, sign(kind, width, height), ' fill="context-fill" fill-opacity="context-fill-opacity"'))
+        tree.write(name, drawing(size, sign(kind, width, height), IN_TEXT_COLOUR))
     masks(tree)
+    stars(tree)
     for name in EMPTY:
         tree.write(name, drawing(frame(name, tree.upstream(name))[0], ""))
     for name in RECOLOURED:
@@ -210,4 +303,4 @@ def apply(tree):
         if new == text:
             raise PictureError(f"{name}: nothing to recolour; review the picture")
         tree.write(name, new)
-    return len(BOAT + SCENE + MASKS + EMPTY + RECOLOURED) + len(SCENE_PNG) + len(SIGNS) + 1
+    return len(BOAT + SCENE + MASKS + EMPTY + RECOLOURED + STARS) + len(SCENE_PNG) + len(SIGNS) + 1

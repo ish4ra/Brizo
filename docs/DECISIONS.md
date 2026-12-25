@@ -193,9 +193,9 @@ Replaces the last point of D-023 (placeholder icons) and the icon rule of CLAUDE
 the first accepted build on an M1 Mac and rejected the neutral diamond icons.
 - The approved three-shape sailboat (D-002) becomes the application icon on macOS, Windows and Linux, and
   the logo and favicon inside the browser.
-- **macOS:** the boat on a dark ocean plate, on Apple's icon grid (824 of 1024, rounded corners, soft
-  shadow). **Windows and Linux:** the bare boat, which stays clear at 16 px. **Private windows:** the
-  one-colour boat on the same plate.
+- ~~**macOS:** the boat on a dark ocean plate, on Apple's icon grid (824 of 1024, rounded corners, soft
+  shadow).~~ **Windows and Linux:** the bare boat, which stays clear at 16 px. ~~**Private windows:** the
+  one-colour boat on the same plate.~~ The plates are gone since D-028.
 - Its geometry and colours stay as approved. An icon may only add what a platform expects around it. On
   sizes up to 32 px the hull sits a little lower, as BRAND_GUIDELINES describes.
 - **Inside the browser** the sailboat also takes the place of Firefox's logo and fox: empty lists, error
@@ -276,3 +276,19 @@ soon as it finds a file `policies.json`, and that is how `0.1.0-beta.1` switched
   `prove_update.py` compares every single file with the new version before anything is published.
 - The smoke test reads Settings in the running browser and fails if the sentence is there. A package with a
   `policies.json` is refused.
+
+## D-028 · 2026-12-25 · Accepted (owner decision): Only the sailboat in the icon, and no stars for AI
+Both come from the owner's test of `0.1.0-beta.1` on an M1 Mac. The dark box around the icon was rejected, and so were
+Firefox's four-pointed stars.
+
+**The icon** is the approved boat on a transparent background and nothing else, the same on macOS, Windows and Linux: no
+plate, no box, no shadow. It fills the canvas up to the margin of 1/16 that BRAND_GUIDELINES describes. This replaces the
+plates of D-024.
+- **Private windows** have the same boat in one colour, `#1684D1`. White alone would vanish on a light task bar. This blue
+  shows on both (contrast above 3:1).
+- **Windows' start menu** gets transparent tiles as well.
+
+**Stars:** Firefox marks everything about AI with a star. In Brizo, "AI controls" has three sliders, the chatbot a plain
+speech bubble, and other places have a sign for what they are. `brizo_pictures.py` replaces the drawings, and stops the
+build if a later Firefox brings a new picture with "sparkle" in its name. Google's own logo for Gemini stays: it is
+another company's trademark, and it tells people which service they choose.

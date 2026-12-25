@@ -34,6 +34,26 @@ def decode_png(data):
     return width, height, rows
 
 
+def decode_icon(data, size):
+    """RGBA rows of one picture in an .ico file: a PNG file, or a BMP from the bottom to the top."""
+    if data[:4] == b"\x89PNG":
+        return decode_png(data)[2]
+    rows = []
+    for y in reversed(range(size)):
+        line = bytearray(data[40 + 4 * size * y:40 + 4 * size * (y + 1)])
+        line[0::4], line[2::4] = line[2::4], line[0::4]
+        rows.append(bytes(line))
+    return rows
+
+
+def contrast(a, b):
+    """The contrast of two colours after WCAG 2."""
+    def light(colour):
+        parts = [c / 255 / 12.92 if c <= 10 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in colour]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2] + 0.05
+    return max(light(a), light(b)) / min(light(a), light(b))
+
+
 def pixels(rows):
     return [tuple(row[i:i + 4]) for row in rows for i in range(0, len(row), 4)]
 
@@ -149,27 +169,64 @@ class Icons(unittest.TestCase):
                 pure = sum(p[3] > 250 and max(abs(a - b) for a, b in zip(p, colour)) < 12 for p in found)
                 self.assertGreaterEqual(pure, least, (size, colour))
 
-    def test_macos_icon_keeps_apples_safe_area(self):
-        for size in (1024, 512, 256, 128, 64):
-            rows, k = icons.mac_app(size).rows, size / 1024
-            solid = [(x, y) for y, row in enumerate(rows) for x in range(size) if row[4 * x + 3] == 255]
-            xs, ys = zip(*solid)
-            for found, expected in ((min(xs), 100 * k), (max(xs) + 1, 924 * k), (min(ys), 100 * k), (max(ys) + 1, 924 * k)):
-                self.assertAlmostEqual(found, expected, delta=1.01, msg=size)
-            corner = rows[round(112 * k)][4 * round(112 * k) + 3]
-            self.assertLess(corner, 90, "the corners must be round")
-            for edge in (rows[0], rows[-1], b"".join(row[:4] for row in rows), b"".join(row[-4:] for row in rows)):
-                self.assertEqual(max(edge[3::4]), 0, "the shadow must not be cut off")
-            boat = [(x, y) for x, y in solid if tuple(rows[y][4 * x:4 * x + 3]) in (icons.LIGHT, icons.PRIMARY, icons.DEEP)]
-            bx, by = zip(*boat)
-            self.assertGreater(min(min(bx) - 100 * k, 924 * k - max(bx), min(by) - 100 * k, 924 * k - max(by)), 824 * k * 0.15)
+    def boats(self):
+        """(name, drawing, rows) for every picture that shows the boat as an icon, read from the finished files."""
+        for name, (kind, _, _) in icons.PNG_FILES.items():
+            if kind in ("app", "private", "tile", "private_tile"):
+                yield name, kind, decode_png(self.files[name])[2]
+        for name, (kind, sizes, _) in icons.ICO_FILES.items():
+            for i, size in enumerate(sizes if kind in ("app", "private") else ()):
+                length, offset = struct.unpack("<II", self.files[name][14 + 16 * i:22 + 16 * i])
+                yield f"{name} {size}", kind, decode_icon(self.files[name][offset:offset + length], size)
+        for name, kind in icons.ICNS_FILES.items():
+            for code, size in icons.ICNS_PNG if kind == "app" else ():
+                at = self.files[name].index(code.encode()) + 8
+                length = struct.unpack(">I", self.files[name][at - 4:at])[0] - 8
+                yield f"{name} {size}", kind, decode_png(self.files[name][at:at + length])[2]
 
-    def test_macos_plate_is_a_calm_dark_blue(self):
-        rows = icons.mac_app(256).rows
-        column = [tuple(rows[y][4 * 40:4 * 40 + 3]) for y in range(60, 200)]
-        for red, green, blue in column:
-            self.assertTrue(red <= green <= blue <= 0x66, (red, green, blue))
-        self.assertGreater(sum(column[0]), sum(column[-1]))
+    def test_only_the_boat_and_nothing_behind_it(self):
+        """No plate, no box, no shadow (D-028): around the boat every pixel is fully transparent."""
+        def measure(rows):
+            alpha = [row[3::4] for row in rows]
+            lines = [y for y, row in enumerate(alpha) if max(row)]
+            columns = [x for x, column in enumerate(zip(*alpha)) if max(column)]
+            box = columns[0], lines[0], columns[-1] + 1, lines[-1] + 1
+            return box, sum(map(sum, alpha)) / 255 / ((box[2] - box[0]) * (box[3] - box[1]))
+        _, share = measure(icons.app(512).rows)
+        self.assertLess(share, 0.55, "a boat covers about half of the box around it")
+        seen = set()
+        for name, kind, rows in self.boats():
+            seen.add(name.split(" ")[0])
+            width, height = len(rows[0]) // 4, len(rows)
+            (left, top, right, bottom), found = measure(rows)
+            self.assertAlmostEqual(found, share, delta=0.12, msg=name)
+            self.assertAlmostEqual(left, width - right, delta=1, msg=name)
+            self.assertAlmostEqual(top, height - bottom, delta=1, msg=name)
+            self.assertAlmostEqual(bottom - top, (0.5 if "tile" in kind else 7 / 8) * min(width, height), delta=2, msg=name)
+        self.assertLessEqual({"firefox.icns", "disk.icns", "firefox.ico", "firefox64.ico", "pbmode.ico", "default256.png",
+                              "content/about-logo.png", "content/about-logo-private.png", "VisualElements_150.png"}, seen)
+
+    def test_every_system_has_the_same_icon(self):
+        self.assertEqual({icons.ICNS_FILES["firefox.icns"], icons.ICO_FILES["firefox.ico"][0], icons.PNG_FILES["default256.png"][0]}, {"app"})
+
+    def test_windows_puts_no_colour_behind_the_boat(self):
+        for name in ("firefox", "private_browsing"):
+            with open(os.path.join(mock.GECKO, "branding", "brizo", name + ".VisualElementsManifest.xml"), encoding="utf-8") as f:
+                self.assertIn("BackgroundColor='transparent'", f.read())
+
+    def test_private_windows_have_the_boat_in_one_colour(self):
+        rows = decode_png(self.files["content/about-logo-private@2x.png"])[2]
+        self.assertEqual({p[:3] for p in pixels(rows) if p[3] == 255}, {icons.PRIMARY})
+        light, dark = (contrast(icons.PRIMARY, behind) for behind in ((0xF3, 0xF3, 0xF3), (0x1C, 0x1C, 0x1C)))
+        self.assertGreater(min(light, dark), 3, "it has to show on a light and on a dark task bar")
+
+    def test_signs_of_the_task_bar_menu(self):
+        for draw in (icons.plus, icons.window):
+            for size in (16, 32):
+                rows = draw(size).rows
+                self.assertEqual({p[:3] for p in pixels(rows) if p[3] == 255}, {icons.PRIMARY})
+                self.assertEqual([rows[y][4 * x + 3] for y in (0, -1) for x in (0, size - 1)], [0] * 4)
+        self.assertEqual(icons.window(32).rows[17][4 * 16 + 3], 0, "the inside of the window is empty")
 
     def test_curves_look_round(self):
         """The lines that stand for a curve stay within 1/20 pixel of it, also in the largest icon."""

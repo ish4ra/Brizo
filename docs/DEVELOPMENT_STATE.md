@@ -19,8 +19,8 @@ authorship with no AI co-author trailer (CLAUDE.md §5a).
 
 | Part | Content | Status |
 | --- | --- | --- |
-| 1 | App icon: only the sailboat, transparent, no plate | Open |
-| 2 | No sparkle symbols (AI symbols) in the browser, the README or the artwork | Open |
+| 1 | App icon: only the sailboat, transparent, no plate | **Done** in every icon file (D-028). In progress: macOS 26 and newer put any icon that does not fill Apple's rounded square on a grey plate of their own. A test on GitHub's Macs (temporary branch `claude/intelligent-cray-kmwonn`, not part of Brizo) shows which way out works |
+| 2 | No sparkle symbols (AI symbols) in the browser, the README or the artwork | **Done** (D-028). Seen in a composed browser. README and artwork never had any |
 | 3 | No "managed by your organization" notice, with all privacy settings and uBlock Origin kept | **Done in the overlay** (D-027). Seen in a composed browser: no notice, policies inactive, every setting has its value. Still open: uBlock Origin from the real addons.mozilla.org (not reachable from Claude's sandbox; a signed add-on of Mozilla from a local server installed as it should) |
 | 4 | Support Brizo (Patreon, Ko-fi, GitHub Sponsors): Settings, `.github/FUNDING.yml`, README | Open |
 | 5 | Media Grabber in the browser: toolbar button, panel, connection to `features/media-grabber/` | Open |

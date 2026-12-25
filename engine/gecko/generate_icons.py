@@ -4,12 +4,11 @@
     generate_icons.py <branding-dir>
 
 The boat's three shapes are read from the published hero picture, so the repository keeps a single
-copy of the mark (decisions D-015 and D-024). Its geometry and colours are never changed. This file
-only decides what is around it:
+copy of the mark (decisions D-015 and D-024). Its geometry and colours are never changed. There is
+nothing around it: no plate, no box and no shadow (D-028).
 
-  macOS             a dark ocean plate on Apple's icon grid, with Apple's soft shadow
-  Windows, Linux    the bare boat, which stays clear at 16 pixels
-  private windows   the one-colour boat (white) on the same plate
+  the application   the boat on a transparent background, the same on macOS, Windows and Linux
+  private windows   the boat in one colour, also transparent
   documents         the boat on a sheet of paper
 
 Curves become short lines, and every pixel gets the exact area that a shape covers, so edges are
@@ -38,10 +37,7 @@ LIGHT = (0x6F, 0xBC, 0xEB)
 PRIMARY = (0x16, 0x84, 0xD1)
 DEEP = (0x17, 0x4E, 0xA4)
 DARK = (0x0B, 0x12, 0x20)
-WHITE = (0xFF, 0xFF, 0xFF)
 PAPER, PAPER_FOLD, PAPER_EDGE = (0xF4, 0xF8, 0xFC), (0xC7, 0xD6, 0xE6), (0x8A, 0x9B, 0xB0)
-# The plate is lighter at the top and darkest behind the hull, the darkest shape of the boat.
-PLATE_TOP, PLATE_BOTTOM = (0x1D, 0x3A, 0x66), (0x08, 0x11, 0x20)
 SMALL = 32       # Up to this size the hull sits a little lower, or the gap above it would close
 SMALL_DROP = 22  # (docs/BRAND_GUIDELINES.md, "Small-size mark"). In units of the boat's drawing.
 MONO_GAP = 14    # The gap between the two sails in the one-colour boat.
@@ -114,20 +110,6 @@ def grown(points, by):
             nx, ny = (y1 - y0) / length * side, (x0 - x1) / length * side
             result += [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny)]
     return result
-
-
-def squircle(x, y, size, radius):
-    """Apple's rounded square: corners that start gently, instead of quarter circles."""
-    a, b, c, d, e, f, g = (k * radius for k in (1.52866483, 1.08849296, 0.86840694, 0.63149379,
-                                               0.07491139, 0.37282383, 0.16905956))
-    corner = [(a, 0), (b, 0), (c, 0), (d, e), (f, g), (g, f), (e, d), (0, c), (0, b), (0, a)]
-    path, s = "", size
-    for turn, way in ((lambda u, v: (s - u, v), 1), (lambda u, v: (s - u, s - v), -1),
-                      (lambda u, v: (u, s - v), 1), (lambda u, v: (u, v), -1)):
-        points = [turn(u, v) for u, v in corner[::way]]
-        text = [f"{px + x:.6f} {py + y:.6f}" for px, py in points]
-        path += ("L" if path else "M") + text[0] + "C" + " ".join(text[1:])
-    return outline(path + "Z")
 
 
 def rectangle(x0, y0, x1, y1, radius=0.0):
@@ -224,21 +206,6 @@ class Picture:
             for x in range(start, end):
                 row[4 * x + 3] = round(row[4 * x + 3] * (1 - share))
 
-    def shadow(self, x, y, size, radius, blur, strength):
-        """A soft black shadow of a rounded square. It is the same on the left and on the right."""
-        middle, half = x + size / 2, size / 2
-        for j in range(self.height):
-            dy = abs(j + 0.5 - y - half) - half + radius
-            row = self.rows[j]
-            for i in range(math.ceil(self.width / 2)):
-                dx = abs(i + 0.5 - middle) - half + radius
-                distance = math.hypot(max(dx, 0.0), max(dy, 0.0)) + min(max(dx, dy), 0.0) - radius
-                if distance < -3 * blur:
-                    break  # the plate covers everything from here to the middle
-                alpha = round(255 * strength / 2 * math.erfc(distance / (blur * math.sqrt(2))))
-                if alpha:
-                    row[4 * i + 3] = row[4 * (self.width - 1 - i) + 3] = alpha
-
     def put(self, other):
         """Lay another picture of the same size on top."""
         for row, above in zip(self.rows, other.rows):
@@ -266,40 +233,19 @@ def boat(picture, height, centre=None, mono=None):
     picture.put(layer)
 
 
-def plate(picture, x, y, size, radius):
-    """The dark ocean plate, with a thin light edge that fades towards the bottom."""
-    def shade(row, white=0.0):
-        t = min(1.0, max(0.0, (row + 0.5 - y) / size))
-        return tuple(round((a + (b - a) * t) * (1 - white) + 255 * white) for a, b in zip(PLATE_TOP, PLATE_BOTTOM))
-
-    edge = 4 / 824 * size
-    picture.fill(squircle(x, y, size, radius), lambda row: shade(row, 0.05 + 0.12 * (1 - (row + 0.5 - y) / size)))
-    picture.fill(squircle(x + edge, y + edge, size - 2 * edge, radius - edge), shade)
-
-
 # Every drawing is a function: pixels -> Picture.
 
 def app(size):
-    """Windows, Linux and the browser's own pages: only the boat, with a margin of 1/16."""
+    """The application's icon, on every system: only the boat, with a margin of 1/16."""
     picture = Picture(size, size)
     boat(picture, size * 7 / 8)
     return picture
 
 
-def mac_app(size, mono=None):
-    """Apple's grid: a plate of 824 on a canvas of 1024, and a shadow 12 lower and 28 wide."""
-    k, picture = size / 1024, Picture(size, size)
-    picture.shadow(100 * k, 112 * k, 824 * k, 185.4 * k, 14 * k, 0.5)
-    plate(picture, 100 * k, 100 * k, 824 * k, 185.4 * k)
-    boat(picture, 824 * k * (0.72 if size <= SMALL else 0.62), mono=mono)
-    return picture
-
-
 def private(size):
-    """The one-colour boat on a plate, for private windows."""
-    picture, margin = Picture(size, size), size / 32
-    plate(picture, margin, margin, size - 2 * margin, (size - 2 * margin) * 0.225)
-    boat(picture, size * (0.7 if size <= SMALL else 0.6), mono=WHITE)
+    """Private windows: the boat in one colour that shows on light and on dark task bars."""
+    picture = Picture(size, size)
+    boat(picture, size * 7 / 8, mono=PRIMARY)
     return picture
 
 
@@ -323,27 +269,26 @@ def document(size):
     return picture
 
 
-def _glyph(size, light, dark=()):
-    """A simple sign on a dark rounded square, for the entries of the Windows task bar menu."""
+def _glyph(size, solid, empty=()):
+    """A simple sign for the entries of the Windows task bar menu, which can be light or dark."""
     picture = Picture(size, size)
-    plate(picture, 0, 0, size, size * 0.22)
-    for shapes, colour in ((light, LIGHT), (dark, DARK)):
+    for shapes, paint in ((solid, lambda points: picture.fill(points, PRIMARY)), (empty, picture.cut)):
         for x0, y0, x1, y1, radius in shapes:
-            picture.fill(rectangle(x0 * size, y0 * size, x1 * size, y1 * size, radius * size), colour)
+            paint(rectangle(x0 * size, y0 * size, x1 * size, y1 * size, radius * size))
     return picture
 
 
 def plus(size):
-    return _glyph(size, [(0.22, 0.44, 0.78, 0.56, 0.05), (0.44, 0.22, 0.56, 0.78, 0.05)])
+    return _glyph(size, [(0.13, 0.43, 0.87, 0.57, 0.07), (0.43, 0.13, 0.57, 0.87, 0.07)])
 
 
 def window(size):
-    return _glyph(size, [(0.19, 0.25, 0.81, 0.75, 0.06)], [(0.25, 0.38, 0.75, 0.69, 0.02)])
+    return _glyph(size, [(0.06, 0.16, 0.94, 0.84, 0.12)], [(0.18, 0.38, 0.82, 0.72, 0.03)])
 
 
-def tile(width, height, mono=None):
-    """The boat on the plain dark colour that the Windows start menu shows around it."""
-    picture = Picture(width, height, DARK)
+def tile(width, height, mono=None, background=None):
+    """The boat for the Windows start menu, which chooses the colour behind it."""
+    picture = Picture(width, height, background)
     boat(picture, min(width, height) * 0.5, mono=mono)
     return picture
 
@@ -517,9 +462,9 @@ ICO_FILES = {  # name: (drawing, sizes, sizes in Firefox's file)
     "newwindow.ico": ("window", (16, 20, 24, 32), (16, 32)),
     "pbmode.ico": ("private", WINDOWS_SIZES, (16, 32, 48, 256)),
 }
-ICNS_FILES = {"firefox.icns": "mac_app", "document.icns": "document", "disk.icns": "mac_app"}
+ICNS_FILES = {"firefox.icns": "app", "document.icns": "document", "disk.icns": "app"}
 BMP_FILES = {"wizHeader.bmp": (150, 57), "wizHeaderRTL.bmp": (150, 57), "wizWatermark.bmp": (164, 314)}
-SQUARE = {"app": app, "mac_app": mac_app, "private": private, "document": document, "plus": plus, "window": window}
+SQUARE = {"app": app, "private": private, "document": document, "plus": plus, "window": window}
 
 
 def svg_files():
@@ -551,7 +496,9 @@ def build():
             return draw(kind, width)
         if kind == "plain":
             return Picture(width, height, DARK).rows
-        return tile(width, height, WHITE if kind == "private_tile" else None).rows
+        if kind == "installer":  # a BMP file has no transparent pixels
+            return tile(width, height, background=DARK).rows
+        return tile(width, height, PRIMARY if kind == "private_tile" else None).rows
 
     files = {}
     for name, (kind, width, height) in PNG_FILES.items():
@@ -561,7 +508,7 @@ def build():
     for name, kind in ICNS_FILES.items():
         files[name] = icns(functools.partial(draw, kind))
     for name, (width, height) in BMP_FILES.items():
-        files[name] = bmp24(picture("tile", width, height))
+        files[name] = bmp24(picture("installer", width, height))
     return {**files, **svg_files()}
 
 

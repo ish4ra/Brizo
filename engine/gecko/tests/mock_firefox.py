@@ -125,6 +125,25 @@ FILES = {
     "browser/locales/en-US/browser/appmenu.ftl": (
         "appmenu-help-and-report-header =\n    .title = Help and Report\nappmenu-about =\n"
         "    .label = About { -brand-shorter-name }\n    .accesskey = A\n# The next entry\n"),
+    # Places with the star that stands for AI.
+    "browser/components/firefoxview/firefoxview.html": (
+        '      <moz-page-nav-button\n        view="recentbrowsing"\n'
+        '        iconSrc="chrome://global/skin/icons/highlights.svg"\n      >\n'),
+    "browser/components/sidebar/browser-sidebar.js": (
+        '        name: "aichat",\n        iconUrl: "chrome://global/skin/icons/highlights.svg",\n'),
+    "browser/components/genai/GenAI.sys.mjs": (
+        '    return {\n      iconUrl: "chrome://global/skin/icons/highlights.svg",\n    };\n    panel,\n'
+        '    iconSrc = "chrome://global/skin/icons/highlights.svg"\n  ) {\n'
+        '    aiToggle.iconSrc = "chrome://global/skin/icons/highlights.svg";\n'),
+    "browser/locales/en-US/browser/genai.ftl": (
+        "genai-chatbot-summarize-sidebar-generic-subtitle = Right-click the sparkles button in the sidebar and choose it.\n"),
+    "browser/locales/en-US/browser/profiles.ftl": (
+        "sparkle-single-avatar-alt =\n    .alt = Sparkle\nstar-avatar-alt =\n    .alt = Star\nsparkle-single-avatar = Sparkle\n"
+        "sparkle-single-avatar-tooltip =\n    .tooltiptext = Apply sparkle avatar\n"),
+    "browser/extensions/newtab/content-src/components/Widgets/WidgetCelebration.jsx": (
+        '          <svg viewBox="0 0 16 16">\n            <path d="M7 0h2v5.2h5.2v1.6H9v5.2H7v-5.2H1.8V5.2H7V0z" />\n          </svg>\n'),
+    "browser/extensions/newtab/content-src/components/Widgets/Privacy/Privacy.jsx": (
+        'const ICON_ASSETS = {\n  bolt: "widget-privacy-bolt.svg",\n  star: "widget-privacy-star.svg",\n};\n'),
 }
 
 BRANDING_TEXTS = {
@@ -198,6 +217,17 @@ def create_pictures(root):
     write(root, brizo_pictures.MASK, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20">\n'
           '  <circle fill="#8000D7" cx="10" cy="10" r="9.5"/>\n  <path fill="#FFFFFF" d="M1 1h18v9H1z"/>\n'
           '  <path fill="#8000D7" d="M4 4h3v3H4z"/>\n  <path fill="#8000D7" d="M12 4h3v3h-3z"/>\n</svg>\n')
+    # Pictures with a star, which is a separate path where Brizo takes out only that.
+    plain = '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"%s><path d="M2 7l5-5 5 5-5 5z"/>%s</svg>\n'
+    for i, name in enumerate((*brizo_pictures.CONTROLS, *brizo_pictures.NOTES)):
+        write(root, name, plain % ((16, 16, ' viewBox="0 0 32 32"', "") if i % 2 else (20, 16, "", "")))
+    for name in brizo_pictures.AVATARS:
+        size = int(name.split("/")[-1].split("_")[0])
+        write(root, name, plain % (size, size, f' viewBox="0 0 {size} {size}"', ""))
+    for name, star in brizo_pictures.WITHOUT_STAR.items():
+        write(root, name, plain % (16, 16, "", f'<path d="{star}l1 1z" /><path fill-rule="evenodd" d="M8 0h9z"/>'))
+    for name, (star, square, _) in brizo_pictures.GRID.items():
+        write(root, name, plain % (16, 16, "", f'<path fill-rule="evenodd" d="{square}h4z"/><path d="{star}l1 1z"/>'))
     for name, size in zip(brizo_pictures.MASKS, (48, 48, 16)):
         write(root, name, svg % f'width="{size}" height="{size}" viewBox="0 0 {size} {size}"')
 
