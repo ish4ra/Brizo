@@ -10,18 +10,26 @@ import re
 
 from compatibility import GECKO, KNOWN, namespace_of
 
-CHAIN = re.compile(r"(?<![\w$-])(?:chrome|browser)((?:\s*\??\.\s*[A-Za-z_$][\w$]*){1,4})(\s*(?:\?\.)?\()?")
+
+def javascript(pattern, flags=0):
+    r"""A regular expression with the meaning that it has in JavaScript. There, \s is another set of characters."""
+    space = r"[\t-\r \xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]"
+    return re.compile(pattern.replace(r"\s", space), re.A | flags)
+
+
+SPACE = javascript(r"\s")
+CHAIN = javascript(r"(?<![\w$-])(?:chrome|browser)((?:\s*\??\.\s*[A-Za-z_$][\w$]*){1,4})(\s*(?:\?\.)?\()?")
 
 # Functions that are known to be missing in Gecko are also found behind another name for `chrome`.
-MISSING = re.compile(r"\.\s*(%s)\b" % "|".join(sorted(
+MISSING = javascript(r"\.\s*(%s)\b" % "|".join(sorted(
     f"{re.escape(api)}\\s*\\.\\s*{member}" for api, entry in GECKO["apis"].items() for member in entry["unsupported"])))
 
 
 def api_calls(text):
     """The browser functions that a script mentions, sorted: ["devtools.panels.create", "tabs.query"]."""
-    names = {re.sub(r"\s", "", match[1]) for match in MISSING.finditer(text)}
+    names = {SPACE.sub("", match[1]) for match in MISSING.finditer(text)}
     for match in CHAIN.finditer(text):
-        chain = re.sub(r"[\s?]", "", match[1])[1:]
+        chain = SPACE.sub("", match[1]).replace("?", "")[1:]
         namespace, member = namespace_of(chain)
         if namespace is None:
             # "chrome.google.com" in an address isn't an API, but "chrome.brandNew.call()" is. Other
@@ -36,9 +44,10 @@ def api_calls(text):
     return sorted(names)
 
 
-IMPORT_SCRIPTS = re.compile(r"\bimportScripts\s*\(")
-ARGUMENT = re.compile(r"""\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|`([^`\\$]*)`)\s*(?:,|(?=\)))""")
-END = re.compile(r"\s*\)")
+IMPORT_SCRIPTS = javascript(r"\bimportScripts\s*\(")
+ARGUMENT = javascript(r"""\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|`([^`\\$]*)`)\s*(?:,|(?=\)))""")
+END = javascript(r"\s*\)")
+COMMENT = javascript(r"\s*(?://|\*)")
 
 
 def imported_names(text):
@@ -46,7 +55,7 @@ def imported_names(text):
     text = "\n" + text
     for call in IMPORT_SCRIPTS.finditer(text):
         _, line_start, line = text[max(0, call.start() - 200):call.start()].rpartition("\n")
-        if line_start and line.lstrip().startswith(("//", "*")):
+        if line_start and COMMENT.match(line):
             continue  # The line is a comment.
         position = call.end()
         while argument := ARGUMENT.match(text, position):
@@ -56,8 +65,8 @@ def imported_names(text):
             yield None
 
 
-WORKER_EVENTS = re.compile(r"""(?<![\w$.])(?:(?:self|globalThis)\s*\.\s*)?(?:
+WORKER_EVENTS = javascript(r"""(?<![\w$.])(?:(?:self|globalThis)\s*\.\s*)?(?:
     addEventListener\s*\(\s*["'](?:install|activate|fetch|push|sync|notificationclick)["'] |
     on(?:install|activate|fetch|push)\s*= | skipWaiting\s*\( | clients\s*\.\s*claim\s*\()""", re.X)
-WORKER_FUNCTIONS = re.compile(r"""(?<![\w$.])(?:(?:self|globalThis)\s*\.\s*)?(?:
+WORKER_FUNCTIONS = javascript(r"""(?<![\w$.])(?:(?:self|globalThis)\s*\.\s*)?(?:
     clients\s*\.\s*(?:matchAll|openWindow) | registration\s*\.\s*(?:showNotification|pushManager))\b""", re.X)

@@ -21,6 +21,8 @@ class ApiCallTest(unittest.TestCase):
                 ("chrome.runtime.onMessage.addListener(f)", ["runtime.onMessage"]),
                 ("chrome.brandNew.call()", ["brandNew.call"]),
                 ("const b = chrome; b.identity.getAuthToken()", ["identity.getAuthToken"]),
+                ("chrome.\u00a0tabs\u2028.\ufeffquery()", ["tabs.query"]),  # White space in JavaScript, too
+                ("chrome.täbs.query()", []),
                 ("chrome.tabs.query(); chrome.gcm.register(); chrome.tabs.query()", ["gcm.register", "tabs.query"])):
             with self.subTest(text):
                 self.assertEqual(names, api_calls(text))

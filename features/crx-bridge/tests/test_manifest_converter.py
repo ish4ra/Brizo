@@ -309,12 +309,21 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual("Real name 2", result.name)
         self.assertEqual("__MSG_appname__ 2", result.manifest["name"], "Gecko translates it itself")
         self.assertEqual("__MSG_other__", convert_v3(messages, name="__MSG_other__", default_locale="en").name)
-        self.assertEqual("__MSG_x__", convert_v3({"_locales/en/messages.json": "{"}, name="__MSG_x__",
-                                                 default_locale="en").name)
+        for broken in ("{", "[]", '{"x": {"message": 5}}', '{"x": "text"}', '{"x": null}'):
+            with self.subTest(broken):
+                files = {"_locales/en/messages.json": broken}
+                self.assertEqual("__MSG_x__", convert_v3(files, name="__MSG_x__", default_locale="en").name)
 
     def test_comments_in_the_manifest_are_allowed(self):
         text = b'\xef\xbb\xbf{ // comment\n "name": "a // b /* c */ \\" d", /* "x": 1,\n */ "homepage_url": "https://a.example/"}'
         self.assertEqual({"name": 'a // b /* c */ " d', "homepage_url": "https://a.example/"}, parse_manifest(text))
+
+    def test_what_chrome_reads_as_json(self):
+        self.assertEqual({"name": "a\tb\nc"}, parse_manifest(b'{"name": "a\tb\nc"}'))
+        for text in (b'{"name": "\\\tu0041"}', b'{"x": NaN}', b'{"x": -Infinity}', b'{"x": 1,}', b"{'x': 1}", b'"x"', b"[]", b"",
+                     b'{"name": "\xe4"}', b"[" * 100_000):
+            with self.subTest(text[:20]), self.assertRaises(ManifestError):
+                parse_manifest(text)
 
 
 class RefusalTest(unittest.TestCase):
@@ -384,6 +393,17 @@ class ReportTest(unittest.TestCase):
             with self.subTest(permissions):
                 result = convert_v3(permissions=permissions)
                 self.assertEqual((score, verdict), (result.score, result.verdict))
+
+    def test_half_a_point_is_rounded_up(self):
+        """Python would round to the even number, and the browser rounds up."""
+        result = convert_v3(permissions=["gcm", "debugger", "pageCapture"])
+        self.assertEqual((13, "will probably not work"), (result.score, result.verdict))  # 12.5
+
+    def test_what_works_is_listed_once_and_without_what_does_not(self):
+        code = {"a.js": "chrome.tabs.query({}); chrome.tabs.create({}); chrome.runtime.restart(); chrome.runtime.connect()"}
+        result = convert_v3(code, permissions=["tabs", "storage", "gcm", "madeUp"])
+        self.assertEqual(["storage", "tabs"], result.native, "runtime.restart doesn't exist")
+        self.assertEqual([], convert_v3().native)
 
     def test_the_worst_comes_first(self):
         result = convert_v3({"sw.js": ""}, background={"service_worker": "sw.js"}, permissions=["proxy", "gcm"])

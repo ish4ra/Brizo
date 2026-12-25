@@ -44,6 +44,7 @@ def as_json(conversion):
         "verdict": conversion.verdict,
         "findings": [{**dataclasses.asdict(finding), "support": finding.support.name.lower()}
                      for finding in conversion.findings],
+        "native": conversion.native,
     }
 
 
@@ -56,6 +57,8 @@ def as_text(conversion):
             lines += ["", f"{heading}:"]
         for finding in findings:
             lines.append(f"  - {finding.effect} [{finding.name}]")
+    if conversion.native:
+        lines += ["", f"Works as in Chrome: {', '.join(conversion.native)}"]
     lines += ["", f"This is an estimate from the extension's files, compared with Firefox {GECKO['firefox']}. "
                   "Nobody has tried the extension."]
     if conversion.firefox_edition:

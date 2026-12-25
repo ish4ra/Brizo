@@ -4,7 +4,7 @@
 import unittest
 
 import crx_builder  # noqa: F401  (makes the modules of the bridge available)
-from compatibility import GECKO, KNOWN, Support, assess, exists_in_gecko, namespace_of
+from compatibility import GECKO, KNOWN, RULES, Support, assess, exists_in_gecko, namespace_of
 
 
 class AssessmentTest(unittest.TestCase):
@@ -68,6 +68,23 @@ class TableTest(unittest.TestCase):
         # These exist, but differ from Chrome's.
         self.assertEqual({"identity", "identity.launchWebAuthFlow", "identity.getRedirectURL", "proxy", "proxy.settings",
                           "storage.session.setAccessLevel"}, existing)
+
+    def test_every_name_has_one_rule(self):
+        """rules.json is read by two programs, so nothing in it may depend on how they read it."""
+        names = [name for entry in RULES["apis"] for name in entry["names"]]
+        self.assertEqual(sorted(set(names)), sorted(names))
+        manifest = RULES["manifest"]
+        keys = manifest["same"] + manifest["meaningless"] + [name for entry in manifest["lost"] for name in entry["names"]]
+        self.assertEqual(sorted(set(keys)), sorted(keys))
+        for entry in manifest["lost"]:
+            with self.subTest(entry["names"]):
+                if "like" in entry:
+                    self.assertEqual({"names", "like"}, set(entry))
+                    self.assertIn(entry["like"], KNOWN)
+                else:
+                    self.assertEqual({"names", "support", "effect"}, set(entry))
+                    self.assertIn(entry["support"], ("caveat", "unsupported"))
+                    self.assertRegex(entry["effect"], r"\A[A-Z].*\.\Z")
 
 
 if __name__ == "__main__":
