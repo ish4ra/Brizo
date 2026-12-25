@@ -198,7 +198,7 @@ class StandIn(Steps):
         code, text = self.run_script("stand-in.sh", "windows-x64", self.path("official"), self.path("dist"), self.path("package.log"))
         self.assertEqual(code, 0, text)
         self.assertEqual(sorted(os.listdir(self.path("dist/brizo"))),
-                         ["application.ini", "brizo.exe", "distribution", "update-settings.ini", "updater.exe"])
+                         ["application.ini", "brizo.exe", "distribution", "media-grabber", "update-settings.ini", "updater.exe"])
         self.assertEqual([self.read("dist/brizo", name) for name in ("application.ini", "update-settings.ini", "updater.exe")],
                          ["Name=Brizo", "brizo-beta", "Brizo's"])
         self.assertEqual(own_files.problems_in(self.path("dist/brizo")), [])
@@ -219,9 +219,10 @@ class Compose(Steps):
         self.program("source/mach", '#!/bin/sh\necho "mach $2: $(cat "$MOZCONFIG" | tr "\\n" " ")" >> "$TOOL_LOG"\n'
                      '[ "$2" != "$FAILS" ] || { echo "the reason"; exit 1; }\nmkdir -p ../obj/dist/bin/browser\necho pages > ../obj/dist/bin/omni.ja\n')
         # What the packager does with the list in package-manifest.in: Brizo's files, the program, no libmozwayland.so.
-        self.program("bin/make", '#!/bin/sh\necho "make $*" >> "$TOOL_LOG"\ncd "$2/../.."\nmkdir -p dist/brizo/browser "dist/brizo/$DISTRIBUTION"\n'
+        self.program("bin/make", '#!/bin/sh\necho "make $*" >> "$TOOL_LOG"\ncd "$2/../.."\nmkdir -p dist/brizo/browser\n'
                      'cp -R dist/bin/omni.ja dist/bin/libxul.so dist/bin/gmp-clearkey dist/bin/brizo dist/bin/brizo-bin dist/brizo/\n'
-                     'echo Name=Brizo > dist/brizo/application.ini\ntouch "dist/brizo/$DISTRIBUTION/distribution.ini"\n')
+                     f'echo Name=Brizo > dist/brizo/application.ini\npython3 -B "{mock.GECKO}/own_files.py" copy dist/brizo\n'
+                     'rm -f "dist/brizo/${FORGOTTEN:-nothing}"\n')
         os.makedirs(self.path("obj/browser/installer"))
         for name in ("libxul.so", "libmozwayland.so", "libxul.so.sig", "dependentlibs.list", "gfxtest", "pingsender", "gmp-clearkey/x"):
             mock.write(self.root, "official/" + name, "Mozilla's " + name)
@@ -229,7 +230,7 @@ class Compose(Steps):
         self.program("official/firefox-bin", '#!/bin/sh\necho "$XUL_APP_FILE" "$@"\n')
 
     def compose(self, **env):
-        return self.run_script("compose.sh", self.path("source"), self.path("official"), self.path("out"), **{"DISTRIBUTION": "distribution", **env})
+        return self.run_script("compose.sh", self.path("source"), self.path("official"), self.path("out"), **env)
 
     def test_a_browser_that_says_its_own_name(self):
         code, text = self.compose()
@@ -251,7 +252,7 @@ class Compose(Steps):
             self.assertEqual(code, 1)
             self.assertIn("the reason\n::error::failed: ./mach --no-interactive " + step, text)
             shutil.rmtree(self.path("out"))
-        code, text = self.compose(DISTRIBUTION="elsewhere")
+        code, text = self.compose(FORGOTTEN="distribution/distribution.ini")
         self.assertNotEqual(code, 0)
         self.assertIn("distribution/distribution.ini is missing", text)
         code, text = self.compose()

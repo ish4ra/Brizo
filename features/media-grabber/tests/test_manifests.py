@@ -44,13 +44,14 @@ class Addresses(Case):
                 ("a%20b%.ts", "https://media.example/a//b/a%20b%.ts"), ("c\\1.ts?d=\\", "https://media.example/a//b/c/1.ts?d=\\"),
                 ("^{'}`|.ts?^{'}`|", "https://media.example/a//b/%5E%7B'%7D%60|.ts?^{%27}`|"),
                 ("?q", "https://media.example/a//b/x.m3u8?q"), ("", base), ("#t=5", base), ("1.ts#?", "https://media.example/a//b/1.ts"),
-                (" 1.ts?u=https://o.example/a//b?c ", "https://media.example/a//b/1.ts?u=https://o.example/a//b?c")):
+                (" 1.ts?u=https://o.example/a//b?c ", "https://media.example/a//b/1.ts?u=https://o.example/a//b?c"),
+                ("\0 1.ts\0", "https://media.example/a//b/1.ts"), ("https://[2001:db8::1]:81/1.ts", "https://[2001:db8::1]:81/1.ts")):
             with self.subTest(address):
                 self.assertEqual(expected, join(base, address))
                 self.assertEqual(expected, join(expected, ""), "a complete address stays as it is")
 
     def test_broken_addresses(self):
-        for address in ("https://[x/", "//["):
+        for address in ("https://[x/", "//[", "//", "https:///1.ts", "//a b/1.ts", "//a.example:b/1.ts"):
             self.unreadable("isn't valid", join, SITE, address)
         self.assertEqual(SITE + "%3F.ts??", join(SITE, "\ud800.ts?\ud800"), "half a character")
 

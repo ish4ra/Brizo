@@ -33,8 +33,8 @@ build** that has no updater.
 | --- | --- |
 | [`apply-patches.sh`](apply-patches.sh) | Applies the files listed in [`patches/series`](patches/series), described below. An empty list is fine; a patch that doesn't apply completely stops the build |
 | [`apply-branding.py`](apply-branding.py) | Copies Firefox's `unofficial` branding to `browser/branding/brizo`, puts Brizo's texts ([`branding/brizo/`](branding/brizo)) on top, makes a few exact text replacements in build files, and adds the defaults below. It also runs the next three |
-| [`additions/`](additions) | Brizo's own parts of the browser. They become the component `browser/components/additions` of the browser |
-| [`generate_icons.py`](generate_icons.py) | Draws the sailboat in every icon format Firefox needs, from the paths in the published hero (D-024). Python only, no image library. The boat's hash is checked first |
+| [`additions/`](additions) | Brizo's own parts of the browser: the Media Grabber (D-029), the pages "Media Grabber" and "Support Brizo" in Settings, and the installation of uBlock Origin. They become the component `browser/components/additions` of the browser |
+| [`generate_icons.py`](generate_icons.py) | Draws the sailboat in every icon format Firefox needs, from the paths in the published hero (D-024, D-028). Python only, no image library. The boat's hash is checked first |
 | [`brizo_pictures.py`](brizo_pictures.py) | Puts the sailboat in place of Firefox's logo and fox on the browser's own pages, and turns purple and orange pictures blue |
 | [`brizo_theme.py`](brizo_theme.py) | Gives Firefox's colour tokens Brizo's values from [`theme/`](theme) (D-025) |
 | `mozconfig.common` + `mozconfig.<platform>` + `mozconfig.updates` or `mozconfig.no-updates` | Build options. The crash reporter is not built, and the updater only for a channel. Firefox's own channel is always `release`; see below |
@@ -49,6 +49,7 @@ build** that has no updater.
 | [0006](patches/0006-start-new-profiles-in-dark-mode.patch) | A new profile starts with Brizo Dark, as if somebody had pressed "Dark" on the Themes page |
 | [0007](patches/0007-do-not-switch-on-firefox-suggest-by-country.patch) | In many countries Firefox switches on suggestions of Mozilla's servers and partners in the address bar. In Brizo they stay off until the user wants them |
 | [0008](patches/0008-leave-out-features-without-a-policy.patch) | Leaves out Firefox Labs, Mozilla's default bookmarks, the commands for feedback to Mozilla, and the tips in the address bar |
+| [0009](patches/0009-show-the-icon-without-a-plate-on-macos-26.patch) | macOS 26 and newer put every icon that isn't a full square on a grey plate. While Brizo runs, the Dock shows only the sailboat (D-028) |
 
 **A build of your own is not a Firefox release.** Without further options Firefox takes it for the
 private build of a Firefox developer: it records extended telemetry in memory (locked, so no policy or

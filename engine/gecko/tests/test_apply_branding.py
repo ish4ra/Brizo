@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 
 import mock_firefox as mock
 import brand
+import own_files
 
 ab = mock.load_script("apply-branding")
 VERSION = brand.load()["FIREFOX_VERSION"]
@@ -164,19 +165,42 @@ class Overlay(unittest.TestCase):
 
     def test_every_text_of_the_additions_exists_and_is_used(self):
         """A missing text leaves a button without a name, and nothing else would notice."""
-        folder, code = os.path.join(mock.GECKO, "additions"), ""
+        folder, texts = os.path.join(mock.GECKO, "additions"), {".mjs": "", ".css": "", ".ftl": ""}
         for name in ab.files_below(folder):
-            if name.endswith((".mjs", ".html")):
+            kind = os.path.splitext(name)[1]
+            if kind in texts:
                 with open(os.path.join(folder, *name.split("/")), encoding="utf-8") as f:
-                    code += f.read()
-        with open(os.path.join(folder, "locales", "additions.ftl"), encoding="utf-8") as f:
-            defined = re.findall(r"^([a-z][\w-]*) =", f.read(), re.M)
+                    texts[kind] += f.read()
+        code = texts[".mjs"]
+        defined = re.findall(r"^([a-z][\w-]*) =", texts[".ftl"], re.M)
         self.assertEqual(len(defined), len(set(defined)))
-        pages = {f"pane-{page[0]}-title" for page in ab.PAGES} | {f"{page[0]}-header" for page in ab.PAGES}
-        asked = set(re.findall(r"""(?:l10nId: |data-l10n-id=)["']([\w-]+)["']""", code)) | pages
-        self.assertEqual(sorted(asked - set(defined)), [], "texts that do not exist")
-        self.assertEqual([name for name in defined if name not in pages and not re.search(rf"""["'`]{name}["'`]""", code)], [],
-                         "texts that nothing uses")
+        asked = {f"pane-{page[0]}-title" for page in ab.PAGES} | {f"{page[0]}-header" for page in ab.PAGES}
+        # Some names have a part that the code fills in.
+        begins = "|".join({name.split("-")[0] for name in defined})
+        kinds = re.findall(r'^  (\w+): "\w+",$', re.search(r"const SIGNS = \{\n(.*?)\};", code, re.S).group(1), re.M)
+        problems = set(re.findall(r'(?:UnreadableManifest\(|problem = )[^")]*"([\w-]+)"', code))
+        parts = {"media-kind-": kinds, "media-error-manifest-": problems, "media-step-": ("queued", "merging"),
+                 "grabber-program-": ("yt-dlp", "ffmpeg", "aria2c", "python"), "grabber-install-": ("macosx", "win", "linux")}
+        self.assertEqual(set(re.findall(rf"`((?:{begins})-[\w-]*-)\$\{{", code)), set(parts))
+        asked |= {begin + part for begin, values in parts.items() for part in values}
+        # Every other name in quotes that begins like a text is one, unless a style sheet has it as a class or an id.
+        quoted = set(re.findall(rf"""["'`]((?:{begins})-[\w-]+)["'`]""", code)) - {"media-grabber"}
+        styled = set(re.findall(r"[.#]([\w-]+)", texts[".css"]))
+        self.assertEqual(sorted((asked | quoted - styled) - set(defined)), [], "texts that do not exist")
+        self.assertEqual(sorted(set(defined) - asked - quoted), [], "texts that nothing uses")
+
+    def test_the_program_of_the_media_grabber(self):
+        ab.apply(self.tree)
+        folder = ab.ADDITIONS + "media-grabber/"
+        rules = self.text(folder + "moz.build")
+        with open(os.path.join(mock.GECKO, "..", "..", "features", "media-grabber", "native_host.py"), encoding="latin-1") as f:
+            self.assertEqual(self.text(folder + "native_host.py"), f.read())
+        for name in own_files.GRABBER:
+            self.assertIn(folder + name, mock.contents(self.tree))
+            self.assertIn(f'    "{name}",\n', rules)
+        self.assertEqual(sorted(own_files.GRABBER), sorted(
+            name for name in os.listdir(os.path.join(mock.GECKO, "..", "..", "features", "media-grabber")) if name.endswith(".py")))
+        self.assertIn("\n@RESPATH@/media-grabber/*\n", self.text("browser/installer/package-manifest.in"))
 
     def test_files_of_an_earlier_version_do_not_stay(self):
         ab.apply(self.tree)

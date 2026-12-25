@@ -3,11 +3,10 @@
 The core of Phase 6, "Download Anything". It recognises videos, sounds, images and archives among the
 network responses of a tab, refuses everything with DRM, and saves the rest with
 [aria2](https://github.com/aria2/aria2), [FFmpeg](https://ffmpeg.org/) and
-[yt-dlp](https://github.com/yt-dlp/yt-dlp). It needs Python 3.12 or newer, no Python packages, and has
-nothing to do with the browser build.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp). It needs Python 3.12 or newer and no Python packages.
 
-**Status: a tested program that speaks Firefox's native messaging protocol, not connected to Brizo.**
-There is no button for it in the browser yet ([what is missing](#before-brizo-can-use-it)).
+**Status: part of the browser from `0.1.0-beta.2` on** ([how](#in-the-browser)). Tried with real programs on Linux, not
+yet by a person on a Mac or on Windows.
 
 ## Use
 
@@ -34,7 +33,7 @@ print(ask("detect_streams", tab=1, responses=[{"url": "https://media.example/fil
 | --- | --- | --- |
 | `detect_streams` | `tab`, `responses`, `key_system`, `new_page` | What this tab offers. Each stream has its `tracks` (qualities and languages), the DRM system in `protected`, and in `unchecked` its manifest, if the content is missing |
 | `probe_formats` | `url`, `tab` | The qualities and subtitles that yt-dlp finds on a page |
-| `enqueue_download` | `stream` with `video` and `audio` (IDs of tracks), or `url` with `tab`, `format` and `subtitles`. For both: `name`, `audio_only` | The new download |
+| `enqueue_download` | `stream` with `video` and `audio` (IDs of tracks), or `url` with `tab`, `format` and `subtitles`. For both: `name`, `audio_only`, `folder` (without it: `Downloads`) | The new download |
 | `pause`, `resume`, `cancel` | `download` | The download. `resume` also tries a failed one again |
 | `status` | `download`, or nothing for all | State, progress, speed, files and error |
 
@@ -94,17 +93,25 @@ counts as protected.
 - Going on with a download after the browser was closed
 - With yt-dlp, the progress starts again for the sound, and other users of the computer can see the page's
   address in the list of processes
-- If the program itself is killed, a hidden folder `.brizo-…` stays among the downloads
+- If the program itself is killed, a hidden folder `.media-grabber-…` stays among the downloads
 
-## Before Brizo can use it
+## In the browser
 
-1. The browser's part: a panel, and code that reports responses and the use of DRM.
-2. A packaged program. Most computers have no Python.
-3. aria2, FFmpeg with ffprobe, and yt-dlp, in fixed versions with checked hashes and with their licences
-   ([notices](../../THIRD_PARTY_NOTICES.md)). For YouTube, yt-dlp also needs a JavaScript runtime.
-4. The marks that make macOS and Windows careful with files from the internet.
-5. The browser's proxy, download folder and private windows.
-6. A clear notice that people may only save what they are allowed to.
+The browser's half is in [`engine/gecko/additions/media/`](../../engine/gecko/additions/media) (D-029).
+
+| Step | File | |
+| --- | --- | --- |
+| Button in the toolbar | `MediaGrabber.sys.mjs` | The number of videos, sounds and files of the tab. Images and protected media don't count |
+| Notice media | `MediaDetector.sys.mjs`, `MediaKeysChild.sys.mjs`, `MediaKeysParent.sys.mjs` | Looks at the responses that a page gets anyway, copies playlists, and learns from the browser when a page uses DRM |
+| The rules | `Streams.sys.mjs`, `Manifests.sys.mjs`, `Drm.sys.mjs` | The same as in the three Python files, in JavaScript. Most computers have no Python |
+| Panel | `MediaPanel.sys.mjs` | Qualities, languages, downloads, and the notice that people may only save what they are allowed to |
+| Save | `MediaDownloads.sys.mjs` | Every file is an ordinary download of the browser. Single files come from the browser itself, and are checked for DRM when they have arrived |
+| Run this program | `MediaHost.sys.mjs` | Starts it when a stream or the video of a page is saved, and ends it after a minute without work |
+
+This folder's Python files are packaged as `media-grabber/`, next to the browser's program. The browser looks for Python,
+aria2, FFmpeg and yt-dlp in the `PATH` and where Homebrew, MacPorts, python.org, winget, Scoop and Chocolatey put them.
+**Settings › Media Grabber** shows what it has found, and a command that installs the rest. Without these programs,
+single files still work. For YouTube, yt-dlp also needs a JavaScript runtime (winget's package brings one along).
 
 ## Tests
 
@@ -113,8 +120,11 @@ python3 -B -m unittest discover -s features/media-grabber/tests
 ```
 
 The tests run on every push. They need neither the network nor the three programs; stand-ins take their
-place. Their DRM samples, playlists and media files are made in memory.
+place. Their DRM samples, playlists and media files are made in memory. `test_browser_side.py` runs the other tests of
+the rules once more, and puts each of their questions to the browser's JavaScript as well (with Node.js). Both sides have
+to give the same answer.
 
-The real programs were tried by hand on Linux (2026-12-22) with a server on the same computer: aria2 1.37.0,
-FFmpeg 6.1.1 and 9.0.2, yt-dlp 2026.12.12. **Not tried yet:** a real browser at the other end, real
-websites, macOS and Windows.
+The real programs were tried on Linux with a server on the same computer: aria2 1.37.0, FFmpeg 6.1.1 and 9.0.2,
+yt-dlp 2026.12.12 (2026-12-22), and on 2026-12-25 from a composed Brizo: a video, a sound, an HLS and a DASH stream, a
+page through yt-dlp, pause, cancel and a second try, a private window, a proxy, missing programs, and DRM.
+**Not tried yet:** real websites, macOS and Windows.

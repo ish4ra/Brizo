@@ -173,12 +173,13 @@ class Streams(Case):
     def test_a_video_of_a_page(self):
         self.assertEqual("Film", self.ask("probe_formats", url=PAGE)["title"])
         self.ask("enqueue_download", url=PAGE, tab=5, format="137", subtitles=["en"], name="Film")
-        self.ask("enqueue_download", url=PAGE, audio_only=True)
+        self.ask("enqueue_download", url=PAGE, audio_only=True, folder=os.path.abspath(os.curdir))
         self.assertEqual(["sound from page.example", "Film"], [download["name"] for download in self.ask("status")["downloads"]])
         self.downloader.go.set()
         self.host._queue.wait(SECONDS)
         job = next(job for job in self.downloader.jobs if job.name == "Film")
-        self.assertEqual((PAGE, "137", ("en",), False), (job.url, job.format, job.subtitles, job.audio_only))
+        self.assertEqual((PAGE, "137", ("en",), False, None), (job.url, job.format, job.subtitles, job.audio_only, job.folder))
+        self.assertEqual({None, pathlib.Path(os.path.abspath(os.curdir))}, {job.folder for job in self.downloader.jobs})
         self.assertEqual("protected", self.refused("probe_formats", url=PAGE + "?drm")["code"])
 
     def test_dash(self):
@@ -224,7 +225,9 @@ class Requests(Case):
     def test_wrong_downloads(self):
         stream, = self.detect("a.mp4")
         for params in ({}, {"stream": stream["id"], "url": PAGE}, {"stream": "unknown"}, {"url": "file:///etc/passwd"}, {"url": "https://[x"},
-                       {"url": "x"}, {"url": PAGE, "subtitles": [1]}, {"url": PAGE, "subtitles": ["all"]}, {"url": PAGE, "format": 'a"b'}):
+                       {"url": "x"}, {"url": PAGE, "subtitles": [1]}, {"url": PAGE, "subtitles": ["all"]}, {"url": PAGE, "format": 'a"b'},
+                       {"url": PAGE, "folder": "Downloads"}, {"url": PAGE, "folder": os.path.abspath("nowhere")},
+                       {"stream": stream["id"], "folder": os.path.abspath(__file__)}, {"url": PAGE, "folder": "/\0"}):
             with self.subTest(params):
                 self.assertEqual("bad_request", self.refused("enqueue_download", **params)["code"])
         self.assertEqual([], self.ask("status")["downloads"])

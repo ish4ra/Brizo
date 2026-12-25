@@ -14,8 +14,12 @@ import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The program that saves streams and the videos of pages (features/media-grabber/README.md)
+GRABBER = ("__init__.py", "__main__.py", "drm.py", "manifests.py", "native_host.py", "orchestrator.py", "queue.py",
+           "stream_classifier.py")
 # {name in the package: where it comes from}
-FILES = {"distribution/distribution.ini": "branding/distribution.ini"}
+FILES = {"distribution/distribution.ini": "branding/distribution.ini",
+         **{f"media-grabber/{name}": f"../../features/media-grabber/{name}" for name in GRABBER}}
 # Firefox takes this file for the rules of an administrator, and then tells every user that "your
 # organization" manages the browser.
 UNWANTED = ("distribution/policies.json",)

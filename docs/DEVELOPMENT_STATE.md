@@ -19,12 +19,12 @@ authorship with no AI co-author trailer (CLAUDE.md §5a).
 
 | Part | Content | Status |
 | --- | --- | --- |
-| 1 | App icon: only the sailboat, transparent, no plate | **Done** in every icon file (D-028). In progress: macOS 26 and newer put any icon that does not fill Apple's rounded square on a grey plate of their own. A test on GitHub's Macs (temporary branch `claude/intelligent-cray-kmwonn`, not part of Brizo) shows which way out works |
+| 1 | App icon: only the sailboat, transparent, no plate | **Done** (D-028). macOS 26 and newer put any icon that does not fill Apple's rounded square on a grey plate of their own. Patch 0009 removes it while Brizo runs. Its code was tried in a small app on GitHub's Mac with macOS 26.7.3 (run [51835770135](https://github.com/ish4ra/Brizo/actions/runs/51835770135)): only the boat in the Dock, also under a progress bar. While Brizo is closed, the plate stays; only a paid Apple certificate could change that. Still open: the patch in a real build |
 | 2 | No sparkle symbols (AI symbols) in the browser, the README or the artwork | **Done** (D-028). Seen in a composed browser. README and artwork never had any |
 | 3 | No "managed by your organization" notice, with all privacy settings and uBlock Origin kept | **Done in the overlay** (D-027). Seen in a composed browser: no notice, policies inactive, every setting has its value. Still open: uBlock Origin from the real addons.mozilla.org (not reachable from Claude's sandbox; a signed add-on of Mozilla from a local server installed as it should) |
 | 4 | Support Brizo (Patreon, Ko-fi, GitHub Sponsors): Settings, `.github/FUNDING.yml`, README | Settings and `FUNDING.yml` done, seen in a composed browser in dark and light. The README follows with part 9 |
-| 5 | Media Grabber in the browser: toolbar button, panel, connection to `features/media-grabber/` | In progress |
-| 6 | Chrome extension bridge in the browser: report, suggestion of the Firefox edition, conversion | Open |
+| 5 | Media Grabber in the browser: toolbar button, panel, connection to `features/media-grabber/` | **Done** (D-029), and tried in a composed browser on Linux with real aria2, FFmpeg and yt-dlp: a video, a sound, HLS, DASH, a page through yt-dlp, pause, cancel, a second try, a private window, a proxy, missing programs, DRM in playlists and through the browser's decryption interface. The smoke test follows with part 8 |
+| 6 | Chrome extension bridge in the browser: report, suggestion of the Firefox edition, conversion | In progress |
 | 7 | Version `0.1.0-beta.2`, and a safe update from `0.1.0-beta.1` | Open |
 | 8 | Tests, smoke test, gate, and a way to try the whole overlay in a real Firefox without a compile | In progress. `engine/gecko/compose.sh` puts a running Brizo together without a compile (15 seconds), and the smoke test runs against it (`--composed`) |
 | 9 | README, roadmap, changelog, decisions, checklist and all other documents up to date | Open |

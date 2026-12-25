@@ -6,7 +6,7 @@ import importlib.util
 import pathlib
 import sys
 
-FOLDER = pathlib.Path(__file__).resolve().parent
+FOLDER = pathlib.Path(__file__).parent.resolve()
 
 # Python searches this folder for modules when it starts a program in it. Then queue.py would hide
 # Python's own module of that name. So the folder leaves the search path and becomes a package.

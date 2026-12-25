@@ -32,6 +32,7 @@ import brizo_pictures  # noqa: E402
 import brizo_theme  # noqa: E402
 import generate_icons as icons  # noqa: E402
 import mar  # noqa: E402
+import own_files  # noqa: E402
 import updates  # noqa: E402
 
 UPSTREAM_BRANDING = "browser/branding/unofficial"
@@ -53,7 +54,8 @@ CHAT = "chrome://browser/content/firefoxview/view-chats.svg"  # a speech bubble
 # Brizo's own pages in Settings: id, sign, groups, and the entry of the list that it comes after. The
 # file additions/content/<id>.mjs describes the page, and its texts are pane-<id>-title and <id>-header.
 CONTENT = "chrome://browser/content/additions/"
-PAGES = (("support", "heart", ("donateIntro", "donateLinks"), "about-firefox"),)
+PAGES = (("grabber", "media", ("grabberMain", "grabberHelpers"), "downloads"),
+         ("support", "heart", ("donateIntro", "donateLinks"), "about-firefox"))
 
 
 class OverlayError(Exception):
@@ -85,7 +87,7 @@ def edits(v):
             ("#if defined(DESKTOP_LAUNCHER_ENABLED)\n"
              "@BINPATH@/desktop-launcher/desktop-launcher@BIN_SUFFIX@\n#endif\n", ""),
             ("#if defined(BUILT_BY_MOZILLA)\n@RESPATH@/distribution/*\n#endif\n",
-             "@RESPATH@/distribution/*\n"),
+             "@RESPATH@/distribution/*\n@RESPATH@/media-grabber/*\n"),
             # Mozilla's installer lets Windows start this program once a day. It reports to Mozilla
             # and asks for the place as default browser. The browser itself doesn't need it.
             ("#if defined(XP_WIN) && defined(MOZ_DEFAULT_BROWSER_AGENT)\n"
@@ -442,7 +444,10 @@ def add_additions(tree):
     for name in names:
         target = TEXTS + name.removeprefix("locales/") if name.startswith("locales/") else ADDITIONS + name
         tree.write(target, template(os.path.join(source, *name.split("/")), tree.values))
-    return len(names)
+    program = [(name, origin) for name, origin in own_files.FILES.items() if name.startswith("media-grabber/")]
+    for name, origin in program:
+        tree.write(ADDITIONS + name, read(os.path.join(HERE, *origin.split("/"))))
+    return len(names) + len(program)
 
 
 PREF_FOLDERS = ("browser/app/profile", "browser/base/content", "browser/components", "browser/modules",

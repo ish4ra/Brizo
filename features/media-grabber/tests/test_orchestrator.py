@@ -324,10 +324,18 @@ class Downloads(Case):
         self.assertEqual(["a (1).mp4"], self.run_job(plan(self.tabs.add(1, response("a.mp4")))))
         self.assertEqual(["aria2c", "aria2c"], self.programs.names())
 
+    def test_the_browser_can_choose_another_folder(self):
+        with tempfile.TemporaryDirectory() as other:
+            for job in (plan(self.stream(), "Film", folder=pathlib.Path(other)),
+                        plan(self.tabs.add(1, response("a.mp4")), folder=pathlib.Path(other))):
+                self.run_job(job)
+            self.assertEqual(["Film.mp4", "a.mp4"], sorted(os.listdir(other)))
+        self.assertEqual([], list(self.folder.iterdir()))
+
     def test_the_work_folder_is_private(self):
         job = plan(self.stream())
         self.downloader.run("7", job, Control(lambda progress: None))
-        work = self.folder / ".brizo-7"
+        work = self.folder / ".media-grabber-7"
         self.assertEqual(0o700, work.stat().st_mode & 0o777)
         self.assertNotIn("example", (work / "v.m3u8").read_text())
         self.downloader.discard("7")
@@ -474,12 +482,12 @@ class Output(Case):
         self.assertEqual({"a"}, Aria2Reader(self.folder, {"v": SITE, "a": SITE}).complete)
 
     def test_progress_of_yt_dlp(self):
-        self.assertEqual(Progress(25, 100, 10, 0.25), read_ytdlp("brizo-load 25 100 NA 10.5"))
-        self.assertEqual(Progress(25, 200, None, 0.125), read_ytdlp("brizo-load 25 NA 200.7 NA"))
-        self.assertEqual(Progress(25), read_ytdlp("brizo-load 25 NA NA NA"))
-        self.assertEqual(1, read_ytdlp("brizo-load 25 NA 20 NA").fraction)
-        self.assertTrue(read_ytdlp("brizo-step Merger").merging)
-        self.assertIsNone(read_ytdlp("brizo-step MoveFiles"))
+        self.assertEqual(Progress(25, 100, 10, 0.25), read_ytdlp("grabber-load 25 100 NA 10.5"))
+        self.assertEqual(Progress(25, 200, None, 0.125), read_ytdlp("grabber-load 25 NA 200.7 NA"))
+        self.assertEqual(Progress(25), read_ytdlp("grabber-load 25 NA NA NA"))
+        self.assertEqual(1, read_ytdlp("grabber-load 25 NA 20 NA").fraction)
+        self.assertTrue(read_ytdlp("grabber-step Merger").merging)
+        self.assertIsNone(read_ytdlp("grabber-step MoveFiles"))
         self.assertIsNone(read_ytdlp("ERROR: x"))
 
 

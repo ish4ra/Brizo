@@ -83,6 +83,8 @@ class _LocalNames(dict):
 IN_PATH = "!$&()*+,-_~'./:;=@[]|%"
 IN_QUERY = "!$&()*+,-_~./:;=?@[\\]^`{|}%"
 DEFAULT_PORTS = {"http": ":80", "https": ":443"}
+BLANKS = "".join(map(chr, range(33)))
+HOST = re.compile(r"(?:[^@]*@)?(?:\[[0-9A-Fa-f:.]+\]|[^\x00-\x20#%/:<>?@\[\\\]^|\x7f]+)(?::\d*)?")
 
 
 def join(base, address):
@@ -92,8 +94,10 @@ def join(base, address):
     """
     try:
         base = urllib.parse.urlsplit(base)
-        parts = urllib.parse.urlsplit(re.sub(r"^[^?#]*", lambda start: start[0].replace("\\", "/"), address.strip()))
-        scheme, netloc, path, query = parts[:4]
+        address = re.sub(r"^[^?#]*", lambda start: start[0].replace("\\", "/"), address.strip(BLANKS))
+        scheme, netloc, path, query = urllib.parse.urlsplit(address)[:4]
+        if (scheme in DEFAULT_PORTS or address.startswith("//")) and not HOST.fullmatch(netloc):
+            raise ValueError(netloc)
         if not scheme and not netloc:
             netloc = base.netloc
             if not path and "?" not in address:

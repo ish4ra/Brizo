@@ -76,6 +76,13 @@ def check_url(url):
     raise BadRequest("Only complete http and https addresses can be downloaded.")
 
 
+def check_folder(path):
+    """The folder as a path. It has to be there already."""
+    if (folder := pathlib.Path(path)).is_absolute() and folder.is_dir():
+        return folder
+    raise BadRequest("The folder for downloads doesn't exist.")
+
+
 def check_header(value):
     """The value itself, if it is safe as an HTTP header."""
     if not re.fullmatch(r"[ -~]{0,8000}", value):
@@ -151,6 +158,7 @@ class Step:
 class _Job:
     """Something to download. A job with unsafe values can't be made."""
     name: str  # of the finished file, without its ending
+    folder: pathlib.Path | None = dataclasses.field(default=None, kw_only=True)  # for this file. None: the usual one
 
     def __post_init__(self):
         object.__setattr__(self, "name", safe_name(self.name))
@@ -345,9 +353,9 @@ YTDLP = ("--ignore-config", "--no-plugin-dirs", "--no-remote-components", "--no-
 def ytdlp_arguments(job, ffmpeg):
     arguments = [
         "--quiet", "--progress", "--newline",
-        "--progress-template", "download:brizo-load %(progress.downloaded_bytes)s %(progress.total_bytes)s "
+        "--progress-template", "download:grabber-load %(progress.downloaded_bytes)s %(progress.total_bytes)s "
                                "%(progress.total_bytes_estimate)s %(progress.speed)s",
-        "--progress-template", "postprocess:brizo-step %(progress.postprocessor)s",
+        "--progress-template", "postprocess:grabber-step %(progress.postprocessor)s",
         "--output", "media.%(ext)s", "--match-filters", "!is_live", "--concurrent-fragments", "4",
         # yt-dlp would let FFmpeg load some streams. This allows it to work on local files only.
         "--ffmpeg-location", ffmpeg, "--downloader-args", "ffmpeg_i:-protocol_whitelist file",
@@ -365,9 +373,9 @@ def ytdlp_arguments(job, ffmpeg):
 
 def read_ytdlp(line):
     word, _, rest = line.partition(" ")
-    if word == "brizo-step" and rest in ("Merger", "ExtractAudio"):
+    if word == "grabber-step" and rest in ("Merger", "ExtractAudio"):
         return Progress(merging=True)
-    if word != "brizo-load":
+    if word != "grabber-load":
         return None
     done, total, estimate, speed = (int(float(text)) if re.fullmatch(r"\d+(\.\d+)?", text) else None for text in rest.split())
     total = total or estimate
@@ -409,11 +417,11 @@ ENDINGS = {"video/mp4": "mp4", "video/webm": "webm", "video/x-matroska": "mkv", 
            "application/zstd": "zst"}
 
 
-def plan(stream, name="", video="", audio="", audio_only=False):
+def plan(stream, name="", video="", audio="", audio_only=False, folder=None):
     """The job that saves a stream of the classifier. `video` and `audio` are IDs of tracks, empty for the best ones."""
     stream.check()
     if stream.kind in MANIFESTS:
-        return _plan_manifest(stream, name, video, audio, audio_only)
+        return dataclasses.replace(_plan_manifest(stream, name, video, audio, audio_only), folder=folder)
     # The ending always comes from the lists above, so a video can't turn into a program.
     ending = extension_of(stream.name)
     if EXTENSIONS.get(ending) is not stream.kind:
@@ -422,7 +430,8 @@ def plan(stream, name="", video="", audio="", audio_only=False):
     if audio_only and stream.kind is Kind.VIDEO:
         texts = {"a.txt": "media\n"}
         output = {"mp4": M4A, "m4v": M4A, "mov": M4A, "3gp": M4A, "webm": OGG, "ogv": OGG}.get(ending, MKA)
-    return _files_job(stream, name or stream.name.removesuffix(f".{ending}"), output, {"media": stream.url}, texts, bool(texts))
+    job = _files_job(stream, name or stream.name.removesuffix(f".{ending}"), output, {"media": stream.url}, texts, bool(texts))
+    return dataclasses.replace(job, folder=folder)
 
 
 def _files_job(stream, name, output, files, texts, audio_only):
@@ -586,6 +595,7 @@ class Downloader:
         self.programs = programs
         self.folder = pathlib.Path(folder)
         self._start = start
+        self._folders = {}  # download -> the folder for its file
         self._probes = set()
         self._closed = False
 
@@ -596,10 +606,11 @@ class Downloader:
                 raise ProgramMissing(f"The program {name} isn't installed. This download needs it.")
 
     def _work_folder(self, download_id):
-        return self.folder / f".brizo-{download_id}"
+        return self._folders.get(download_id, self.folder) / f".media-grabber-{download_id}"
 
     def run(self, download_id, job, control):
         self.check(job)
+        self._folders[download_id] = job.folder or self.folder
         folder = self._work_folder(download_id)
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self._keep_nothing_protected(download_id):
@@ -623,7 +634,7 @@ class Downloader:
     def save(self, download_id, job):
         folder = self._work_folder(download_id)
         with self._keep_nothing_protected(download_id):
-            names = place(job.results(folder), self.folder, job.name)
+            names = place(job.results(folder), folder.parent, job.name)
         self.discard(download_id)
         return names
 

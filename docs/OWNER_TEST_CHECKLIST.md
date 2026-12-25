@@ -65,6 +65,9 @@ Leave the protections of macOS and Windows switched on.
 
 - [ ] The Dock or taskbar, the menus and the About window say **Brizo**, not Firefox or Nightly. The icon is only the
       sailboat, with nothing behind it.
+- [ ] Mac with macOS 26 or newer: that is true while Brizo runs, in the Dock and with Cmd+Tab. While it is closed, macOS
+      itself puts the boat on a light grey plate, and only an app with a paid Apple certificate can change that. (By
+      hand: open the app's **Get Info** window in the Finder and paste a picture onto the small icon at the top left.)
 - [ ] No fox and no Firefox logo on any page: New Tab, Settings, `about:addons`, a private window, a wrong
       address.
 - [ ] The About window shows the version of the download, and `161.0.1`. A test build says `(test build)` and offers no

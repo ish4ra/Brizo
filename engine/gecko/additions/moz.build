@@ -2,8 +2,21 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+DIRS += ["media-grabber"]
+
 MOZ_SRC_FILES += [
     "DefaultExtensions.sys.mjs",
+    "media/Drm.sys.mjs",
+    "media/Manifests.sys.mjs",
+    "media/MediaDetector.sys.mjs",
+    "media/MediaDownloads.sys.mjs",
+    "media/MediaGrabber.sys.mjs",
+    "media/MediaHost.sys.mjs",
+    "media/MediaKeysChild.sys.mjs",
+    "media/MediaKeysParent.sys.mjs",
+    "media/MediaPanel.sys.mjs",
+    "media/MediaShared.sys.mjs",
+    "media/Streams.sys.mjs",
 ]
 
 EXTRA_COMPONENTS += [

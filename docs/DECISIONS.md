@@ -287,8 +287,36 @@ plates of D-024.
 - **Private windows** have the same boat in one colour, `#1684D1`. White alone would vanish on a light task bar. This blue
   shows on both (contrast above 3:1).
 - **Windows' start menu** gets transparent tiles as well.
+- **macOS 26 and newer** put every icon that isn't a full square on a light grey plate of their own. The ways around it
+  were tried with small apps on GitHub's Macs (macOS 26.7.3 and 27.0.1, 2026-12-25). While an app runs, the Dock and
+  Cmd+Tab show the image that it sets itself, without a plate. Patch 0009 does that, also under badges and download
+  progress. An icon that the user has chosen in the Finder stays.
+  While Brizo is **closed**, macOS still draws its plate. To change that, an app needs a paid Apple certificate. Not
+  chosen: setting an icon on the app's file. The strict check of the app's signature then fails, and when the app did it
+  itself, the Dock showed the plate all the same.
 
 **Stars:** Firefox marks everything about AI with a star. In Brizo, "AI controls" has three sliders, the chatbot a plain
 speech bubble, and other places have a sign for what they are. `brizo_pictures.py` replaces the drawings, and stops the
 build if a later Firefox brings a new picture with "sparkle" in its name. Google's own logo for Gemini stays: it is
 another company's trademark, and it tells people which service they choose.
+
+## D-029 · 2026-12-25 · Accepted (owner request): The Media Grabber is a part of the browser
+A button in the toolbar counts the videos, sounds and files of the current tab. Its panel lists them, offers qualities and
+languages, and shows the downloads.
+- **Two halves.** The browser itself, in JavaScript, finds the media, reads the playlists, recognises DRM and saves
+  ordinary files. The tested program in `features/media-grabber/` saves streams, and the videos that only yt-dlp finds.
+  So the everyday part works at once on every computer, although most Macs have no Python 3.12.
+- **Rules that exist twice** can drift apart. A test therefore asks both sides about 1,700 questions, taken from the
+  Python tests, and compares every answer. Nothing is saved before both halves have found no DRM.
+- **Helper programs** (yt-dlp, FFmpeg, aria2, Python) are not in the package. They would make it much bigger and bring
+  other licences (aria2: GPL), and yt-dlp would need updates of its own, because it has to follow the websites. Settings ›
+  Media Grabber shows what is there and gives one command for the rest. Brizo installs nothing by itself.
+- **Downloads are ordinary downloads of the browser**, with its list, its progress button, and the marks that make macOS
+  and Windows careful with files from the internet.
+- **Limits on purpose:** no cookies for the helper programs, so nothing that needs a signed-in user. They are not started
+  behind a proxy, because they would go around it. A private window has its own list, which disappears with it.
+- Not an extension: it would need Mozilla's signature for every version and a manifest for native messaging in the system.
+- **Startup:** the part that watches loads after the first window is there, the panel and everything behind it when
+  somebody opens it. Measured on 2026-12-25 with a composed Brizo on Linux, two series of six starts each: the first
+  picture appeared after 738 and 755 ms with the Media Grabber, and after 742 and 749 ms without it (medians). A switch
+  in Settings turns it off completely.

@@ -24,7 +24,7 @@ import urllib.parse
 
 from . import GrabberError
 from .drm import Protected
-from .orchestrator import BadRequest, Downloader, PageJob, check_url, find_programs, plan
+from .orchestrator import BadRequest, Downloader, PageJob, check_folder, check_url, find_programs, plan
 from .queue import DownloadQueue
 from .stream_classifier import Kind, Response, TabStreams
 
@@ -152,21 +152,23 @@ class Host:
         return self._helpers.submit(self._downloader.probe, url)
 
     def enqueue_download(self, *, stream: str = "", video: str = "", audio: str = "", url: str = "", tab: int = -1,
-                         format: str = "", subtitles: list = (), name: str = "", audio_only: bool = False):
+                         format: str = "", subtitles: list = (), name: str = "", audio_only: bool = False, folder: str = ""):
         """Download a stream from `detect_streams` (with IDs of its tracks), or the video of a page (with a format's ID)."""
         if bool(stream) == bool(url):
             raise BadRequest("Give either a stream or the address of a page.")
+        target = check_folder(folder) if folder else None
         if stream:
             found = self._streams.find(stream)
             if not found:
                 raise BadRequest("This stream isn't open in any tab.")
-            job = plan(found, name, video, audio, audio_only)
+            job = plan(found, name, video, audio, audio_only, target)
         else:
             self._check_page(tab)
             for language in subtitles:
                 check_type("A subtitle language", language, str)
             host = urllib.parse.urlsplit(check_url(url)).hostname
-            job = PageJob(name or f"{'sound' if audio_only else 'video'} from {host}", url, format, audio_only, tuple(subtitles))
+            job = PageJob(name or f"{'sound' if audio_only else 'video'} from {host}", url, format, audio_only, tuple(subtitles),
+                          folder=target)
         self._downloader.check(job)
         return describe_download(self._queue.add(job))
 

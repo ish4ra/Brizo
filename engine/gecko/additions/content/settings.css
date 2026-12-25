@@ -6,7 +6,10 @@
 
 .donate-intro {
   @media not (forced-colors) {
-    --card-background-color: light-dark(var(--color-violet-0), var(--color-violet-90));
+    --card-background-color: light-dark(
+      var(--color-violet-0),
+      var(--color-violet-90)
+    );
   }
 
   > div {
@@ -32,4 +35,33 @@
 
 .donate-links {
   --box-icon-start-fill: var(--color-accent-primary);
+}
+
+/* Settings: the Media Grabber */
+
+.grabber-state {
+  color: var(--text-color-deemphasized);
+
+  &.ok {
+    color: var(--color-accent-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
+.grabber-command {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  margin-block-start: var(--space-small);
+
+  > code {
+    flex: 1;
+    padding: var(--space-small) var(--space-medium);
+    border-radius: var(--border-radius-small);
+    background-color: var(
+      --background-color-box-info,
+      color-mix(in srgb, currentColor 8%, transparent)
+    );
+    user-select: all;
+  }
 }

@@ -55,7 +55,10 @@ def check_hls_key(attributes, url):
         return
     key_format = attributes.get("KEYFORMAT", "identity")
     try:
-        key_url = urllib.parse.urljoin(url, attributes.get("URI", "missing:"))
+        key_url = attributes.get("URI", "missing:")
+        if key_url.startswith("//") and not urllib.parse.urlsplit(key_url).netloc:
+            raise ValueError("no host")
+        key_url = urllib.parse.urljoin(url, key_url)
         scheme = urllib.parse.urlsplit(key_url).scheme
     except ValueError:
         key_url = scheme = ""

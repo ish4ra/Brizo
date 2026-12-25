@@ -259,7 +259,7 @@ class Icons(unittest.TestCase):
 
 class NoDependencies(unittest.TestCase):
     def test_build_scripts_use_the_standard_library_only(self):
-        own = {"brand", "brizo_pictures", "brizo_theme", "generate_icons", "mar", "updates"}
+        own = {"brand", "brizo_pictures", "brizo_theme", "generate_icons", "mar", "own_files", "updates"}
         for name in (*sorted(own), "apply-branding", "prove_update"):
             with open(os.path.join(mock.GECKO, name + ".py"), encoding="utf-8") as f:
                 tree = ast.parse(f.read())
