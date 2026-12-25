@@ -1,0 +1,38 @@
+name: Dock test (temporary)
+on:
+  push:
+    branches: [claude/intelligent-cray-kmwonn]
+permissions:
+  contents: read
+concurrency:
+  group: dock-test
+  cancel-in-progress: true
+jobs:
+  dock:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, xcode-27, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: claude/task-005-brizo-beta-2
+          path: brizo
+      - name: Draw the icon
+        run: |
+          python3 -B - <<'P'
+          import sys; sys.path.insert(0, "brizo/engine/gecko")
+          import generate_icons as i, functools
+          open("boat.icns", "wb").write(i.icns(lambda size: i.app(size).rows))
+          P
+          ls -la boat.icns
+      - run: bash src/run.sh boat.icns out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: dock-${{ matrix.runner }}
+          path: out
+          retention-days: 3
