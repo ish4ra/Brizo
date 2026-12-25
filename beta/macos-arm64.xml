@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<updates>
+  <update type="minor" displayVersion="0.1.0-beta.1" appVersion="161.0.1" platformVersion="161.0.1" buildID="20261225163602" detailsURL="https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1">
+    <patch type="complete" URL="https://github.com/ish4ra/Brizo/releases/download/v0.1.0-beta.1/brizo-0.1.0-beta.1-gecko161.0.1-macos-arm64.mar" size="75024936"/>
+  </update>
+</updates>
