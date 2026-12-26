@@ -113,6 +113,8 @@ FILES = {
         '    distroField.style.display = "block";\n    let distroIdField = document.getElementById("distributionId");\n'
         '    distroIdField.value = distroId;\n    distroIdField.style.display = "block";\n  }\n'
         "    let channel = UpdateUtils.UpdateChannel;\n"),
+    "browser/base/content/aboutDialog.xhtml": (
+        '        aria-describedby="version distribution distributionId communityDesc contributeDesc trademark"\n'),
     "browser/components/preferences/config/about-firefox.mjs": (
         "      distributionId = distroString;\n      distribution = distroAbout;\n"
         '            controlAttrs: {\n              href: "https://connect.mozilla.org/",\n            },\n'),

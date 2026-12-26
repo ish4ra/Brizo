@@ -147,6 +147,9 @@ def edits(v):
         "browser/base/content/aboutDialog.js": [
             ('    let distroIdField = document.getElementById("distributionId");\n'
              '    distroIdField.value = distroId;\n    distroIdField.style.display = "block";\n', "")],
+        # Mozilla's words about itself are hidden there (aboutDialog.css). Screen readers read them all the same.
+        "browser/base/content/aboutDialog.xhtml": [
+            (' distributionId communityDesc contributeDesc trademark"\n', ' distributionId trademark"\n')],
         "browser/components/preferences/config/about-firefox.mjs": [
             ("      distributionId = distroString;\n", ""),
             ('              href: "https://connect.mozilla.org/",\n', f'              href: "{v["SUPPORT_URL"]}",\n')],
