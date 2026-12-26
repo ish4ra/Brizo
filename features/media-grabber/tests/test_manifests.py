@@ -67,6 +67,16 @@ class Hls(Case):
         self.assertEqual("video-3", best(track for track in manifest.tracks if track.kind == "video").id)
         self.assertFalse(manifest.is_live)
 
+    def test_the_best_quality_is_one_that_every_player_can_play(self):
+        """Apple's examples list every height with three kinds of sound, and some also as HEVC."""
+        def choose(*qualities):
+            return best(read_hls(hls(*(line for height, bandwidth, codecs in qualities for line in (
+                f'#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},RESOLUTION=640x{height},CODECS="{codecs}"', "a.m3u8"))), SITE)[0].tracks).id
+        plain, dolby, hevc = "avc1.640028, mp4a.40.2", "avc1.640028,ac-3", "hvc1.1.6.L120.90,mp4a.40.2"
+        self.assertEqual("video-2", choose((720, 7, dolby), (720, 9, hevc), (720, 5, plain), (720, 4, plain), (360, 9, plain)))
+        self.assertEqual("video-1", choose((720, 5, plain), (1080, 5, hevc)), "the height counts more")
+        self.assertEqual("video-1", choose((720, 5, dolby), (720, 6, hevc)), "otherwise the bandwidth decides")
+
     def test_a_quality_on_a_second_server_is_listed_once(self):
         quality = "#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360"
         manifest, _ = read_hls(hls(quality, "a.m3u8", quality, "https://reserve.example/a.m3u8"), SITE)
@@ -108,6 +118,11 @@ class Hls(Case):
         self.assertEqual({"a00000.ts": SITE + "all.ts"}, files)
         self.assertEqual(2, playlist.count("\na00000.ts"))
 
+    def test_sound_without_a_container_keeps_its_ending(self):
+        """FFmpeg refuses it under another one since version 7.1.1."""
+        files, _ = hls_files(hls("1.aac", "1.MP3?a=b.ts", "1.ac3", "1.ec3", "1.eac3", "1.mp4", "mp3", "1.ts?b=.mp3"), SITE, "a")
+        self.assertEqual(["aac", "mp3", "ac3", "eac3", "eac3", "ts", "ts", "ts"], [name.partition(".")[2] for name in files])
+
     def test_playlists_that_cannot_be_read(self):
         self.unreadable("damaged", read_hls, "<html>", SITE)
         self.unreadable("damaged", read_hls, "", SITE)
@@ -140,6 +155,11 @@ class Dash(Case):
         self.assertEqual({"audio-3"}, {track.sound for track in manifest.tracks if track.kind == "video"}, "best of the first language")
         self.assertEqual((8, False), (manifest.duration, manifest.is_live))
         self.assertEqual([SITE + f"{name}-init.m4s" for name in ("v1080", "v360", "a1", "a2", "a3")], parts)
+
+    def test_the_sound_is_one_that_every_player_can_play(self):
+        dolby = adaptation_set("audio", qualities=((5, 384_000),)).replace("lang=", 'codecs="ec-3" lang=')
+        manifest, _ = read_dash(dash(adaptation_set("video") + dolby + SOUND.replace("lang=", 'codecs="mp4a.40.2" lang=')), SITE)
+        self.assertEqual({"audio-4"}, {track.sound for track in manifest.tracks if track.kind == "video"})
 
     def test_the_files_of_one_quality(self):
         self.assertEqual(["v360-init.m4s", "v360-001.m4s", "v360-002.m4s"], self.names(adaptation_set("video"), track="video-1"))

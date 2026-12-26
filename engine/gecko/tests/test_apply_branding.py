@@ -225,7 +225,7 @@ class Overlay(unittest.TestCase):
         verdicts = re.findall(r"(\w+):", re.search(r"const VERDICTS = \{(.*?)\};", code).group(1))
         parts = {"media-kind-": kinds, "media-error-manifest-": problems, "media-step-": ("queued", "merging"),
                  "grabber-program-": ("yt-dlp", "ffmpeg", "aria2c", "python"), "grabber-install-": ("macosx", "win", "linux"),
-                 "bridge-verdict-": verdicts, "bridge-support-": ("unsupported", "shimmable", "caveat", "native")}
+                 "grabber-update-": ("macosx", "win"), "bridge-verdict-": verdicts, "bridge-support-": ("unsupported", "shimmable", "caveat", "native")}
         self.assertEqual(set(re.findall(rf"`((?:{begins})-[\w-]*-)\$\{{", code)), set(parts))
         asked |= {begin + part for begin, values in parts.items() for part in values}
         # Every other name in quotes that begins like a text is one, unless a style sheet has it as a class or an id.

@@ -28,9 +28,10 @@ NAMES = brand.load()
 ICONS = generate_icons.build()
 SIGN = "chrome://global/skin/icons/highlights.svg"
 LINKS = [NAMES[key] for key in ("PATREON_URL", "KOFI_URL", "GITHUB_SPONSORS_URL")]
-MEDIA = [{"address": "sound.wav", "details": "Sound 16 KB", "choices": [], "buttons": ["Save"]},
-         {"address": "film/master.m3u8", "details": "Video stream (HLS)", "choices": ["1080p", "720p", "Sound only"], "buttons": ["Save"]},
-         {"address": "protected/master.m3u8", "details": "Protected with FairPlay.", "choices": [], "buttons": []}]
+MEDIA = [{"address": "sound.wav", "details": "Sound 16 KB", "choices": [], "chosen": [], "buttons": ["Save"]},
+         {"address": "film/master.m3u8", "details": "Video stream (HLS)", "chosen": ["video-3", ""], "buttons": ["Save"],
+          "choices": ["1080p", "720p", "Sound only", "English", "French (Canada)"]},
+         {"address": "protected/master.m3u8", "details": "Protected with FairPlay.", "choices": [], "chosen": [], "buttons": []}]
 REFUSED = {"error": "ERROR_SIGNEDSTATE_REQUIRED", "isRefused": True, "isInstallable": False}
 
 
@@ -142,7 +143,8 @@ class Checks(unittest.TestCase):
         good, saved = Browser().answers["READ_MEDIA"], Browser().answers["SAVE_MEDIA"]
         sound, film, protected = good["rows"]
         for change in ({"badge": None}, {"badge": "3"}, {"toolbar": None}, {"rows": []}, {"rows": [sound, film]},
-                       {"rows": [sound, {**film, "choices": []}, protected]}, {"rows": [sound, film, {**protected, "buttons": ["Save"]}]},
+                       {"rows": [sound, {**film, "choices": []}, protected]}, {"rows": [sound, {**film, "chosen": ["video-2", ""]}, protected]},
+                       {"rows": [sound, film, {**protected, "buttons": ["Save"]}]},
                        {"rows": [sound, film, {**protected, "details": "Video stream (HLS)"}]}):
             self.assertEqual(self.failed(READ_MEDIA={**good, **change}), ["media_grabber"], change)
         for change in ({"saved": False}, {"content": b"something else"}, {"refused": ""}, {"downloads": 2}):

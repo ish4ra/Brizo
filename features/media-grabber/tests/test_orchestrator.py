@@ -400,9 +400,9 @@ class Downloads(Case):
                 ("ERROR: [x] 1: This video is DRM protected", Protected, "DRM"),
                 ("ERROR: This format is DRM protected; Try selecting another format", Protected, "DRM"),
                 ("ERROR: [x] How DRM works: HTTP Error 404: Not Found (caused by <HTTPError 404>)", DownloadFailed, "How DRM works: HTTP Error 404: Not Found$"),
-                ("ERROR: Unsupported URL: https://page.example/", DownloadFailed, "no video on this page"),
+                ("ERROR: Unsupported URL: https://page.example/", DownloadFailed, "no video on this page.*a newer yt-dlp"),
                 ("ERROR: ffmpeg exited with code 8", NotSupported, "certificates"),
-                ("ERROR: x; please report this issue on  https://github.com/", DownloadFailed, r"\(yt-dlp\): x$"),
+                ("ERROR: x; please report this issue on  https://github.com/", DownloadFailed, r"\(yt-dlp\): x\. A newer yt-dlp may help\.$"),
                 ("ERROR: Unable to download webpage: [SSL: CERTIFICATE_VERIFY_FAILED]", DownloadFailed, "certificate can't be trusted")):
             with self.subTest(line):
                 self.programs.codes, self.programs.output = {"yt-dlp": 1}, {"yt-dlp": ["something", line]}

@@ -384,7 +384,7 @@ def read_ytdlp(line):
     return Progress(done, total, speed, min(done / total, 1) if done and total else None)
 
 
-NO_VIDEO = "There is no video on this page that yt-dlp can save."
+NO_VIDEO = "There is no video on this page that yt-dlp can save. If there should be one, a newer yt-dlp may help."
 
 
 def describe_video(data):
@@ -586,8 +586,10 @@ def problem(program, code, output):
             return DownloadFailed(NO_VIDEO)
         if "ffmpeg exited" in last:
             return NotSupported("Only FFmpeg could load this stream, but it doesn't check certificates. That isn't allowed.")
+    # yt-dlp asks for a report if a website has changed since its version.
+    hint = ". A newer yt-dlp may help." if "; please report" in last else ""
     last = re.split(r"; please report| \(caused by", last.removeprefix("ERROR:"))[0].strip()
-    return DownloadFailed(f"The download failed ({program}): {last[:300]}")
+    return DownloadFailed(f"The download failed ({program}): {last[:300]}{hint}")
 
 
 class Downloader:

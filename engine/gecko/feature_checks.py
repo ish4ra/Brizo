@@ -152,6 +152,7 @@ READ_MEDIA = """
       address: row.title,
       details: words(row.querySelector(".media-details")),
       choices: [...row.querySelectorAll("menuitem")].map(item => item.getAttribute("label")),
+      chosen: [...row.querySelectorAll("menulist")].map(({value}) => value),
       buttons: shown(row, "moz-button").map(({label}) => label),
     })),
   };
@@ -280,6 +281,9 @@ PAGE = """<!doctype html><meta charset="utf-8"><title>Media for a test</title><h
 <script>fetch("film/master.m3u8"); fetch("protected/master.m3u8");</script>"""
 FILM = """#EXTM3U
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="sound.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Français",LANGUAGE="fr-ca",URI="french.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=1920x1080,CODECS="hvc1.1.6.L120.90,ac-3",AUDIO="a"
+1080-for-new-players.m3u8
 #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",AUDIO="a"
 1080.m3u8
 #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2",AUDIO="a"
@@ -413,8 +417,11 @@ def media_grabber(m, shoot, folder):
             problems.append(f"the button is in {found['toolbar']}")
         if set(rows) != {"sound.wav", "film/master.m3u8", "protected/master.m3u8"}:
             return [*problems, f"the panel shows {sorted(rows)}"], ""
-        if rows["film/master.m3u8"]["choices"] != ["1080p", "720p", "Sound only"]:
-            problems.append(f"the qualities are {rows['film/master.m3u8']['choices']}")
+        film = rows["film/master.m3u8"]
+        if film["choices"] != ["1080p", "720p", "Sound only", "English", "French (Canada)"]:
+            problems.append(f"the qualities and languages are {film['choices']}")
+        elif film["chosen"] != ["video-3", ""]:  # H.264 and AAC, which every player can play, and the sound that belongs to it
+            problems.append(f"without a choice, {film['chosen']} would be saved")
         if rows["protected/master.m3u8"]["buttons"] or "FairPlay" not in rows["protected/master.m3u8"]["details"]:
             problems.append(f"the protected stream looks like this: {rows['protected/master.m3u8']}")
         result = m.chrome_js(script(SAVE_MEDIA), [folder])

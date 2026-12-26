@@ -30,6 +30,8 @@ MAX_ADDRESS = 8000  # characters
 
 # Pieces of a stream that are useless alone.
 PIECE_EXTENSIONS = {"ts", "m4s", "cmfv", "cmfa", "cmft"}
+# Pieces of sound without a container. FFmpeg takes them only under their own endings, and all other pieces as .ts
+SOUND_ENDINGS = {"aac": ".aac", "mp3": ".mp3", "ac3": ".ac3", "ec3": ".eac3", "eac3": ".eac3"}
 
 
 class UnreadableManifest(GrabberError):
@@ -64,15 +66,15 @@ class Manifest:
 class _LocalNames(dict):
     """Gives the files of a download short names: address -> name."""
 
-    def __init__(self, prefix, extension=""):
+    def __init__(self, prefix, ending=lambda address: ""):
         super().__init__()
-        self._prefix, self._extension, self._size = prefix, extension, 0
+        self._prefix, self._ending, self._size = prefix, ending, 0
 
     def __missing__(self, address):
         self._size += len(address)
         if len(self) >= MAX_FILES or self._size > MAX_ADDRESSES:
             raise UnreadableManifest("The stream has too many pieces.")
-        self[address] = f"{self._prefix}{len(self):05}{self._extension}"
+        self[address] = f"{self._prefix}{len(self):05}{self._ending(address)}"
         return self[address]
 
     def files(self):
@@ -122,17 +124,26 @@ def join(base, address):
     return urllib.parse.urlunsplit((scheme, netloc, path, query, ""))
 
 
+def extension(address):
+    return address.partition("?")[0].rpartition(".")[2].lower()
+
+
 def unclear(names):
     """Leaves out pieces with a telling name, because nobody could take them for a video of its own."""
-    return (name for name in names if name.partition("?")[0].rpartition(".")[2].lower() not in PIECE_EXTENSIONS)
+    return (name for name in names if extension(name) not in PIECE_EXTENSIONS)
 
 
 def number(text):
     return int(text) if text and re.fullmatch(r"\d{1,15}", text) else None
 
 
+def is_plain(track):
+    """Whether every player can play it, because it contains only H.264 and AAC."""
+    return all(re.match(r" *(?:avc|mp4a\.40)", codec) for codec in track.codecs.split(","))
+
+
 def best(tracks):
-    return max(tracks, key=lambda track: (track.height or 0, track.bandwidth or 0), default=None)
+    return max(tracks, key=lambda track: (track.height or 0, is_plain(track), track.bandwidth or 0), default=None)
 
 
 # --- HLS ---------------------------------------------------------------------------------------
@@ -230,7 +241,7 @@ KEPT = {"#EXTM3U", "#EXT-X-VERSION", "#EXT-X-TARGETDURATION", "#EXT-X-MEDIA-SEQU
 
 def hls_files(text, url, prefix):
     """({local name: address}, local playlist) for the pieces of one quality."""
-    names = _LocalNames(prefix, ".ts")  # FFmpeg accepts all kinds of pieces under this ending
+    names = _LocalNames(prefix, lambda address: SOUND_ENDINGS.get(extension(address), ".ts"))
     lines = []
     for tag, line in hls_lines(text):
         if tag not in KEPT:

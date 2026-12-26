@@ -7,6 +7,7 @@
  * qualities, and the downloads that were started here.
  */
 
+import { isBetter } from "./Manifests.sys.mjs";
 import { MediaError } from "./MediaShared.sys.mjs";
 import { isManifest } from "./Streams.sys.mjs";
 
@@ -57,49 +58,59 @@ const formatSize = bytes =>
 /** The name of a language in the language of the browser. */
 function nameOfLanguage(code) {
   try {
-    return Services.intl.getLanguageDisplayNames(undefined, [code])[0] || code;
+    return Services.intl.getLocaleDisplayNames(undefined, [code])[0] || code;
   } catch {
     return code;
   }
 }
 
-/** One entry for every height, the best first. */
-function qualitiesOf(tracks, isBetter) {
-  const best = new Map();
+/** The best track for every height or every language: Map(key -> track). */
+function bestOfEach(tracks, keyOf, isBetterThan) {
+  const winners = new Map();
   for (const track of tracks) {
-    const other = best.get(track.height);
-    if (!other || isBetter(track, other)) {
-      best.set(track.height, track);
+    const key = keyOf(track);
+    if (!winners.has(key) || isBetterThan(track, winners.get(key))) {
+      winners.set(key, track);
     }
   }
-  return [...best.values()].sort((a, b) => b.height - a.height);
+  return winners;
 }
+
+/** One entry for every height, the best first. */
+const qualitiesOf = (tracks, isBetterThan) =>
+  [...bestOfEach(tracks, ({ height }) => height, isBetterThan).values()].sort(
+    (a, b) => b.height - a.height
+  );
+
+const languageOf = sound =>
+  sound?.language ? nameOfLanguage(sound.language) : (sound?.name ?? "");
 
 /** What the user can choose for a stream: [{value, label | l10n}]. */
 function choicesForStream({ tracks }) {
-  const videos = qualitiesOf(
-    tracks.filter(({ kind, height }) => kind == "video" && height),
-    (a, b) => a.bandwidth > b.bandwidth
-  );
-  const qualities = videos.map(({ id, height }) => ({
-    value: id,
-    label: `${height}p`,
-  }));
+  const videos = tracks.filter(({ kind }) => kind == "video");
   const sounds = tracks.filter(({ kind }) => kind == "audio");
-  if (videos.length && sounds.length) {
+  const qualities = qualitiesOf(
+    videos.filter(({ height }) => height),
+    isBetter
+  ).map(({ id, height }) => ({ value: id, label: `${height}p` }));
+  if (qualities.length && sounds.length) {
     qualities.push({ value: SOUND_ONLY, l10n: "media-choice-sound" });
   }
-  const languages = new Map();
-  for (const { id, language, name } of sounds) {
-    const label = language ? nameOfLanguage(language) : name;
-    if (label && !languages.has(label)) {
-      languages.set(label, { value: id, label });
-    }
+  let languages = [...bestOfEach(sounds, languageOf, isBetter)]
+    .filter(([label]) => label)
+    .map(([label, { id }]) => ({ value: id, label }));
+  if (videos.length && languages.length) {
+    // Every quality has a sound that belongs to it. It comes first. If it is in
+    // the same files as the pictures, nobody says its language.
+    const own = languageOf(sounds.find(({ id }) => id == videos[0].sound));
+    languages = [
+      own
+        ? { value: "", label: own }
+        : { value: "", l10n: "media-choice-default-sound" },
+      ...languages.filter(({ label }) => label != own),
+    ];
   }
-  return {
-    qualities,
-    languages: languages.size > 1 ? [...languages.values()] : [],
-  };
+  return { qualities, languages };
 }
 
 /** The same for the video that yt-dlp has found on a page. */

@@ -73,6 +73,9 @@ media-choice-best =
     .label = Best quality
 media-choice-sound =
     .label = Sound only
+# In a list of languages: what plays without a choice, if its language is unknown
+media-choice-default-sound =
+    .label = Default sound
 
 media-search-title = Something missing?
 media-search-details = yt-dlp can look for the video of this page.
@@ -137,11 +140,11 @@ grabber-enabled =
     .label = Show the Media Grabber in the toolbar
 grabber-helpers =
     .label = Helper programs
-    .description = { -brand-short-name } saves ordinary files by itself. For streams, and for videos that only yt-dlp finds, it uses these free programs. You install them once.
+    .description = { -brand-short-name } saves ordinary files by itself. For streams, and for videos that only yt-dlp finds, it uses these free programs, which you install yourself.
 
 grabber-program-yt-dlp =
     .label = yt-dlp
-    .description = Finds the video of a page
+    .description = Finds the video of a page. Websites change, so keep it up to date.
 grabber-program-ffmpeg =
     .label = FFmpeg
     .description = Puts picture and sound together
@@ -159,6 +162,8 @@ grabber-missing = Missing
 grabber-install-macosx = To install what is missing, get Homebrew from brew.sh, and enter this in the Terminal:
 grabber-install-win = To install what is missing, enter this in the Terminal:
 grabber-install-linux = To install what is missing, enter this in a terminal:
+grabber-update-macosx = To update yt-dlp, if it came from Homebrew, enter this in the Terminal:
+grabber-update-win = To update yt-dlp, if it came from winget, enter this in the Terminal:
 grabber-copy =
     .label = Copy
 grabber-check =
