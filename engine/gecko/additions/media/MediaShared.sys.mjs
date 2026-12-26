@@ -13,6 +13,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const BLOCK = 8192;
+// What Firefox can unpack: the names in the header Content-Encoding
+const PACKINGS = ["gzip", "x-gzip", "deflate", "br", "zstd"];
 
 /** `id` and `args` belong to a text in additions.ftl. */
 export class MediaError extends Error {
@@ -32,30 +34,85 @@ export const attempt = (read, fallback) => {
   }
 };
 
-/** A place in the memory for one text. It takes a little more than allowed, so that a text that is too long shows. */
-class TextStorage {
-  #storage = Cc["@mozilla.org/storagestream;1"].createInstance(
-    Ci.nsIStorageStream
-  );
+/**
+ * Collects a text that arrives in parts, and calls back with it, or with null
+ * if it didn't arrive completely. A text that is too long ends early. It is
+ * still a little longer than allowed then, so that its reader notices.
+ */
+class TextCollector {
+  #callback;
+  #decoder = new TextDecoder();
+  #text = "";
 
-  constructor() {
-    this.#storage.init(BLOCK, MAX_SIZE + BLOCK, null);
-    this.sink = this.#storage.getOutputStream(0);
+  constructor(callback) {
+    this.#callback = callback;
   }
 
-  read() {
-    attempt(() => this.sink.close());
-    if (!this.#storage.length) {
-      return "";
+  onStartRequest() {}
+
+  onDataAvailable(_request, stream, _offset, count) {
+    const data = lazy.NetUtil.readInputStream(stream, count);
+    this.#text += this.#decoder.decode(data, { stream: true });
+    if (this.#text.length > MAX_SIZE) {
+      throw Components.Exception(
+        "The text is too long",
+        Cr.NS_ERROR_FILE_TOO_BIG
+      );
     }
-    const input = Cc["@mozilla.org/binaryinputstream;1"].createInstance(
-      Ci.nsIBinaryInputStream
-    );
-    input.setInputStream(this.#storage.newInputStream(0));
-    const data = new ArrayBuffer(this.#storage.length);
-    input.readArrayBuffer(data.byteLength, data);
-    return new TextDecoder().decode(data);
   }
+
+  onStopRequest(_request, status) {
+    const isUsable =
+      Components.isSuccessCode(status) || this.#text.length > MAX_SIZE;
+    this.#callback(isUsable ? this.#text : null);
+  }
+}
+
+/**
+ * How a response was packed for the way. A page unpacks it in its own process,
+ * so everybody who listens before that has to do the same.
+ */
+function packingsOf(channel) {
+  const { applyConversion, hasContentDecompressed } = channel.QueryInterface(
+    Ci.nsIEncodedChannel
+  );
+  if (
+    applyConversion ||
+    hasContentDecompressed ||
+    // A service worker of the page has made this response, or unpacked it.
+    channel instanceof Ci.nsIInterceptedChannel
+  ) {
+    return [];
+  }
+  return attempt(() => channel.getResponseHeader("Content-Encoding"), "")
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(packing => PACKINGS.includes(packing));
+}
+
+/** Unpack the content of a storage stream, and give it to a listener. */
+function unpack(storage, packings, listener) {
+  const converters = Cc["@mozilla.org/streamConverters;1"].getService(
+    Ci.nsIStreamConverterService
+  );
+  // The server's last step is the first one here.
+  for (const packing of packings) {
+    listener = converters.asyncConvertData(
+      packing,
+      "uncompressed",
+      listener,
+      null
+    );
+  }
+  let status = Cr.NS_OK;
+  listener.onStartRequest(null);
+  try {
+    const { length } = storage;
+    listener.onDataAvailable(null, storage.newInputStream(0), 0, length);
+  } catch (error) {
+    status = error.result || Cr.NS_ERROR_FAILURE;
+  }
+  listener.onStopRequest(null, status);
 }
 
 /**
@@ -63,7 +120,11 @@ class TextStorage {
  * completely. The page notices nothing.
  */
 export function copyText(channel, callback) {
-  const storage = new TextStorage();
+  const storage = Cc["@mozilla.org/storagestream;1"].createInstance(
+    Ci.nsIStorageStream
+  );
+  storage.init(BLOCK, MAX_SIZE + BLOCK, null);
+  const sink = storage.getOutputStream(0);
   const tee = Cc["@mozilla.org/network/stream-listener-tee;1"].createInstance(
     Ci.nsIStreamListenerTee
   );
@@ -71,12 +132,13 @@ export function copyText(channel, callback) {
     .QueryInterface(Ci.nsITraceableChannel)
     .setNewListener(tee, /* aMustApplyContentConversion */ true);
   // The tee stops copying when the storage is full.
-  tee.init(listener, storage.sink, {
+  tee.init(listener, sink, {
     onStartRequest() {},
     onStopRequest(_, status) {
-      const text = Components.isSuccessCode(status) && storage.read();
-      if (text) {
-        callback(text);
+      attempt(() => sink.close());
+      if (Components.isSuccessCode(status) && storage.length) {
+        const collector = new TextCollector(text => text && callback(text));
+        unpack(storage, packingsOf(channel), collector);
       }
     },
   });
@@ -103,25 +165,14 @@ export async function loadText(url, source) {
     userContextId: source.userContextId,
   };
   const { promise, resolve, reject } = Promise.withResolvers();
-  const decoder = new TextDecoder();
-  let text = "";
-  channel.asyncOpen({
-    onStartRequest() {},
-    onDataAvailable(_request, stream, _offset, count) {
-      const data = lazy.NetUtil.readInputStream(stream, count);
-      text += decoder.decode(data, { stream: true });
-      if (text.length > MAX_SIZE) {
-        resolve(text); // It is too long, which the reader notices.
-        channel.cancel(Cr.NS_BINDING_ABORTED);
-      }
-    },
-    onStopRequest(_request, status) {
-      if (Components.isSuccessCode(status) && channel.requestSucceeded) {
+  channel.asyncOpen(
+    new TextCollector(text => {
+      if (text !== null && channel.requestSucceeded) {
         resolve(text);
       } else {
         reject(new MediaError("media-error-load"));
       }
-    },
-  });
+    })
+  );
   return promise;
 }

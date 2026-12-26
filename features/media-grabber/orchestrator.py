@@ -260,6 +260,8 @@ def aria2_arguments(count):
         f"--split={connections}", f"--max-connection-per-server={connections}", "--min-split-size=1M",
         f"--max-concurrent-downloads={files}",
         "--max-tries=5", "--retry-wait=2", "--connect-timeout=30", "--timeout=60",
+        # Some servers send everything compressed, asked or not. Without this, the files would stay that way.
+        "--http-accept-gzip=true",
         "--console-log-level=notice", "--show-console-readout=false", "--summary-interval=1",
         "--human-readable=false", "--enable-color=false", "--download-result=hide",
         f"--stop-with-process={os.getpid()}",
