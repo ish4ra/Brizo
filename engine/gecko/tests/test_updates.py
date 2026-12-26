@@ -18,6 +18,7 @@ import mar
 import updates
 
 NAMES = brand.load()
+VERSION = NAMES["BRAND_VERSION"]
 BUILD = "20261224101500"
 ADDRESS = "https://github.com/ish4ra/Brizo"
 MAC_UPDATER = "Contents/MacOS/updater.app/Contents/"
@@ -99,9 +100,9 @@ class Channels(WithKeys):
         found = updates.settings(NAMES, "beta", "windows-x64")
         self.assertEqual(found["MAR_CHANNEL_ID"], "brizo-beta")
         self.assertEqual(found["OTHER_CHANNEL_IDS"], ["brizo-stable"])
-        self.assertEqual(found["RELEASE_TAG"], "v0.1.0-beta.1")
+        self.assertEqual(found["RELEASE_TAG"], f"v{VERSION}")
         self.assertEqual(found["UPDATE_URL"], ADDRESS + "/raw/updates/beta/windows-x64.xml")
-        self.assertEqual(found["UPDATE_FILE_URL"], f"{ADDRESS}/releases/download/v0.1.0-beta.1/{found['UPDATE_FILE']}")
+        self.assertEqual(found["UPDATE_FILE_URL"], f"{ADDRESS}/releases/download/v{VERSION}/{found['UPDATE_FILE']}")
         self.assertTrue(found["UPDATE_FILE"].endswith("-windows-x64.mar"))
 
     def test_nothing_is_the_same_in_both_channels(self):
@@ -255,7 +256,7 @@ class CommandLine(WithKeys):
             update, = ElementTree.fromstring(text)
             patch, = update
             self.assertEqual(update.attrib, {
-                "type": "minor", "displayVersion": "0.1.0-beta.1", "appVersion": NAMES["FIREFOX_VERSION"],
+                "type": "minor", "displayVersion": VERSION, "appVersion": NAMES["FIREFOX_VERSION"],
                 "platformVersion": NAMES["FIREFOX_VERSION"], "buildID": BUILD, "detailsURL": wanted["RELEASE_URL"]})
             self.assertEqual(patch.attrib, {"type": "complete", "URL": wanted["UPDATE_FILE_URL"],
                                             "size": str(os.path.getsize(signed))})
@@ -274,7 +275,7 @@ class CommandLine(WithKeys):
 
     def test_ready_and_key(self):
         status, text, _ = quietly("ready", "beta")
-        self.assertEqual((status, json.loads(text)["RELEASE_TAG"]), (0, "v0.1.0-beta.1"))
+        self.assertEqual((status, json.loads(text)["RELEASE_TAG"]), (0, f"v{VERSION}"))
         self.assertIn("does not belong to the channel stable", quietly("ready", "stable")[2])
         self.assertEqual(self.run_with_key("key", "beta")[0], 0)
         status, _, problem = self.run_with_key("key", "beta", key=self.keys["stable"])
@@ -322,14 +323,14 @@ class CommandLine(WithKeys):
                 with open(self.path(name), "w", encoding="utf-8") as f:
                     f.write(content)
             return quietly("newer", channel, self.path("new.xml"), self.path("old.xml"))[0]
-        second = text.replace("0.1.0-beta.1", "0.1.0-beta.2").replace(BUILD, "20261231000000")
+        second = text.replace(VERSION, "9.0.0-beta.2").replace(BUILD, "20261231000000")
         self.assertEqual(compare(second, text), 0)
         self.assertEqual(compare(text, second), 1)
         self.assertEqual(compare(text, text), 1)
-        self.assertEqual(compare(text.replace("0.1.0-beta.1", "0.1.0-beta.2"), text), 1)  # the same build again
+        self.assertEqual(compare(text.replace(VERSION, "9.0.0-beta.2"), text), 1)  # the same build again
         self.assertEqual(compare(text.replace(BUILD, "20261231000000"), text), 1)         # the same version again
         self.assertEqual(compare(second, text, "stable"), 1)
-        self.assertEqual(compare(second.replace("0.1.0-beta.2", "0.1.0"), text), 1)       # a stable version in beta
+        self.assertEqual(compare(second.replace("9.0.0-beta.2", "9.0.0"), text), 1)       # a stable version in beta
         self.assertEqual(compare("<updates/>", text), 1)
 
     def test_a_rehearsal_has_a_key_of_its_own(self):

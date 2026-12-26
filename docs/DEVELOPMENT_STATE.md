@@ -5,7 +5,7 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-25 · Task 005 (Brizo 0.1.0-beta.2), parts 1 to 6 are in the browser_
+_Last updated: 2026-12-26 · Task 005 (Brizo 0.1.0-beta.2), parts 1 to 6 are in the browser, 7 to 9 in progress_
 
 ## Active state
 
@@ -25,9 +25,9 @@ authorship with no AI co-author trailer (CLAUDE.md §5a).
 | 4 | Support Brizo (Patreon, Ko-fi, GitHub Sponsors): Settings, `.github/FUNDING.yml`, README | Settings and `FUNDING.yml` done, seen in a composed browser in dark and light. The README follows with part 9 |
 | 5 | Media Grabber in the browser: toolbar button, panel, connection to `features/media-grabber/` | **Done** (D-029), and tried in a composed browser on Linux with real aria2, FFmpeg and yt-dlp: a video, a sound, HLS, DASH, a page through yt-dlp, pause, cancel, a second try, a private window, a proxy, missing programs, DRM in playlists and through the browser's decryption interface |
 | 6 | Chrome extension bridge in the browser: report, suggestion of the Firefox edition, conversion | **Done** (D-030), and tried in a composed browser on Linux with made-up packages, a made-up Chrome profile and a stand-in for addons.mozilla.org. Still open: the live list of Mozilla and real extensions |
-| 7 | Version `0.1.0-beta.2`, and a safe update from `0.1.0-beta.1` | Open |
-| 8 | Tests, smoke test, gate, and a way to try the whole overlay in a real Firefox without a compile | In progress. `engine/gecko/compose.sh` puts a running Brizo together without a compile, and the smoke test runs against it (`--composed`). `feature_checks.py` tries the icon, the signs without stars, the Support page, the Media Grabber and the page for Chrome extensions in the running browser, and the gate requires all of them. They pass on Linux and fail on `0.1.0-beta.1`, as they should. Next: the same in GitHub Actions, where addons.mozilla.org can be reached, then on a Mac and on Windows |
-| 9 | README, roadmap, changelog, decisions, checklist and all other documents up to date | Open |
+| 7 | Version `0.1.0-beta.2`, and a safe update from `0.1.0-beta.1` | Version raised. The release would have stopped after 3 hours, because `mac_package.sh` did not accept the published `0.1.0-beta.1`: fixed and tested. The rehearsals of both platforms now also update the published Beta (`prove_update.py --rehearsal`). **Next:** run both rehearsals on this branch |
+| 8 | Tests, smoke test, gate, and a way to try the whole overlay in a real Firefox without a compile | In progress. `engine/gecko/compose.sh` puts a running Brizo together without a compile, and the smoke test runs against it (`--composed`). `feature_checks.py` tries the icon, the signs without stars, the Support page, the Media Grabber and the page for Chrome extensions in the running browser, and the gate requires all of them. They pass on Linux and fail on `0.1.0-beta.1`, as they should. The new workflow `browser-check.yml` does the same on GitHub's Linux, Mac and Windows for every pull request that changes the browser. Linux: accepted, with the real addons.mozilla.org. **Next:** Mac and Windows, tried on the temporary branch `claude/intelligent-cray-kmwonn` (delete it at the end) |
+| 9 | README, roadmap, changelog, decisions, checklist and all other documents up to date | In progress. The artwork is rebuilt; next the README, then the documents in `docs/` |
 | 10 | All checks, push, `Validate`, PR, report. Then stop | Open |
 
 ### Verification levels

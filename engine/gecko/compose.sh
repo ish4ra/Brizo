@@ -25,40 +25,61 @@ brand() { "$PY" -B "$HERE/brand.py" get "$1" | tr -d '\r'; }
 BINARY="$(brand BINARY_NAME)"; FOLDER="$(brand PACKAGE_DIR)"
 logged() { "$@" >> "$LOG" 2>&1 || { tail -n 60 "$LOG"; echo "::error::failed: $*"; exit 1; }; }
 
-# Mozilla's compiled programs, under the names that the package list of this browser asks for.
+# Mozilla's Firefox as it is on a user's computer.
+case "$PLATFORM" in
+  linux-x64) MOZILLA="$OFFICIAL" ;;
+  macos-arm64)
+    MOZILLA="$OUT/mozilla/Firefox.app/Contents"
+    volume="$(mktemp -d)"
+    hdiutil attach -nobrowse -readonly -mountpoint "$volume" "$OFFICIAL/firefox.dmg" >/dev/null
+    ditto "$volume/Firefox.app" "$OUT/mozilla/Firefox.app"
+    hdiutil detach "$volume" >/dev/null
+    ;;
+  windows-x64)
+    MOZILLA="$OUT/mozilla/core"
+    7z x -y -bso0 -bsp0 "-o$OUT/mozilla" "$OFFICIAL/firefox-setup.exe" "core/*"
+    ;;
+  *) echo "::error::unknown platform $PLATFORM"; exit 2 ;;
+esac
+
+# Its compiled programs go where the compiler would leave them, under the names of this browser.
 add_programs() {
-  local from
+  local folder name
   case "$PLATFORM" in
     linux-x64)
-      from="$OFFICIAL"
-      cp -a "$from"/*.so "$from"/*.so.sig "$from/dependentlibs.list" "$from/gfxtest" "$from/pingsender" "$from/gmp-clearkey" "$1/"
-      for ending in "" -bin; do cp -a "$from/firefox$ending" "$1/$BINARY$ending"; done
+      cp -a "$MOZILLA"/*.so "$MOZILLA"/*.so.sig "$MOZILLA/gfxtest" "$MOZILLA/pingsender" "$1/"
+      for name in "" -bin; do cp -a "$MOZILLA/firefox$name" "$1/$BINARY$name"; done
       ;;
     macos-arm64)
-      from="$(mktemp -d)"
-      hdiutil attach -nobrowse -readonly -mountpoint "$from" "$OFFICIAL/firefox.dmg" >/dev/null
-      # The build keeps all of this in one folder, and sorts it into the folders of the app at the end.
-      for part in MacOS Frameworks Library/LaunchServices; do ditto "$from/Firefox.app/Contents/$part" "$1"; done
-      for part in dependentlibs.list gmp-clearkey; do ditto "$from/Firefox.app/Contents/Resources/$part" "$1/$part"; done
-      hdiutil detach "$from" >/dev/null
+      # All in one folder. The build sorts them, and makes the small apps for child processes itself.
+      for folder in "$MOZILLA/MacOS" "$MOZILLA"/MacOS/*.app/Contents/MacOS "$MOZILLA/Library/LaunchServices"; do
+        find "$folder" -maxdepth 1 -type f -exec cp -p {} "$1/" \;
+      done
+      # The build has put the other files of a framework there already, as links into the source.
+      for folder in "$MOZILLA"/Frameworks/*.framework; do
+        name="$(basename "$folder" .framework)"
+        mkdir -p "$1/$name.framework"; cp -p "$folder/$name" "$1/$name.framework/"
+      done
       mv "$1/firefox" "$1/$BINARY"
+      MOZILLA="$MOZILLA/Resources"
       ;;
     windows-x64)
-      from="$OUT/setup"
-      7z x -y -bso0 -bsp0 "-o$from" "$OFFICIAL/firefox-setup.exe" "core/*"
-      cp "$from"/core/*.exe "$from"/core/*.dll "$from/core/dependentlibs.list" "$1/"
-      cp -R "$from/core/gmp-clearkey" "$from/core/installation_dir_layout" "$1/"
+      cp "$MOZILLA"/*.exe "$MOZILLA"/*.dll "$1/"
+      cp -R "$MOZILLA/installation_dir_layout" "$1/"
       mv "$1/firefox.exe" "$1/$(brand WINDOWS_EXE)"
-      rm -r "$from"
       ;;
   esac
+  cp "$MOZILLA/dependentlibs.list" "$1/"
+  cp -R "$MOZILLA/gmp-clearkey" "$1/"
 }
 
 cd "$SRC"
-# The options of a real build, without those that only make sense with a compiler.
-{ grep -v "ccache\|enable-bootstrap\|with-macos-sdk" mozconfig
+# The options of a real build, without those that only make sense with a compiler. The one tool that Windows
+# lacks is Firefox's own version of make: as in a real build, Firefox fetches it itself.
+{ grep -v "ccache\|enable-bootstrap\|with-macos-sdk\|debug-symbols" mozconfig
   echo "ac_add_options --disable-compile-environment"
-  echo "ac_add_options --disable-bootstrap"; } > mozconfig.compose
+  if [ "$PLATFORM" = windows-x64 ]; then echo "ac_add_options --enable-bootstrap=mozmake"
+  else echo "ac_add_options --disable-bootstrap"; fi; } > mozconfig.compose
 export MOZCONFIG="$PWD/mozconfig.compose" MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=none
 OBJ="$(sed -n 's/^mk_add_options MOZ_OBJDIR=//p' mozconfig)"; OBJ="${OBJ//@TOPSRCDIR@/$SRC}"
 logged ./mach --no-interactive configure
@@ -75,16 +96,23 @@ cd "$OUT/$FOLDER"
 RESOURCES=.; PROGRAM="$BINARY"
 case "$PLATFORM" in
   linux-x64)
-    cp "$OFFICIAL"/*.so .  # without a compiler, Firefox's list leaves out the part for Wayland
+    cp "$MOZILLA"/*.so .  # without a compiler, Firefox's list leaves out the part for Wayland
     cat > "$BINARY" <<'START'
 #!/bin/sh
 here="$(dirname "$(readlink -f "$0")")"
 XUL_APP_FILE="$here/browser/application.ini" exec "$0-bin" "$@"
 START
     ;;
-  macos-arm64) PROGRAM="$(brand MACOS_APP)/Contents/MacOS/$BINARY"; RESOURCES="$(brand MACOS_APP)/Contents/Resources" ;;
+  macos-arm64)
+    APP="$(brand MACOS_APP)/Contents"; RESOURCES="$APP/Resources"; PROGRAM="$APP/MacOS/$BINARY"
+    # The names of the apps for child processes are built in as well.
+    for helper in "$APP"/MacOS/*.app; do
+      rm -r "$helper"; ditto "$OUT/mozilla/Firefox.app/Contents/MacOS/$(basename "$helper")" "$helper"
+    done
+    ;;
   windows-x64) PROGRAM="$(brand WINDOWS_EXE)" ;;
 esac
+rm -rf "$OUT/mozilla"
 cp "$RESOURCES/application.ini" "$RESOURCES/browser/"
 "$PY" -B "$HERE/own_files.py" check "$RESOURCES"
 # Mozilla's signature does not fit the new content.

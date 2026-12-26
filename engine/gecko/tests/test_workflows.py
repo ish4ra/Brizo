@@ -9,6 +9,7 @@ import brand
 FOLDER = os.path.join(mock.REPO, ".github", "workflows")
 RELEASE = "gecko-release-beta.yml"
 AGAIN = "try-again.yml"
+CHECK = "browser-check.yml"
 SECRET = "secrets.BRIZO_MAR_SIGNING_KEY"
 
 
@@ -63,6 +64,22 @@ class Workflows(unittest.TestCase):
             self.assertEqual(events, wanted, name)
         callers = {name for name, text in found.items() if re.search(r"uses: ./.github/workflows/gecko-build-", text)}
         self.assertEqual(callers, {RELEASE})
+
+    def test_the_browser_check_compiles_and_publishes_nothing(self):
+        text = workflows()[CHECK]
+        self.assertIn('\non:\n  pull_request:\n    paths: ["engine/gecko/**", "features/**", ".github/workflows/browser-check.yml"]\n'
+                      "  workflow_dispatch:\n\n", text)
+        self.assertEqual(re.findall(r"platform: ([\w-]+), runner: ([\w-]+)", text),
+                         [("linux-x64", "ubuntu-latest"), ("macos-arm64", "macos-latest"), ("windows-x64", "windows-latest")])
+        self.assertNotRegex(without_comments(text), r"\bmach\b|continue-on-error")
+        for command in ("compose.sh", "smoke_test.py --composed", "acceptance.py --composed"):
+            self.assertIn(command, text)
+        # Mozilla's programs with Brizo's name stay on the machine.
+        [upload] = [step for step in steps(jobs(text)["check"]) if "actions/upload-artifact@" in step]
+        self.assertEqual(re.findall(r"\{\{ runner\.temp \}\}/(\S+)", upload), ["metrics", "work/composed/compose.log"])
+        build = workflows()["gecko-stage-windows.yml"]
+        for name in ("MOZILLABUILD_VERSION", "MOZILLABUILD_SHA256"):
+            self.assertEqual(*(re.search(f"(?m)^  {name}: (.+)$", workflow)[1].strip('"') for workflow in (text, build)), name)
 
     def test_read_only_permissions(self):
         for name, text in workflows().items():
@@ -124,8 +141,13 @@ class Workflows(unittest.TestCase):
             update = next(step for step in found if "id: update\n" in step)
             self.assertIn("if: steps.pkg.outcome == 'success' && env.CHANNEL != ''\n", update, name)
             self.assertIn("OUTCOME_UPDATE: ${{ steps.update.outcome }}", text, name)
-            for word in ("pack", "sign", "manifest", "prove_update.py"):
+            for word in ("pack", "sign", "manifest", "publish_update.py previous", "prove_update.py --rehearsal"):
                 self.assertIn(word, update, name)
+            # The key of a rehearsal is not the one that published releases trust. So the proof with their own
+            # updater is only possible in the release itself.
+            release = jobs(workflows()[RELEASE])["prove"]
+            self.assertIn("publish_update.py previous", release)
+            self.assertNotIn("--rehearsal", release)
             upload = next(step for step in found if step.startswith("name: Upload the update file"))
             self.assertIn("steps.update.outcome == 'success' && !inputs.rehearsal", upload, name)
             self.assertIn("name: update-unsigned-" + ("macos-arm64" if "macos" in name else "windows-x64"), upload)
@@ -158,7 +180,7 @@ class Workflows(unittest.TestCase):
     def test_names_from_brand_json_exist(self):
         known = {k if k.startswith("FIREFOX_") else "BRIZO_" + k for k in brand.load()}
         used = set()
-        for text in workflows("gecko-").values():
+        for text in workflows().values():
             used |= set(re.findall(r"(?:\$\{?|env\.)((?:BRIZO|FIREFOX)_\w+)", text))
         self.assertIn("BRIZO_ARTIFACT_NAME", used)
         self.assertLessEqual(used, known)

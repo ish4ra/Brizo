@@ -114,7 +114,7 @@ x64, and only in a build for a channel:
 
 | | `beta` | `stable` |
 | --- | --- | --- |
-| Version in `brand.json` | `0.1.0-beta.1` | `0.1.0` |
+| Version in `brand.json` | `0.1.0-beta.2` | `0.1.0` |
 | Key | [`update/beta.der`](update/README.md) and the matching secret | `update/stable.der`, another key |
 | Name in the signed file | `brizo-beta` | `brizo-stable` |
 | Address | `<repository>/raw/updates/beta/<platform>.xml` | `…/stable/<platform>.xml` |
@@ -202,6 +202,10 @@ Almost everything that Brizo changes is not compiled. Firefox's own build system
 the compiled programs come from Mozilla's Firefox of the same version. Use it to look at a change, and for the
 smoke test (`--composed`). The result has Mozilla's programs inside, so it is never published.
 
+The workflow **Browser check** does this for every pull request that changes the browser, on Linux, macOS and Windows. It
+runs all checks that a real build has to pass, except those of the compiled part. So a mistake shows within minutes, and
+not at the end of a build that takes hours.
+
 ```bash
 engine/gecko/fetch-source.sh work && engine/gecko/fetch-official-binary.sh 161.0.1 official
 engine/gecko/prepare-source.sh work/firefox linux-x64
@@ -217,7 +221,9 @@ script, before spending hours on a real build.
 
 One part of a rehearsal is real. Stage 1 prepares and configures a test build, stage 2 a Beta, with a key that is gone
 afterwards. Stage 2 then compiles Brizo's **updater** ([`build-updater.sh`](build-updater.sh), a few minutes),
-puts it into the stand-in, and lets it judge a right update file and five wrong ones.
+puts it into the stand-in, and lets it judge a right update file and five wrong ones. It also updates the published
+Beta that people have now, as the release does later. That one's own updater trusts only the real key, so for this test
+its copy gets the updater of the rehearsal (`prove_update.py --rehearsal`).
 
 GitHub often has no free Mac with Apple Silicon. For a rehearsal, `runner` can therefore be `macos-26-intel`. It has
 the same macOS and Xcode. Only the updater is compiled for Intel instead, and Mozilla's Firefox contains both.
@@ -270,6 +276,7 @@ That leaves time to save the cache, or to package, test and upload.
 | `gecko-build-windows.yml` → `gecko-stage-windows.yml` | The same with MozillaBuild. Two tools are avoided because they failed on a runner image: MSYS2's `timeout` (Windows #2) and Git Bash's `unzip` (Windows #3) |
 | `gecko-release-beta.yml` | [Makes a Beta](#making-a-beta): calls the two above, then signs, proves and publishes |
 | `gecko-preflight.yml` | No Brizo and no compile: artifact round-trip, sandbox baseline with Mozilla's Firefox, cache inventory |
+| `browser-check.yml` | One job for each system: [Brizo without a compile](#starting-a-build), and all checks. The only one here that a pull request starts |
 
 A stage ends as `done`, `continue` (only when the time budget ran out) or `failed`
 ([`compile-state.sh`](compile-state.sh)). A real compile error stops the build at once and turns the

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Final acceptance gate for a Brizo build job.
 
-    acceptance.py [--rehearsal] [--channel <name>] <metrics-dir> <platform>
+    acceptance.py [--rehearsal | --composed] [--channel <name>] <metrics-dir> <platform>
     acceptance.py --suffix [--rehearsal] <metrics-dir> <platform>
 
 Reads step outcomes from environment variables OUTCOME_<STEP> (GitHub step outcomes:
@@ -15,6 +15,8 @@ not all pass, so that nobody takes such a package for a normal test build.
 
 --rehearsal: Mozilla's Firefox stood in for Brizo and nothing was compiled. Some checks do not
 apply to it, and its package must not have been uploaded.
+--composed: Brizo's interface around Mozilla's compiled programs (compose.sh). There are no stages, only
+the smoke test, and what is compiled into the programs doesn't count.
 --channel: the browser updates itself from this channel, so the job also had to make an update file
 from it. So does every rehearsal, which tries that file as well.
 """
@@ -31,6 +33,7 @@ FUNCTION = ("launch", "https_navigation", "tabs_open_close", "firefox_sandbox_re
             "package_contains_settings_ui", "package_contains_addons_manager")
 IDENTITY = ("brand_name", "user_agent", "release_build", "profile_location", "own_files", "not_managed")
 IDENTITY_BRIZO_ONLY = ("package_identity", "default_settings", "look", "updates")
+COMPILED = ("user_agent",)
 # Brizo's own features, see feature_checks.py
 FEATURES = ("app_icon", "no_ai_stars", "support_page", "media_grabber", "chrome_extensions", "own_code")
 # Not listed anywhere: ublock_origin and firefox_edition. They depend on addons.mozilla.org being
@@ -50,23 +53,26 @@ def not_passed(smoke, wanted):
             for name in wanted if name not in found or found[name]["status"] != "pass"]
 
 
-def evaluate(outcomes, smoke, platform, rehearsal=False, channel=None):
+def evaluate(outcomes, smoke, platform, rehearsal=False, channel=None, composed=False):
     identity = IDENTITY + (() if rehearsal else IDENTITY_BRIZO_ONLY + FEATURES)
-    stages = [s for s in STAGES if not (rehearsal and s == "package_upload")
+    if composed:
+        identity = [name for name in identity if name not in COMPILED]
+    stages = [s for s in (() if composed else STAGES) if not (rehearsal and s == "package_upload")
               and not (s == "update" and not rehearsal and not channel)]
     result = {
         "platform": platform,
         "channel": channel,
         "rehearsal": rehearsal,
-        "stages": {s: outcomes.get(s) or "not-run" for s in STAGES},
+        "composed": composed,
+        "stages": {s: outcomes.get(s) or "not-run" for s in (() if composed else STAGES)},
         "security_failures": not_passed(smoke, security_checks(platform)),
-        "other_failures": not_passed(smoke, FUNCTION + identity),
+        "other_failures": not_passed(smoke, (*FUNCTION, *identity)),
     }
     listed = {r["check"] for r in result["security_failures"] + result["other_failures"]}
     result["other_failures"] += [r for r in smoke if r["status"] == "fail" and r["check"] not in listed]
     result["security_gate"] = "not-run" if not smoke else "fail" if result["security_failures"] else "pass"
     problems = [f"stage {s}: {result['stages'][s]}" for s in stages if result["stages"][s] != "success"]
-    if rehearsal and result["stages"]["package_upload"] not in ("skipped", "not-run"):
+    if rehearsal and result["stages"].get("package_upload") not in ("skipped", "not-run"):
         problems.append("a rehearsal package was uploaded")
     result["stage_failures"] = problems
     result["accepted"] = not (problems or result["security_failures"] or result["other_failures"])
@@ -75,7 +81,8 @@ def evaluate(outcomes, smoke, platform, rehearsal=False, channel=None):
 
 def table(result):
     title = f"## Acceptance gate: {result['platform']}, {result['channel'] or 'test build without updates'}" + (
-        " (REHEARSAL with Mozilla's Firefox)" if result["rehearsal"] else "")
+        " (REHEARSAL with Mozilla's Firefox)" if result["rehearsal"] else
+        " (Mozilla's programs, nothing compiled)" if result["composed"] else "")
     lines = [title, "", "| Stage | Outcome |", "| --- | --- |"]
     lines += [f"| {s} | {outcome} |" for s, outcome in result["stages"].items()]
     lines += [f"| **security gate** | **{result['security_gate']}** |", f"| **ACCEPTED** | **{result['accepted']}** |", ""]
@@ -87,9 +94,11 @@ def table(result):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        usage="acceptance.py [--suffix] [--rehearsal] [--channel <name>] <metrics-dir> <platform>")
+        usage="acceptance.py [--suffix] [--rehearsal | --composed] [--channel <name>] <metrics-dir> <platform>")
     parser.add_argument("--suffix", action="store_true")
-    parser.add_argument("--rehearsal", action="store_true")
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--rehearsal", action="store_true")
+    kind.add_argument("--composed", action="store_true")
     parser.add_argument("--channel")
     parser.add_argument("metrics")
     parser.add_argument("platform")
@@ -104,7 +113,7 @@ def main(argv=None):
         return 0
 
     outcomes = {s: os.environ.get(f"OUTCOME_{s.upper()}", "") for s in STAGES}
-    result = evaluate(outcomes, smoke, options.platform, options.rehearsal, options.channel)
+    result = evaluate(outcomes, smoke, options.platform, options.rehearsal, options.channel, options.composed)
     with open(os.path.join(options.metrics, "acceptance.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
     text = table(result)

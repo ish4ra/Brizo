@@ -236,6 +236,7 @@ jobs:
         continue-on-error: true
         env:
           PYTHONIOENCODING: utf-8
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$UPDATE_DIR"
           python -B engine/gecko/win_package.py extract "${{ steps.pkg.outputs.pkg }}" "$UPDATE_DIR/app"
@@ -244,7 +245,14 @@ jobs:
           if [ "${{ inputs.rehearsal }}" = true ]; then
             BRIZO_MAR_SIGNING_KEY="$(cat "$RUNNER_TEMP/throwaway-key.pem")" python -B engine/gecko/updates.py sign windows-x64 "$CHANNEL" "$UNSIGNED" "$SIGNED"
             python -B engine/gecko/updates.py manifest windows-x64 "$CHANNEL" "$SIGNED" "$UPDATE_DIR/windows-x64.xml"
-            engine/gecko/step.sh "$METRICS/timings.csv" prove_update python -B engine/gecko/prove_update.py "$APP" "$SIGNED" windows-x64
+            # It must also turn the release that people have now into this one, as the job "prove" does later.
+            set --
+            OLD="$(python -B engine/gecko/publish_update.py previous "$CHANNEL" windows-x64 "$UPDATE_DIR/old")"
+            if [ -n "$OLD" ]; then
+              python -B engine/gecko/win_package.py extract "$OLD" "$UPDATE_DIR/old-app"
+              set -- "$UPDATE_DIR/old-app/$BRIZO_PACKAGE_DIR"
+            fi
+            engine/gecko/step.sh "$METRICS/timings.csv" prove_update python -B engine/gecko/prove_update.py --rehearsal "$APP" "$SIGNED" windows-x64 "$@"
           fi
 
       - name: Upload the update file, not signed yet

@@ -77,6 +77,17 @@ class Gate(unittest.TestCase):
         self.assertFalse(self.accepted(rehearsal=True, stages=stages, site_isolation=None))
         self.assertIn("REHEARSAL", acceptance.table(acceptance.evaluate(stages, [], "macos-arm64", True)))
 
+    def test_a_browser_with_mozillas_programs(self):
+        """compose.sh: no stages. Only what is compiled doesn't count, everything else does."""
+        def accepted(**changes):
+            return acceptance.evaluate({}, checks("linux-x64", **changes), "linux-x64", composed=True)["accepted"]
+        self.assertTrue(accepted(user_agent="not-verified", ublock_origin="not-verified"))
+        for name in ("https_navigation", "site_isolation", "linux_content_seccomp", "package_identity", "default_settings", "look",
+                     "not_managed", *acceptance.FEATURES):
+            self.assertFalse(accepted(**{name: "not-verified"}), name)
+        self.assertFalse(accepted(user_agent="fail"))
+        self.assertIn("nothing compiled", acceptance.table(acceptance.evaluate({}, [], "linux-x64", composed=True)))
+
 
 class CommandLine(unittest.TestCase):
     def setUp(self):
@@ -95,6 +106,8 @@ class CommandLine(unittest.TestCase):
     def test_label(self):
         bad = f"suffix={acceptance.DIAGNOSTIC}\n"
         self.assertEqual(self.run_main("--suffix"), (0, bad), "no smoke test, no clean name")
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.run_main("--rehearsal", "--composed")
         self.assertEqual(self.run_main("--suffix", smoke=checks("windows-x64")), (0, "suffix=\n"))
         self.assertEqual(self.run_main("--suffix", smoke=checks("windows-x64", brand_name="fail")), (0, "suffix=\n"))
         for name in acceptance.SECURITY:
