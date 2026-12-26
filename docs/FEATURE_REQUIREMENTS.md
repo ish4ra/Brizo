@@ -30,7 +30,7 @@ section assumed a Chromium base, with the priorities the other way round.)
 | EXT-4 | Chrome Web Store integration | P2 | In progress | A button on the store's pages checks the extension. Brizo loads no packages from the store, because its terms don't permit it (D-030) |
 | EXT-5 | Mozilla Add-ons (AMO) integration | P0 | Gecko | Nobody has read Mozilla's terms for third-party browsers yet. That stays open |
 | EXT-6 | Local CRX / XPI install | P2 | XPI: Gecko · CRX: convert only | XPI files must be signed. A converted CRX isn't, so Brizo saves it and explains what is possible. Signature checks are never turned off, and there is no way around them (D-030) |
-| EXT-7 | Manifest V2 / V3 compatibility analysis | P1 | In progress | The page `about:chrome-extensions` shows what is missing or different, with a score. Not tested with extensions from the store yet |
+| EXT-7 | Manifest V2 / V3 compatibility analysis | P1 | In progress | The page `about:chrome-extensions` shows what is missing or different, with a score. Adjusted with about 300 real extensions, eight of which ran after the conversion. Packages from the store itself are not tested yet |
 | EXT-8 | Secure, transparent permission prompts | P0 | Gecko | No silent permission escalation. The bridge offers the Firefox edition first, with the browser's usual question |
 
 Acceptance: compatibility is measured against a published test list of real
@@ -73,7 +73,8 @@ Later building block to evaluate: Brave `adblock-rust` (MPL-2.0) as an optional 
 ## C. Integrated Media Grabber, "Download Anything" (Phase 6)
 
 The [Media Grabber](../features/media-grabber/) is a part of the browser from `0.1.0-beta.2` on ([D-029](DECISIONS.md)).
-It was tried with real programs on Linux, but not yet with real websites, and not by a person on a Mac or on Windows.
+It was tried with real programs on Linux. On macOS and Windows only an automatic check has used it so far, without streams.
+Real websites are not tried yet.
 
 | ID | Requirement | Priority | Status | Notes |
 | --- | --- | --- | --- | --- |

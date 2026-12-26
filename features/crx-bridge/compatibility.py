@@ -69,6 +69,21 @@ def exists_in_gecko(name, manifest_version):
     return not member or member in api["members"] or member in api[f"mv{manifest_version}_only"]
 
 
+def is_there(name, manifest_version):
+    """The same for everything that contains an API as well: "privacy" for "privacy.services"."""
+    member = namespace_of(name)[1]
+    if name in KNOWN and "." in member:
+        return False  # rules.json goes deeper than Firefox's list only to name what is missing.
+    return exists_in_gecko(name, manifest_version) or any(api.startswith(f"{name}.") for api in GECKO["apis"])
+
+
+def finds_out(check, manifest_version):
+    """Whether a script that looks for this function finds out that Gecko doesn't have it. Without the object around it,
+    the look itself fails."""
+    parent = check.rpartition(".")[0]
+    return not is_there(check, manifest_version) and (not parent or is_there(parent, manifest_version))
+
+
 def assess(name, manifest_version=3):
     """Assess a permission or an API: "tabs", "sidePanel", "identity.getAuthToken", "enterprise.deviceAttributes"."""
     if name in KNOWN:

@@ -55,6 +55,9 @@ const BROWSERS = [
 ];
 const SUPPORT = ["unsupported", "shimmable", "caveat"];
 
+/** The rules are written in plain ASCII, and the browser's other texts aren't. */
+const typographic = text => text.replaceAll("'", "\u2019");
+
 const icon = name => `chrome://global/skin/icons/${name}.svg`;
 const VERDICTS = { works: "success", partly: "warning", fails: "error" };
 const SUPPORT_ICONS = {
@@ -304,7 +307,7 @@ class ExtensionBridge extends MozLitElement {
         lines.push("", `${headings[index].value}:`);
       }
       for (const { name: api, effect, plan, files } of some) {
-        lines.push(`- ${effect} [${api}]`);
+        lines.push(`- ${typographic(effect)} [${api}]`);
         lines.push(...(plan ? [`  ${plan}`] : []));
         lines.push(...(files.length ? [`  ${files.join(", ")}`] : []));
       }
@@ -556,7 +559,7 @@ class ExtensionBridge extends MozLitElement {
       return this.#waitingTemplate("bridge-checking");
     }
     if (report.error) {
-      const args = { reason: report.error };
+      const args = { reason: typographic(report.error) };
       return this.#messageTemplate("bridge-error", "error", { args });
     }
     if (!report.verdict) {
@@ -612,7 +615,7 @@ class ExtensionBridge extends MozLitElement {
               ({ name, effect }) =>
                 html`<li>
                   <img src=${SUPPORT_ICONS[support]} alt="" />
-                  <span>${effect} <code>${name}</code></span>
+                  <span>${typographic(effect)} <code>${name}</code></span>
                 </li>`
             )}
           </ul>`

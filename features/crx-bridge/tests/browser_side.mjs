@@ -42,7 +42,8 @@ class Files {
 const describe = conversion => ({
   extension_id: conversion.extensionId, addon_id: conversion.addonId, name: conversion.name, version: conversion.version,
   manifest_version: conversion.manifestVersion, firefox_edition: conversion.firefoxEdition, score: conversion.score,
-  verdict: VERDICTS[conversion.verdict], findings: conversion.findings, native: conversion.native,
+  verdict: VERDICTS[conversion.verdict], native: conversion.native,
+  findings: conversion.findings.map(({ isChecked, ...finding }) => ({ ...finding, is_checked: isChecked })),
   manifest: conversion.manifest, added_files: Object.fromEntries(conversion.addedFiles),
 });
 
@@ -71,12 +72,13 @@ const ANSWERS = {
     for (const [name, content] of files) parts.push([name, await pack.pack(toBytes(content))]);
     return toText(pack.writeArchive(parts));
   },
-  api_calls: text => scanner.apiCalls(text),
+  scan: text => scanner.scan(text),
   imported_names: text => [...importedNames(text)],
   worker_events: text => WORKER_EVENTS.test(text),
   worker_functions: text => WORKER_FUNCTIONS.test(text),
   assess: (name, version) => compatibility.assess(name, version),
   exists_in_gecko: (name, version) => compatibility.exists(name, version),
+  finds_out: (name, version) => compatibility.findsOut(name, version),
   namespace_of: name => compatibility.split(name),
   limits: () => Object.fromEntries(Object.entries(pack).filter(([name]) => name.startsWith("MAX_"))),
   check_sizes: (count, size) => pack.checkSizes(Array(count).fill(size)) ?? null,

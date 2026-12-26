@@ -336,6 +336,9 @@ opens or drops in the add-ons manager.
   Instead the page reads `.crx` files, and extensions that other browsers on the same computer have installed. For many
   people that is easier than finding a `.crx` file. If the owner wants downloads from the store, the terms have to be
   cleared first.
+- **A fair report.** Many extensions look whether the browser has a function before they use it. Then they lose only this
+  part, so the report says that and takes fewer points off. Real extensions showed the need: uBlock Origin's edition for
+  Chromium runs in Brizo, but the first version of the report gave it 45 of 100 points. Now it gets 90.
 - **JavaScript in the browser instead of the Python program**, for the same reason as in D-029: most Macs have no Python
   3.12. The Python version stays as the command line tool and the reference. Both share their tables, and a test compares
   their answers.

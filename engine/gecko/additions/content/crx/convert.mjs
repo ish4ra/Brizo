@@ -21,6 +21,7 @@ const CAVEAT = "caveat";
 const SHIM = "shimmable";
 const NONE = "unsupported";
 const FACTORS = { [CAVEAT]: 0.95, [SHIM]: 0.7, [NONE]: 0.5 };
+const FACTOR_IF_CHECKED = 0.7;
 
 const BRIDGE_FOLDER = "_crx_bridge";
 
@@ -256,6 +257,7 @@ export class Converter {
 class Conversion {
   findings = new Map();
   native = new Set();
+  checks = new Set(); // missing functions that the extension looks for itself
   addedFiles = new Map();
   lostPatterns = [];
   widerPatterns = [];
@@ -342,16 +344,14 @@ class Conversion {
   /** 0 to 100. Every affected topic counts once, with its worst finding. */
   rate(findings) {
     const worst = new Map();
-    for (const { name, support } of findings) {
+    for (const { name, support, isChecked } of findings) {
       const topic = topicOf(name);
-      const other = worst.get(topic) ?? CAVEAT;
-      worst.set(
-        topic,
-        SUPPORT.indexOf(support) > SUPPORT.indexOf(other) ? support : other
-      );
+      const factor =
+        support == NONE && isChecked ? FACTOR_IF_CHECKED : FACTORS[support];
+      worst.set(topic, Math.min(worst.get(topic) ?? 1, factor));
     }
     const share = [...worst.values()].reduce(
-      (product, support) => product * FACTORS[support],
+      (product, factor) => product * factor,
       1
     );
     const score = Math.floor(100 * share + 0.5);
@@ -364,10 +364,11 @@ class Conversion {
 
   // Helpers
 
-  find(name, support, effect, plan = "", file = null) {
+  find(name, support, effect, plan = "", file = null, isChecked = false) {
     const key = `${topicOf(name)}\n${effect}`;
     if (!this.findings.has(key)) {
-      this.findings.set(key, { name, support, effect, plan, files: [] });
+      const finding = { name, support, effect, plan, files: [], isChecked };
+      this.findings.set(key, finding);
     }
     const { files } = this.findings.get(key);
     if (file && !files.includes(file)) {
@@ -376,12 +377,42 @@ class Conversion {
   }
 
   /** Write down what is known about a permission or an API. */
-  judge(name, { support, effect, plan }, file) {
+  judge(name, { support, effect, plan }, file, isChecked) {
     if (support == "native") {
       this.native.add(topicOf(name));
     } else {
-      this.find(name, support, effect, plan, file);
+      this.find(name, support, effect, plan, file, isChecked);
     }
+  }
+
+  /**
+   * The same for something that the extension uses. Many extensions look
+   * whether the browser has it, so only a part is missing, and the rest should
+   * still work.
+   */
+  judgeUse(name, file) {
+    const entry = this.compatibility.entryName(name);
+    let assessment = this.compatibility.assess(name, this.version);
+    const { support, effect } = assessment;
+    const isChecked =
+      [SHIM, NONE].includes(support) &&
+      name
+        .split(".")
+        .some((_, last, parts) =>
+          this.checks.has(parts.slice(0, last + 1).join("."))
+        );
+    if (isChecked && this.compatibility.known.has(entry)) {
+      assessment = {
+        support: support == SHIM ? CAVEAT : NONE,
+        effect: `${effect} The extension checks for this itself, so the rest should still work.`,
+      };
+    } else if (isChecked) {
+      assessment = {
+        support: CAVEAT,
+        effect: `This browser has no ${name}, but the extension checks that itself.`,
+      };
+    }
+    this.judge(entry, assessment, file, isChecked);
   }
 
   /** An object without the entries that the browser doesn't know. */
@@ -552,10 +583,10 @@ class Conversion {
       this.find(name, CAVEAT, "The extension's side panel opens as a sidebar.");
       return;
     }
-    const assessment = this.compatibility.assess(name, this.version);
+    const { support } = this.compatibility.assess(name, this.version);
     const entry = this.compatibility.entryName(name);
-    if (this.compatibility.known.has(entry) || assessment.support == "native") {
-      this.judge(entry, assessment);
+    if (this.compatibility.known.has(entry) || support == "native") {
+      this.judgeUse(name);
     } else {
       // Chrome ignores misspelled and outdated permissions. If it's a real
       // one, the code shows its use.
@@ -610,26 +641,25 @@ class Conversion {
 
   async scanCode() {
     const { compatibility, version } = this;
+    const used = [];
     for (const file of this.files.names()) {
       if (!/\.m?js$/i.test(file)) {
         continue;
       }
       const text = await this.text(file);
-      for (const name of this.scanner.apiCalls(text)) {
-        if (
-          compatibility.exists(name, 5 - version) &&
-          !compatibility.exists(name, version)
-        ) {
-          // Only for the other manifest version. That's the same in Chrome.
-          continue;
+      const [names, checks] = this.scanner.scan(text);
+      used.push(...names.map(name => [name, file]));
+      for (const check of checks) {
+        if (compatibility.findsOut(check, version)) {
+          this.checks.add(check);
         }
-        this.judge(
-          compatibility.entryName(name),
-          compatibility.assess(name, version),
-          file
-        );
       }
-      if (/["']extraHeaders["']/.test(text) && text.includes("webRequest")) {
+      if (
+        /["']extraHeaders["']/.test(text) &&
+        text.includes("webRequest") &&
+        // This is how an extension asks whether the browser knows the option.
+        !text.includes("EXTRA_HEADERS")
+      ) {
         this.find(
           "webRequest.extraHeaders",
           SHIM,
@@ -665,6 +695,16 @@ class Conversion {
             "registration.showNotification() -> notifications.create()",
           file
         );
+      }
+    }
+    for (const [name, file] of used) {
+      // What exists only for the other manifest version is missing in Chrome,
+      // too.
+      if (
+        compatibility.exists(name, version) ||
+        !compatibility.exists(name, 5 - version)
+      ) {
+        this.judgeUse(name, file);
       }
     }
   }

@@ -170,7 +170,7 @@ not mean that anyone has used the build on a real computer.
 | Dark and light ocean-blue themes | ✅ In the Beta ([D-025](docs/DECISIONS.md)) |
 | uBlock Origin and strict protection | ✅ In the Beta, CI-verified |
 | Media Grabber (Phase 6) | 🟡 Part of `0.1.0-beta.2` ([D-029](docs/DECISIONS.md)). Not yet tried by a person on a Mac or on Windows |
-| Bridge for Chrome extensions (Phase 5) | 🟡 Part of `0.1.0-beta.2` ([D-030](docs/DECISIONS.md)). Tried with packages made for the tests, not yet with real extensions |
+| Bridge for Chrome extensions (Phase 5) | 🟡 Part of `0.1.0-beta.2` ([D-030](docs/DECISIONS.md)). Eight real extensions ran after the conversion. Packages from the Chrome Web Store itself are not tried yet |
 | Licence | ✅ [MPL-2.0](LICENSE) |
 | Logo & name | 🟡 The sailboat is Brizo's permanent icon. Provenance & trademark **unresolved** |
 

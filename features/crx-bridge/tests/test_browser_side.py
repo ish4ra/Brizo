@@ -104,12 +104,13 @@ def record():
     """Everything that the tests of the other modules ask."""
     recorder = Recorder()
     front = {
-        "api_calls": recorder.function("api_calls", code_scan.api_calls),
+        "scan": recorder.function("scan", code_scan.scan),
         "imported_names": recorder.function("imported_names", code_scan.imported_names, list),
         "WORKER_EVENTS": recorder.pattern("worker_events", code_scan.WORKER_EVENTS),
         "WORKER_FUNCTIONS": recorder.pattern("worker_functions", code_scan.WORKER_FUNCTIONS),
         "namespace_of": recorder.function("namespace_of", compatibility.namespace_of, list),
         "exists_in_gecko": recorder.function("exists_in_gecko", compatibility.exists_in_gecko),
+        "finds_out": recorder.function("finds_out", compatibility.finds_out),
         "convert": recorder.convert, "parse_manifest": recorder.parse_manifest}
 
     def assess(name, version=3):
@@ -153,8 +154,8 @@ class BrowserSide(unittest.TestCase):
         recorder, results = record()
         self.assertTrue(results.wasSuccessful(), results.failures + results.errors)
         asked = {name for name, _ in recorder.questions}
-        self.assertEqual({"open", "parse_manifest", "convert", "api_calls", "imported_names", "worker_events", "worker_functions",
-                          "assess", "exists_in_gecko", "namespace_of"}, asked)
+        self.assertEqual({"open", "parse_manifest", "convert", "scan", "imported_names", "worker_events", "worker_functions",
+                          "assess", "exists_in_gecko", "finds_out", "namespace_of"}, asked)
         self.assertGreater(len(recorder.questions), 1500)
         self.compare(recorder)
 

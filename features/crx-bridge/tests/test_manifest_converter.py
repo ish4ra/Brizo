@@ -416,6 +416,34 @@ class ReportTest(unittest.TestCase):
         self.assertEqual([Finding("debugger", UNSUPPORTED, "The extension can't control tabs through Chrome's debugger.",
                                   "", ["a.js", "b/c.mjs"])], result.findings)
 
+    def test_functions_that_the_extension_looks_for_first(self):
+        """Then only a part is missing. The loss stays in the report, but it counts less."""
+        rest = " The extension checks for this itself, so the rest should still work."
+        code = {"a.js": "if (chrome.offscreen) f()", "b.js": "chrome.offscreen.createDocument({})"}
+        result = convert_v3(code, permissions=["offscreen"])
+        self.assertEqual([Finding("offscreen", UNSUPPORTED, "Work that the extension does in a hidden page fails, such as "
+                                  "playing sound or reading the clipboard." + rest, "", ["b.js"], True)], result.findings)
+        self.assertEqual((70, "will only work in part"), (result.score, result.verdict))
+        self.assertEqual(50, convert_v3({"b.js": code["b.js"]}, permissions=["offscreen"]).score)
+
+        result = convert_v3({"a.js": "chrome.sidePanel?.open({})"}, permissions=["sidePanel"])
+        self.assertEqual({"sidePanel": CAVEAT}, found(result))
+        self.assertIn(rest, effects(result))
+        self.assertEqual((95, "will probably work"), (result.score, result.verdict))
+
+        result = convert_v3({"a.js": "if (chrome.downloads.onDeterminingFilename) chrome.downloads.onDeterminingFilename.addListener(f)"})
+        self.assertEqual([Finding("downloads.onDeterminingFilename", CAVEAT, "This browser has no downloads.onDeterminingFilename, "
+                                  "but the extension checks that itself.", "", ["a.js"], True)], result.findings)
+
+    def test_checks_that_do_not_help(self):
+        for code in ("if (chrome.proxy.settings) chrome.proxy.settings.set({})",  # Gecko has it, but it means something else.
+                     "if (chrome.gcm.register) chrome.gcm.register()",  # The question itself fails.
+                     "if (chrome.gcmX) chrome.gcm.register()", "if (chrome.runtime) chrome.runtime.restart()"):
+            with self.subTest(code):
+                result = convert_v3({"a.js": code})
+                self.assertNotIn("checks", effects(result))
+                self.assertNotEqual("will probably work", result.verdict)
+
     def test_functions_of_the_other_manifest_version_are_no_loss(self):
         """Chrome has the same split, so such code doesn't run there either."""
         code = {"a.js": "(chrome.action || chrome.browserAction).x; chrome.tabs.executeScript(1); chrome.extension.getURL('')"}
@@ -425,6 +453,8 @@ class ReportTest(unittest.TestCase):
     def test_traces_of_chrome_in_the_code(self):
         result = convert_v3({"a.js": "chrome.webRequest.onHeadersReceived.addListener(f, {}, ['blocking', 'extraHeaders'])"})
         self.assertEqual({"webRequest.extraHeaders": SHIMMABLE}, found(result))
+        code = "const o = chrome.webRequest.OnHeadersReceivedOptions; if (o.EXTRA_HEADERS) spec.push('extraHeaders')"
+        self.assertEqual({}, found(convert_v3({"a.js": code})))
         result = convert_v3({"a.js": "fetch('chrome-extension://abc/data.json')"})
         self.assertEqual({"chrome-extension": CAVEAT}, found(result))
 
