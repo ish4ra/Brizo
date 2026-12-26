@@ -93,7 +93,15 @@ def edits(v):
             # Mozilla's installer lets Windows start this program once a day. It reports to Mozilla
             # and asks for the place as default browser. The browser itself doesn't need it.
             ("#if defined(XP_WIN) && defined(MOZ_DEFAULT_BROWSER_AGENT)\n"
-             "@BINPATH@/default-browser-agent@BIN_SUFFIX@\n#endif\n", "")],
+             "@BINPATH@/default-browser-agent@BIN_SUFFIX@\n#endif\n", ""),
+            # Firefox's mascot, for Windows only: a page that asks for the place as PDF reader (see
+            # ShellService.sys.mjs below), and a moving picture that Firefox itself has switched off.
+            ("@RESPATH@/browser/confused_fox.pdf\n", ""),
+            ("@RESPATH@/browser/components/shell/assets/kit.gif\n", "")],
+        # Windows asks "Which app should open this file?" with an example. Another PDF reader would show it.
+        "browser/components/shell/ShellService.sys.mjs": [
+            ('const openWithArg = this.getBundledPdfFile("confused_fox.pdf").path;\n',
+             'const openWithArg = this.getBundledPdfFile("blank.pdf").path;\n')],
         "browser/branding/branding-common.mozbuild": [
             (tile.format("firefox") + tile.format("private_browsing"),
              # The build system insists on sorted lists.

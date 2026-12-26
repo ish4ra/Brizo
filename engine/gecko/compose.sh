@@ -55,7 +55,11 @@ add_programs() {
       for folder in "$MOZILLA/MacOS" "$MOZILLA"/MacOS/*.app/Contents/MacOS "$MOZILLA/Library/LaunchServices"; do
         find "$folder" -maxdepth 1 -type f -exec cp -p {} "$1/" \;
       done
-      cp -R "$MOZILLA"/Frameworks/*.framework "$1/"
+      # The build has put the other files of a framework there already, as links into the source.
+      for folder in "$MOZILLA"/Frameworks/*.framework; do
+        name="$(basename "$folder" .framework)"
+        mkdir -p "$1/$name.framework"; cp -p "$folder/$name" "$1/$name.framework/"
+      done
       mv "$1/firefox" "$1/$BINARY"
       MOZILLA="$MOZILLA/Resources"
       ;;
@@ -76,7 +80,9 @@ cd "$SRC"
   echo "ac_add_options --disable-compile-environment"
   if [ "$PLATFORM" = windows-x64 ]; then echo "ac_add_options --enable-bootstrap=mozmake"
   else echo "ac_add_options --disable-bootstrap"; fi; } > mozconfig.compose
-export MOZCONFIG="$PWD/mozconfig.compose" MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=none
+export MOZCONFIG="$PWD/mozconfig.compose"
+# Python packages from the internet are only needed to fetch that make.
+[ "$PLATFORM" = windows-x64 ] || export MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=none
 OBJ="$(sed -n 's/^mk_add_options MOZ_OBJDIR=//p' mozconfig)"; OBJ="${OBJ//@TOPSRCDIR@/$SRC}"
 logged ./mach --no-interactive configure
 logged ./mach --no-interactive build pre-export

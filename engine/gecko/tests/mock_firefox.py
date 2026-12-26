@@ -57,7 +57,11 @@ FILES = {
         "@BINPATH@/firefox.VisualElementsManifest.xml\n@BINPATH@/private_browsing.exe\n\n"
         "#if defined(DESKTOP_LAUNCHER_ENABLED)\n@BINPATH@/desktop-launcher/desktop-launcher@BIN_SUFFIX@\n"
         "#endif\n\n#if defined(XP_WIN) && defined(MOZ_DEFAULT_BROWSER_AGENT)\n@BINPATH@/default-browser-agent@BIN_SUFFIX@\n"
-        "#endif\n\n#if defined(BUILT_BY_MOZILLA)\n@RESPATH@/distribution/*\n#endif\n"),
+        "#endif\n\n#if defined(BUILT_BY_MOZILLA)\n@RESPATH@/distribution/*\n#endif\n"
+        "@RESPATH@/browser/confused_fox.pdf\n@RESPATH@/browser/blank.pdf\n"
+        "@RESPATH@/browser/components/shell/assets/kit.gif\n"),
+    "browser/components/shell/ShellService.sys.mjs": (
+        '      const openWithArg = this.getBundledPdfFile("confused_fox.pdf").path;\n'),
     "browser/components/moz.build": 'DIRS += [\n    "about",\n    "aboutwelcome",\n    "asrouter",\n]\n',
     "browser/branding/branding-common.mozbuild": (
         '        FINAL_TARGET_FILES[".."] += [\n            "firefox.VisualElementsManifest.xml",\n'

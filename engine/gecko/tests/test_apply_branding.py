@@ -76,6 +76,9 @@ class Overlay(unittest.TestCase):
         self.assertNotIn("Assets.car", manifest)
         self.assertNotIn("desktop-launcher", manifest)
         self.assertNotIn("default-browser-agent", manifest)
+        self.assertNotRegex(manifest, "fox|kit")  # the mascot
+        self.assertIn('getBundledPdfFile("blank.pdf")', self.text("browser/components/shell/ShellService.sys.mjs"))
+        self.assertIn("\n@RESPATH@/browser/blank.pdf\n", manifest)
         self.assertNotIn("#", manifest)
         self.assertIn("\n@RESPATH@/distribution/*\n", manifest)
         self.assertIn("\n@BINPATH@/@MOZ_APP_NAME@.VisualElementsManifest.xml\n", manifest)

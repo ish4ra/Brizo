@@ -2,6 +2,7 @@
 that exist only on a Mac or only on the network. TEST_BASH selects another bash (macOS has 3.2)."""
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -233,11 +234,13 @@ class Compose(Steps):
     # What Firefox's build system does. The list of its packager knows Brizo's files, but not libmozwayland.so.
     MACH = f"""#!/bin/sh
 shift
-echo "mach $*: $(cat "$MOZCONFIG" | tr "\\n" " ")" >> "$TOOL_LOG"
+echo "mach $*: $(cat "$MOZCONFIG" | tr "\\n" " ") packages=$MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE" >> "$TOOL_LOG"
 [ "$*" != "$FAILS" ] || {{ echo "the reason"; exit 1; }}
 cd ../obj
 mkdir -p dist/bin/browser
 case "$*" in
+  *pre-export) [ "$SYSTEM" != macos-arm64 ] || {{ mkdir -p dist/bin/ChannelPrefs.framework
+    ln -s "$PWD/../source/Info.plist" dist/bin/ChannelPrefs.framework/Info.plist; }} ;;
   build) echo pages > dist/bin/omni.ja
     [ "$SYSTEM" != macos-arm64 ] || [ -f dist/bin/brizo ] || {{ echo "no program for the app"; exit 1; }} ;;
   *stage-package)
@@ -278,6 +281,7 @@ esac
         self.assertIn("for tests only", text)
         log = self.read("log")
         self.assertEqual(log.count("--disable-compile-environment"), 4)  # in every step
+        self.assertEqual(log.count("packages=none\n"), 4)
         self.assertIn("--with-app-name=brizo", log)
         for option in ("ccache", "--enable-bootstrap", "--with-macos-sdk", "debug-symbols"):
             self.assertNotIn(option, log)
@@ -288,14 +292,18 @@ esac
         self.assertEqual(started.stdout, f"{os.path.realpath(app)}/browser/application.ini --headless two words\n")
 
     def test_macos(self):
-        for name, text in {"MacOS/firefox": "MACHO", "MacOS/XUL": "MACHO", "Frameworks/ChannelPrefs.framework/x": "x",
+        for name, text in {"MacOS/firefox": "MACHO", "MacOS/XUL": "MACHO", "Frameworks/ChannelPrefs.framework/ChannelPrefs": "MACHO",
+                           "Frameworks/ChannelPrefs.framework/Info.plist": "Mozilla's",
                            "MacOS/plugin-container.app/x": "Mozilla's", "MacOS/plugin-container.app/Contents/MacOS/plugin-container": "MACHO",
                            "Library/LaunchServices/org.mozilla.updater": "MACHO", "Resources/dependentlibs.list": "XUL",
                            "Resources/gmp-clearkey/x": "x", "Resources/omni.ja": "Mozilla's pages"}.items():
             mock.write(self.root, "image/Firefox.app/Contents/" + name, text)
         mock.write(self.root, "official/firefox.dmg", self.path("image"))
+        mock.write(self.root, "source/Info.plist", "Firefox's source")
         code, text = self.compose("macos-arm64")
         self.assertEqual(code, 0, text)
+        self.assertEqual(self.read("source/Info.plist"), "Firefox's source")  # nothing was written through the link
+        self.assertEqual(self.read("obj/dist/bin/ChannelPrefs.framework/ChannelPrefs"), "MACHO")
         app = self.path("out/brizo/Brizo.app/Contents")
         self.assertIn(f"{app}/MacOS/brizo: Brizo", text)
         self.assertEqual(self.read(app, "MacOS/brizo"), "MACHO")
@@ -314,6 +322,7 @@ esac
         self.assertEqual(code, 0, text)
         self.assertIn(f"{self.path('out/brizo')}/brizo.exe: Brizo", text)
         self.assertEqual(re.findall(r"--\w+-bootstrap\S*", self.read("log")), ["--enable-bootstrap=mozmake"] * 4)
+        self.assertEqual(self.read("log").count("packages=\n"), 4)  # Firefox needs one to fetch its make
         self.assertEqual(self.read("out/brizo/omni.ja"), "pages\n")
         self.assertEqual(self.read("out/brizo/browser/application.ini"), "Name=Brizo\n")
         self.assertEqual(sorted(os.listdir(self.path("out"))), ["brizo", "compose.log"])
