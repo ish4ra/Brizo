@@ -9,7 +9,9 @@ for f in v0.1.0-beta.1/brizo-0.1.0-beta.1-gecko161.0.1-macos-arm64.dmg v0.1.0-be
   curl -sSfL -O "$R/$f" & done; wait
 clang -fobjc-arc -framework Cocoa -o probe "$HERE/probe.m" || exit 1
 curl -sSfL -O https://raw.githubusercontent.com/mozilla-firefox/firefox/FIREFOX_161_0_1_RELEASE/widget/cocoa/nsMacDockSupport.mm
+curl -sSfL -O https://raw.githubusercontent.com/mozilla-firefox/firefox/FIREFOX_161_0_1_RELEASE/toolkit/xre/MacApplicationDelegate.mm
 python3 "$HERE/patched.py" patched.mm "$HERE"/../patches/0009-*.patch nsMacDockSupport.mm || exit 1
+python3 "$HERE/syntax.py" syntax.mm "$HERE"/../patches/0009-*.patch . && clang -std=c++20 -Wall -Wextra -fno-objc-arc -mmacosx-version-min=11.0 -I. -fsyntax-only syntax.mm; echo "syntax of all changed functions: $?"
 clang -std=c++20 -Wall -fno-objc-arc -I. -framework Cocoa -dynamiclib -o inside.dylib "$HERE/inside.mm" || exit 1
 APP=/Applications/Brizo.app; CACHE="$(getconf DARWIN_USER_CACHE_DIR)"
 picture() {
@@ -34,7 +36,7 @@ codesign --force --deep --sign - keep/2.app 2>&1 | tail -1
 run() { rm -f in.log; open --env "INSIDE=$W/in.log" --env "DYLD_INSERT_LIBRARIES=$W/inside.dylib" --env MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 "$APP" --args --marionette --remote-allow-system-access; }
 others() { defaults export com.apple.dock - | python3 -c "
 import plistlib,sys
-d=plistlib.load(sys.stdin.buffer)
+d=plistlib.loads(sys.stdin.buffer.read())
 for l in ('persistent-apps','recent-apps'):
   for t in d.get(l,[]): t.pop('GUID',None)
 print(plistlib.dumps(d).decode())"; }
@@ -45,15 +47,9 @@ story() {
   cat in.log; end; picture "$1-6-closed"; defaults read io.github.ish4ra.brizo BrizoIconInDock
   run; sleep 11; echo "Dock $(pgrep -x Dock)"; picture "$1-7-second-start"; end; picture "$1-8-closed"
 }
-put 1; pin; dock; pin "$TILE"; dock; put 2; sleep 2; story pinned
-echo "--- not pinned, only among the recent apps"
-defaults delete io.github.ish4ra.brizo BrizoIconInDock
-put 1; pin; defaults delete com.apple.dock recent-apps; defaults write com.apple.dock show-recents -bool true; dock; open "$APP"; sleep 7; end; put 2; sleep 1; story recent
-rm -rf "$APP"; ditto keep/2.app keep/3.app; P3=keep/3.app/Contents/Info.plist
-plutil -replace LSEnvironment -json "{\"INSIDE\":\"$W/check.log\",\"DYLD_INSERT_LIBRARIES\":\"$W/inside.dylib\"}" $P3; codesign --force --deep --sign - keep/3.app 2>&1 | tail -1
-defaults delete io.github.ish4ra.brizo BrizoIconInDock
-python3 -B "$HERE/../dock_check.py" keep/1.app keep/2.app checked-2; echo "dock_check with 0.1.0-beta.2: $? (must be 1)"
-defaults delete io.github.ish4ra.brizo BrizoIconInDock; rm -rf "$APP"
-python3 -B "$HERE/../dock_check.py" keep/1.app keep/3.app checked-3; echo "dock_check with the new code: $? (must be 0)"
-for n in 2 3; do for f in checked-$n/*.png; do sips -c 170 1024 --cropOffset 600 0 "$f" --out "out/check$n-$(basename "$f")" >/dev/null 2>&1; done; done
+other() { echo "${TILE/$APP//System/Applications/$1.app}"; }
+put 1; pin; dock; pin "$(other Calculator)" "$TILE" "$(other Chess)"
+defaults write com.apple.dock persistent-others -array "<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>$HOME/Downloads</string><key>_CFURLStringType</key><integer>0</integer></dict></dict><key>tile-type</key><string>directory-tile</string></dict>"
+defaults write com.apple.dock wvous-bl-corner -int 4; defaults write com.apple.dock magnification -bool true; defaults write com.apple.dock orientation left; defaults write com.apple.dock orientation bottom
+dock; put 2; sleep 2; story pinned; wc -l before after; grep -c "file-label" before
 for f in out/*.png; do case "$f" in *-file.png) continue;; esac; echo "BEGIN-PNG $(basename "$f")"; base64 -i "$f" -b 200; echo "END-PNG"; done

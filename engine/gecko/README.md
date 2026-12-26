@@ -49,7 +49,7 @@ build** that has no updater.
 | [0006](patches/0006-start-new-profiles-in-dark-mode.patch) | A new profile starts with Brizo Dark, as if somebody had pressed "Dark" on the Themes page |
 | [0007](patches/0007-do-not-switch-on-firefox-suggest-by-country.patch) | In many countries Firefox switches on suggestions of Mozilla's servers and partners in the address bar. In Brizo they stay off until the user wants them |
 | [0008](patches/0008-leave-out-features-without-a-policy.patch) | Leaves out Firefox Labs, Mozilla's default bookmarks, the commands for feedback to Mozilla, and the tips in the address bar |
-| [0009](patches/0009-show-the-icon-without-a-plate-on-macos-26.patch) | macOS 26 and newer put every icon that isn't a full square on a grey plate. While Brizo runs, the Dock shows only the sailboat (D-028) |
+| [0009](patches/0009-show-only-the-boat-in-the-dock.patch) | While Brizo runs, the Dock shows only the sailboat, without the plate that macOS 26 puts behind every icon that isn't a full square (D-028). After an update with a new icon, the Dock gets a fresh tile: it would keep the old picture for ever (D-033) |
 
 **A build of your own is not a Firefox release.** Without further options Firefox takes it for the
 private build of a Firefox developer: it records extended telemetry in memory (locked, so no policy or
@@ -128,8 +128,8 @@ x64, and only in a build for a channel:
    It then prepares a complete new copy next to the old one, and swaps them at the next start.
 
 [`updates.py`](updates.py) packs, signs and describes an update file, [`mar.py`](mar.py) knows its format, and
-[`prove_update.py`](prove_update.py) lets the real updater judge it. [`publish_update.py`](publish_update.py)
-publishes. No other program touches the key, except `openssl`.
+[`prove_update.py`](prove_update.py) lets the real updater judge it, [`dock_check.py`](dock_check.py) looks at the Dock of a
+Mac afterwards, and [`publish_update.py`](publish_update.py) publishes. No other program touches the key, except `openssl`.
 
 **Good to know**
 - A browser compares the build number **inside its program** with the one in the manifest. Firefox's build on macOS used to

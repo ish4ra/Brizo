@@ -157,6 +157,18 @@ jobs:
           set -- "$NEW_APP" "update/$BRIZO_ARTIFACT_NAME-$PLATFORM.mar" "$PLATFORM"
           if [ -n "$OLD_PACKAGE" ]; then OLD_APP="$(unpack "$OLD_PACKAGE" apps-old)"; set -- "$@" "$OLD_APP"; fi
           python -B engine/gecko/prove_update.py "$@"
+      # Only the screen shows what the Dock made of the new icon.
+      - name: The Dock shows only the boat, also after the update
+        if: runner.os == 'macOS' && env.OLD_PACKAGE
+        run: python -B engine/gecko/dock_check.py "apps-old/$BRIZO_MACOS_APP" "apps-new/$BRIZO_MACOS_APP" dock
+      - if: ${{ !cancelled() && runner.os == 'macOS' && env.OLD_PACKAGE }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pictures-of-the-dock
+          path: dock
+          overwrite: true
+          retention-days: 30
+          if-no-files-found: ignore
 
   publish:
     needs: prove
