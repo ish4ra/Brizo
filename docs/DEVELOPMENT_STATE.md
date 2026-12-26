@@ -5,46 +5,40 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-26 · Task 005 (Brizo 0.1.0-beta.2) is done and waits for the owner's review: [pull request 8](https://github.com/ish4ra/Brizo/pull/8)_
+_Last updated: 2026-12-26 · Task 006 (Brizo 0.1.0-beta.3) is done and waits for the owner's review: [pull request 9](https://github.com/ish4ra/Brizo/pull/9)_
 
 ## Active state
 
 ### Task
-**Task 005: Brizo `0.1.0-beta.2`**, asked for by the owner on 2026-12-25 after `0.1.0-beta.1` was published and
-installed on the owner's M1 Mac.
+**Task 006: Brizo `0.1.0-beta.3`**, asked for by the owner on 2026-12-26 after the first update inside the browser
+(`0.1.0-beta.1` to `0.1.0-beta.2`) on the owner's M1 Mac. The update worked. The notice about an organization and the
+stars are gone, and the Media Grabber and Support Brizo are there. Two faults were left.
 
-Rules for this task: work only on `claude/task-005-brizo-beta-2` (from `main` `f8b6f3a`); never push `main`; open a
-PR and do not merge it; no release, no tag, and do not start **Brizo Beta release**; never touch the signing key; owner
-authorship with no AI co-author trailer (CLAUDE.md §5a).
+Rules for this task: work only on `claude/peaceful-brahmagupta-o508l6` (from `main` `b2d8f4c`); never push `main`; open a
+PR that is ready for review and do not merge it; no release, no tag, and do not start **Brizo Beta release**; never touch
+the signing key; owner authorship with no AI co-author trailer (CLAUDE.md §5a).
 
 | Part | Content | Status |
 | --- | --- | --- |
-| 1 | App icon: only the sailboat, transparent, no plate | **Done** (D-028). macOS 26 and newer put any icon that does not fill Apple's rounded square on a grey plate of their own. Patch 0009 removes it while Brizo runs. Its code was tried in a small app on GitHub's Mac with macOS 26.7.3 (run [51835770135](https://github.com/ish4ra/Brizo/actions/runs/51835770135); the second job there, for macOS 27, never got a machine): only the boat in the Dock, also under a progress bar. While Brizo is closed, the plate stays; only a paid Apple certificate could change that. Still open: the patch in a real build, and macOS 27 |
-| 2 | No sparkle symbols (AI symbols) in the browser, the README or the artwork | **Done** (D-028). Seen in a composed browser. README and artwork never had any |
-| 3 | No "managed by your organization" notice, with all privacy settings and uBlock Origin kept | **Done** (D-027). No notice, policies inactive, every setting has its value. uBlock Origin installs itself from the real addons.mozilla.org: seen on GitHub's Linux, macOS and Windows (part 8). A profile of `0.1.0-beta.1` keeps its bookmarks and its uBlock Origin, and gets all settings |
-| 4 | Support Brizo (Patreon, Ko-fi, GitHub Sponsors): Settings, `.github/FUNDING.yml`, README | **Done**, seen in dark and light. GitHub shows its Sponsor button when the file is on `main` and the owner has ticked **Sponsorships** in the repository's settings |
-| 5 | Media Grabber in the browser: toolbar button, panel, connection to `features/media-grabber/` | **Done** (D-029), and tried in a composed browser on Linux with real aria2, FFmpeg and yt-dlp: a video, a sound, HLS, DASH, a page through yt-dlp, pause, cancel, a second try, a private window, a proxy, missing programs, DRM in playlists and through the browser's decryption interface. Then on GitHub's Linux, macOS and Windows with the programs that the command from Settings installs, on real websites and with 26 public test streams: [test matrix](../features/media-grabber/README.md#test-matrix). That showed three faults, all repaired: packed playlists (gzip and others) counted as damaged, FFmpeg from winget was not found, and newer versions of FFmpeg refused sound without a container. Still open: large video websites such as YouTube |
-| 6 | Chrome extension bridge in the browser: report, suggestion of the Firefox edition, conversion | **Done** (D-030), and tried in a composed browser on Linux. Mozilla's live list answers on GitHub's Linux, macOS and Windows. 308 real packages from npm and Ubuntu made the report fairer; eight of them ran after the conversion ([what was tested](../features/crx-bridge/README.md#what-was-tested)). Still open: packages from the Chrome Web Store itself, and a real Chrome profile |
-| 7 | Version `0.1.0-beta.2`, and a safe update from `0.1.0-beta.1` | **Done.** The release would have stopped after 3 hours, because `mac_package.sh` did not accept the published `0.1.0-beta.1`: fixed and tested. The rehearsals now also update the published Beta (`prove_update.py --rehearsal`). Windows [51869524339](https://github.com/ish4ra/Brizo/actions/runs/51869524339): **passed**. The freshly compiled updater refused five wrong files, and made exactly the new app out of the published `0.1.0-beta.1`. The rehearsal lends the older app the new updater, because its key is a throwaway. So the updaters inside the two published files were read as well (2026-12-26): their version number, channel and certificate fit, and they will accept `0.1.0-beta.2`. macOS [51869522321](https://github.com/ish4ra/Brizo/actions/runs/51869522321): **passed** with the same results on Apple Silicon (at the second attempt; the first got no Mac), and the seal of the app's signature stayed whole |
-| 8 | Tests, smoke test, gate, and a way to try the whole overlay in a real Firefox without a compile | **Done** (D-031). `engine/gecko/compose.sh` puts a running Brizo together without a compile, and the smoke test runs against it (`--composed`). `feature_checks.py` tries the icon, the signs without stars, the Support page, the Media Grabber and the page for Chrome extensions in the running browser, and the gate requires all of them. They fail on `0.1.0-beta.1`, as they should. The new workflow `browser-check.yml` does all of this for every pull request that changes the browser. It was tried on a temporary branch and **accepted** Brizo on Linux ([51867318498](https://github.com/ish4ra/Brizo/actions/runs/51867318498), where the other two jobs still failed) and on macOS and Windows ([51869670585](https://github.com/ish4ra/Brizo/actions/runs/51869670585)). Not covered, because it is compiled: the user agent and the patches of compiled code |
-| 9 | README, roadmap, changelog, decisions, checklist and all other documents up to date | **Done** |
-| 10 | All checks, push, `Validate`, PR, report. Then stop | **Done.** [Pull request 8](https://github.com/ish4ra/Brizo/pull/8) is open and ready for review. The owner merges it |
+| 1 | `0.1.0-beta.2` wants itself again after every restart (macOS) | **Repaired** (D-032). The programs and `application.ini` had different build numbers. Seen with the published files: on GitHub's Mac the published `0.1.0-beta.2` wants its own manifest, on Windows it doesn't (run [51933428018](https://github.com/ish4ra/Brizo/actions/runs/51933428018)). Open: a real build of `0.1.0-beta.3` |
+| 2 | The Dock keeps the dark box of `0.1.0-beta.1` after the update | **Repaired** (D-033), and tried with the published Betas on GitHub's Macs with macOS 26.7.3 and 15.8.3 (runs [51934143306](https://github.com/ish4ra/Brizo/actions/runs/51934143306), [51934552982](https://github.com/ish4ra/Brizo/actions/runs/51934552982), [51935675667](https://github.com/ish4ra/Brizo/actions/runs/51935675667) and [51936321279](https://github.com/ish4ra/Brizo/actions/runs/51936321279); the scripts were temporary and are in the history of the branch, `engine/gecko/mac-icon/`). They show the same fault, and it is gone when the new code of patch 0009 runs inside the published `0.1.0-beta.2`. `dock_check.py` now looks at the Dock before a Beta is published. Open: the patch compiled into a real build. While Brizo is closed, macOS 26 still draws its light plate |
+| 3 | Version `0.1.0-beta.3`, documents, all checks, PR, report. Then stop | **Done.** [Pull request 9](https://github.com/ish4ra/Brizo/pull/9) is open and ready for review. The owner merges it |
 
 ### Verification levels
 **CI-verified** = automated checks passed on a GitHub-hosted runner.
-**Physical-device tests so far: 2, partial, both on the owner's M1 Mac.** 2026-12-23: a test build. 2026-12-25:
-`0.1.0-beta.1` from the Releases page; it installs and runs, and the owner likes the dark ocean-blue look. The rest of
-the [checklist](OWNER_TEST_CHECKLIST.md) is open. Windows PC: not tested. No platform is supported.
+**Physical-device tests so far: 3, partial, all on the owner's M1 Mac.** 2026-12-23: a test build. 2026-12-25:
+`0.1.0-beta.1` from the Releases page; it installs and runs, and the owner likes the dark ocean-blue look. 2026-12-26:
+the update inside the browser to `0.1.0-beta.2`, with the two faults of Task 006. The rest of the [checklist](OWNER_TEST_CHECKLIST.md) is open. Windows PC: not tested. No platform is supported.
 
 ### Repository
 | Item | State |
 | --- | --- |
-| `main` | `f8b6f3a` (PR #7 merged 2026-12-25). Never push to it |
-| Task branch | `claude/task-005-brizo-beta-2` |
-| Release | [`v0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1), a pre-release, from `f8b6f3a` |
+| `main` | `b2d8f4c` (PR #8 merged 2026-12-26). Never push to it |
+| Task branch | `claude/peaceful-brahmagupta-o508l6` |
+| Releases | [`v0.1.0-beta.2`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.2) from `b2d8f4c` and [`v0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1) from `f8b6f3a`, both pre-releases |
 | Branch `updates` | The small files that installed browsers read. Only the release workflow writes to it |
 | Leftover branch | `claude/intelligent-cray-kmwonn` has only temporary tests of Task 005: how macOS draws the icon, the first browser checks, and the Media Grabber with real streams. Nothing from it is needed, and the owner may delete it |
-| Merged and finished branches (kept, do not delete) | `claude/great-gates-umqsa8` (PR #1), `claude/task-002-engine-feasibility` (PR #2), `claude/task-003-gecko-build` (PR #3), `claude/task-003-hero-correction` (PR #4), `claude/task-003-preview-links` (PR #5), `claude/task-003-theme-controls` (PR #6), `claude/task-004-brizo-build-v0` (PR #7) |
+| Merged and finished branches (kept, do not delete) | `claude/great-gates-umqsa8` (PR #1), `claude/task-002-engine-feasibility` (PR #2), `claude/task-003-gecko-build` (PR #3), `claude/task-003-hero-correction` (PR #4), `claude/task-003-preview-links` (PR #5), `claude/task-003-theme-controls` (PR #6), `claude/task-004-brizo-build-v0` (PR #7), `claude/task-005-brizo-beta-2` (PR #8) |
 
 ### Upstream version
 Builds use the Firefox **161.0.1** source (sha256 `6b87d451…947967`). On 2026-12-22 Mozilla's signature on the
@@ -59,14 +53,15 @@ branding and settings fit without a change (checked before Task 005). It needs t
 again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_api.py`, rehearse and build.
 
 ### Continuation steps (exact)
-1. Is the pull request of `claude/task-005-brizo-beta-2` still open? Then answer reviews and repair failing checks on that
-   branch. Commit as the owner identity (CLAUDE.md §5a) and push after every step. If the **Browser check** got no free
-   Mac, use **Re-run failed jobs**. The owner merges.
+1. Is the pull request of `claude/peaceful-brahmagupta-o508l6` still open? Then answer reviews and repair failing checks
+   on that branch. Commit as the owner identity (CLAUDE.md §5a) and push after every step. If the **Browser check** got no
+   free Mac, use **Re-run failed jobs**. The owner merges.
 2. After the merge the owner starts **Actions › Brizo Beta release › Run workflow** on `main`, with `rehearsal` switched
-   **off**. It builds, signs, tries the update over `0.1.0-beta.1`, and publishes (`0.1.0-beta.1` took 3 hours and 19 minutes).
-   Until it has finished, merge nothing that changes `.github/workflows/`: GitHub would refuse to publish.
-3. Then the owner updates the M1 Mac with **Help › Check for Updates** and goes through the
-   [checklist](OWNER_TEST_CHECKLIST.md): sections 6, 3 and 7 first.
+   **off**. It builds, signs, tries the update over `0.1.0-beta.2`, asks the updated browser whether an update is left,
+   and publishes. Until it has finished, merge nothing that changes `.github/workflows/`: GitHub would refuse to publish.
+3. Then the owner updates the M1 Mac with **Help › Check for Updates** and goes through
+   [section 6 of the checklist](OWNER_TEST_CHECKLIST.md#6-updates-only-a-beta): after the restart, no further update, and
+   no dark box in the Dock.
 4. After that: record the results here and in the README (the rows *Releases*, *Tests on real computers* and *Signed
    updates*), and take up what the owner finds.
 
@@ -105,13 +100,40 @@ again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_ap
    owner), so new Firefox hashes can be verified there.
 
 ### Owner decisions pending
-**Now:** merge of the pull request of Task 005, then the release of `0.1.0-beta.2` · **Sponsorships** in the repository's
+**Now:** merge of the pull request of Task 006, then the release of `0.1.0-beta.3` · whether to stop the loop of
+`0.1.0-beta.2` before that, with one changed number on the branch `updates` (`beta/macos-arm64.xml`: `buildID`
+`20261226075707` instead of `20261226081554`) · **Sponsorships** in the repository's
 settings, for GitHub's Sponsor button · the name check (D-023).
 Later: whether HLS `AES-128` with a key that anybody can load stays allowed in the Media Grabber · an API key for Google
 Safe Browsing · trademark and provenance actions · whether to rewrite history to remove the historical Claude contributor
 entry (not recommended, needs explicit approval).
 
 ## History (archived checkpoints — not current instructions)
+
+### Task 005 (complete; PR #8 merged into `main` as `b2d8f4c` on 2026-12-26)
+The owner released [`v0.1.0-beta.2`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.2) on the same day (run
+[51917399426](https://github.com/ish4ra/Brizo/actions/runs/51917399426)). The text below is the state of that task before
+the merge.
+
+**Task 005: Brizo `0.1.0-beta.2`**, asked for by the owner on 2026-12-25 after `0.1.0-beta.1` was published and
+installed on the owner's M1 Mac.
+
+Rules for this task: work only on `claude/task-005-brizo-beta-2` (from `main` `f8b6f3a`); never push `main`; open a
+PR and do not merge it; no release, no tag, and do not start **Brizo Beta release**; never touch the signing key; owner
+authorship with no AI co-author trailer (CLAUDE.md §5a).
+
+| Part | Content | Status |
+| --- | --- | --- |
+| 1 | App icon: only the sailboat, transparent, no plate | **Done** (D-028). macOS 26 and newer put any icon that does not fill Apple's rounded square on a grey plate of their own. Patch 0009 removes it while Brizo runs. Its code was tried in a small app on GitHub's Mac with macOS 26.7.3 (run [51835770135](https://github.com/ish4ra/Brizo/actions/runs/51835770135); the second job there, for macOS 27, never got a machine): only the boat in the Dock, also under a progress bar. While Brizo is closed, the plate stays; only a paid Apple certificate could change that. Still open: the patch in a real build, and macOS 27 |
+| 2 | No sparkle symbols (AI symbols) in the browser, the README or the artwork | **Done** (D-028). Seen in a composed browser. README and artwork never had any |
+| 3 | No "managed by your organization" notice, with all privacy settings and uBlock Origin kept | **Done** (D-027). No notice, policies inactive, every setting has its value. uBlock Origin installs itself from the real addons.mozilla.org: seen on GitHub's Linux, macOS and Windows (part 8). A profile of `0.1.0-beta.1` keeps its bookmarks and its uBlock Origin, and gets all settings |
+| 4 | Support Brizo (Patreon, Ko-fi, GitHub Sponsors): Settings, `.github/FUNDING.yml`, README | **Done**, seen in dark and light. GitHub shows its Sponsor button when the file is on `main` and the owner has ticked **Sponsorships** in the repository's settings |
+| 5 | Media Grabber in the browser: toolbar button, panel, connection to `features/media-grabber/` | **Done** (D-029), and tried in a composed browser on Linux with real aria2, FFmpeg and yt-dlp: a video, a sound, HLS, DASH, a page through yt-dlp, pause, cancel, a second try, a private window, a proxy, missing programs, DRM in playlists and through the browser's decryption interface. Then on GitHub's Linux, macOS and Windows with the programs that the command from Settings installs, on real websites and with 26 public test streams: [test matrix](../features/media-grabber/README.md#test-matrix). That showed three faults, all repaired: packed playlists (gzip and others) counted as damaged, FFmpeg from winget was not found, and newer versions of FFmpeg refused sound without a container. Still open: large video websites such as YouTube |
+| 6 | Chrome extension bridge in the browser: report, suggestion of the Firefox edition, conversion | **Done** (D-030), and tried in a composed browser on Linux. Mozilla's live list answers on GitHub's Linux, macOS and Windows. 308 real packages from npm and Ubuntu made the report fairer; eight of them ran after the conversion ([what was tested](../features/crx-bridge/README.md#what-was-tested)). Still open: packages from the Chrome Web Store itself, and a real Chrome profile |
+| 7 | Version `0.1.0-beta.2`, and a safe update from `0.1.0-beta.1` | **Done.** The release would have stopped after 3 hours, because `mac_package.sh` did not accept the published `0.1.0-beta.1`: fixed and tested. The rehearsals now also update the published Beta (`prove_update.py --rehearsal`). Windows [51869524339](https://github.com/ish4ra/Brizo/actions/runs/51869524339): **passed**. The freshly compiled updater refused five wrong files, and made exactly the new app out of the published `0.1.0-beta.1`. The rehearsal lends the older app the new updater, because its key is a throwaway. So the updaters inside the two published files were read as well (2026-12-26): their version number, channel and certificate fit, and they will accept `0.1.0-beta.2`. macOS [51869522321](https://github.com/ish4ra/Brizo/actions/runs/51869522321): **passed** with the same results on Apple Silicon (at the second attempt; the first got no Mac), and the seal of the app's signature stayed whole |
+| 8 | Tests, smoke test, gate, and a way to try the whole overlay in a real Firefox without a compile | **Done** (D-031). `engine/gecko/compose.sh` puts a running Brizo together without a compile, and the smoke test runs against it (`--composed`). `feature_checks.py` tries the icon, the signs without stars, the Support page, the Media Grabber and the page for Chrome extensions in the running browser, and the gate requires all of them. They fail on `0.1.0-beta.1`, as they should. The new workflow `browser-check.yml` does all of this for every pull request that changes the browser. It was tried on a temporary branch and **accepted** Brizo on Linux ([51867318498](https://github.com/ish4ra/Brizo/actions/runs/51867318498), where the other two jobs still failed) and on macOS and Windows ([51869670585](https://github.com/ish4ra/Brizo/actions/runs/51869670585)). Not covered, because it is compiled: the user agent and the patches of compiled code |
+| 9 | README, roadmap, changelog, decisions, checklist and all other documents up to date | **Done** |
+| 10 | All checks, push, `Validate`, PR, report. Then stop | **Done.** [Pull request 8](https://github.com/ish4ra/Brizo/pull/8) is open and ready for review. The owner merges it |
 
 ### Task 004 (complete; PR #7 merged into `main` as `f8b6f3a` on 2026-12-25)
 The first Beta followed on the same day. The rehearsal [51767218545](https://github.com/ish4ra/Brizo/actions/runs/51767218545)

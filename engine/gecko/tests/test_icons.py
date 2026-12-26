@@ -206,6 +206,56 @@ class Icons(unittest.TestCase):
         self.assertLessEqual({"firefox.icns", "disk.icns", "firefox.ico", "firefox64.ico", "pbmode.ico", "default256.png",
                               "content/about-logo.png", "content/about-logo-private.png", "VisualElements_150.png"}, seen)
 
+    def test_every_pixel_outside_the_boat_is_fully_transparent(self):
+        """The dark box of 0.1.0-beta.1 must not come back. Alpha has to be exactly 0 in the corners, along the edges,
+        and everywhere that the outlines of the three shapes don't touch. This works out for itself which pixels
+        they can touch, and does not ask the code that draws."""
+        def touched(width, height, tall):
+            """{row: columns that a shape may touch}, with half a pixel to spare on every side."""
+            shapes, _ = icons.placed_boat(width / 2, height / 2, tall, max(width, height) <= icons.SMALL)
+            rows = {}
+            for _, points in shapes:
+                for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
+                    for y in range(math.floor(min(ay, by) - 0.5), math.floor(max(ay, by) + 0.5) + 1):
+                        # The part of the line that is in this row or less than half a pixel away from it.
+                        ends = [ax, bx] if ay == by else [
+                            ax + (bx - ax) * min(1, max(0, (edge - ay) / (by - ay))) for edge in (y - 0.5, y + 1.5)]
+                        low, high = rows.setdefault((id(points), y), (width, 0))
+                        rows[id(points), y] = min(low, *ends), max(high, *ends)
+            found = {}
+            for (_, y), (low, high) in rows.items():  # each shape is convex enough to have no gap in a row
+                found.setdefault(y, set()).update(range(math.floor(low - 0.5), math.ceil(high + 0.5)))
+            return found
+        checked, seen = 0, set()
+        for name, kind, rows in self.boats():
+            width, height = len(rows[0]) // 4, len(rows)
+            boat = touched(width, height, (0.5 if "tile" in kind else 7 / 8) * min(width, height))
+            for x, y in ((0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)):
+                self.assertEqual(rows[y][4 * x + 3], 0, f"{name}: corner {x}, {y}")
+            for y, row in enumerate(rows):
+                here = boat.get(y, ())
+                wrong = [x for x, alpha in enumerate(row[3::4]) if alpha and x not in here]
+                self.assertEqual(wrong, [], f"{name}: something behind the boat in row {y}")
+                checked += width - sum(0 <= x < width for x in here)
+            seen.add(name.split(" ")[0])
+        self.assertLessEqual({"firefox.icns", "firefox.ico", "default256.png"}, seen)
+        self.assertGreater(checked, 1_000_000)
+        # The two smallest pictures of an .icns keep their alpha in a part of their own.
+        data = self.files["firefox.icns"]
+        for code, _, size in icons.ICNS_RAW:
+            at = data.index(code.encode()) + 8
+            mask, boat = data[at:at + size * size], touched(size, size, size * 7 / 8)
+            self.assertEqual([(x, y) for y in range(size) for x in range(size) if mask[y * size + x] and x not in boat.get(y, ())], [])
+
+    def test_the_pixel_test_would_notice_a_box(self):
+        """The same test on a faint plate, one step away from invisible."""
+        plate = icons.Picture(64, 64)
+        plate.fill(icons.rectangle(4, 4, 60, 60, 12), icons.DARK, 1 / 255)
+        icons.boat(plate, 56)
+        self.boats = lambda: [("plate", "app", plate.rows)]
+        with self.assertRaisesRegex(AssertionError, "something behind the boat"):
+            self.test_every_pixel_outside_the_boat_is_fully_transparent()
+
     def test_every_system_has_the_same_icon(self):
         self.assertEqual({icons.ICNS_FILES["firefox.icns"], icons.ICO_FILES["firefox.ico"][0], icons.PNG_FILES["default256.png"][0]}, {"app"})
 
@@ -260,12 +310,13 @@ class Icons(unittest.TestCase):
 class NoDependencies(unittest.TestCase):
     def test_build_scripts_use_the_standard_library_only(self):
         own = {"brand", "brizo_pictures", "brizo_theme", "generate_icons", "mar", "own_files", "updates"}
+        # prove_update also uses smoke_test, whose two packages are only imported by functions that it does not call.
         for name in (*sorted(own), "apply-branding", "prove_update"):
             with open(os.path.join(mock.GECKO, name + ".py"), encoding="utf-8") as f:
                 tree = ast.parse(f.read())
             used = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
             used |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-            self.assertLessEqual(used - own, sys.stdlib_module_names, name)
+            self.assertLessEqual(used - own - ({"smoke_test"} if name == "prove_update" else set()), sys.stdlib_module_names, name)
 
 
 if __name__ == "__main__":

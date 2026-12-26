@@ -18,7 +18,7 @@
 | 4 | Privacy engine | Default network and cosmetic blocking, per-site controls | Passes a documented blocking test set | **First version** in the Beta: Gecko's Strict tracking protection and uBlock Origin. Open: a blocking test set, and the question of a native engine |
 | 5 | Extension ecosystem | Firefox add-ons natively, plus a best-effort Chrome `.crx` Compatibility Bridge | Published compatibility matrix of tested extensions | **First version** in `0.1.0-beta.2` ([D-030](DECISIONS.md)): Firefox add-ons natively, and the page `about:chrome-extensions`, which finds the Firefox edition or checks and converts the Chrome package ([bridge](../features/crx-bridge/)). Open: the adapters for missing functions, and a published list of tested extensions |
 | 6 | Media Grabber, "Download Anything" | Detection, queue, HLS/DASH (non-DRM), merge | Documented test matrix | **First version** in `0.1.0-beta.2` ([D-029](DECISIONS.md)): button, panel, qualities, streams without DRM, downloads ([Media Grabber](../features/media-grabber/)), and a [test matrix](../features/media-grabber/README.md#test-matrix) for Linux, macOS and Windows. Open: large video websites, live streams |
-| 7 | Public beta | Windows x64 and Linux x64 builds, signed updates, security review | Owner approval for a public pre-release; name check done ([D-023](DECISIONS.md)) | **Started.** [`0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1) is public since 2026-12-25 for macOS arm64 and Windows x64, with signed updates ([D-026](DECISIONS.md)). `0.1.0-beta.2` is the first update. Open: Linux x64, a security review, the name check |
+| 7 | Public beta | Windows x64 and Linux x64 builds, signed updates, security review | Owner approval for a public pre-release; name check done ([D-023](DECISIONS.md)) | **Started.** [`0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1) is public since 2026-12-25 for macOS arm64 and Windows x64, with signed updates ([D-026](DECISIONS.md)). [`0.1.0-beta.2`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.2) was the first update, and `0.1.0-beta.3` repairs its two faults on macOS (D-032, D-033). Open: Linux x64, a security review, the name check |
 
 Platform order: macOS Apple Silicon → Windows x64 → Linux x64 → remaining targets.
 
@@ -32,8 +32,8 @@ Platform order: macOS Apple Silicon → Windows x64 → Linux x64 → remaining 
   cache has not been measured yet.
 - **Security updates.** Firefox gets new releases about every four weeks, and dot releases in
   between. Brizo must follow them quickly. The Betas still use Firefox 161.0.1, because GitHub's Macs can't build
-  Firefox 162 yet ([details](DEVELOPMENT_STATE.md#upstream-version)). Brizo's updater has not brought an update to
-  anybody yet: the first one is `0.1.0-beta.2`.
+  Firefox 162 yet ([details](DEVELOPMENT_STATE.md#upstream-version)). Brizo's updater brought its first update
+  to the owner's Mac on 2026-12-26.
 - **macOS distribution** without a paid Apple Developer membership means
   ad-hoc signed builds. So macOS warns at the first start, may ask before Brizo updates itself, and puts a light plate
   behind the icon while Brizo is closed ([D-028](DECISIONS.md)).
