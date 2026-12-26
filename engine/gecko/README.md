@@ -6,9 +6,9 @@ stored here: every build downloads it, verifies it, and applies Brizo's changes 
 It began as the Task 003 experiment, which built unmodified Firefox 161.0 on free
 GitHub-hosted runners ([results](../../docs/research/GECKO_BUILD_EXPERIMENT.md)).
 Which builds passed in CI, and what was tried on a real computer, is recorded in
-[DEVELOPMENT_STATE](../../docs/DEVELOPMENT_STATE.md). The first Beta,
-[`0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1), was published on 2026-12-25 for
-testing. There is no stable release.
+[DEVELOPMENT_STATE](../../docs/DEVELOPMENT_STATE.md). The Betas since
+2026-12-25 are on the [Releases page](https://github.com/ish4ra/Brizo/releases), for testing. There is no stable
+release.
 
 ## Names and versions: two files
 
@@ -114,7 +114,7 @@ x64, and only in a build for a channel:
 
 | | `beta` | `stable` |
 | --- | --- | --- |
-| Version in `brand.json` | `0.1.0-beta.2` | `0.1.0` |
+| Version in `brand.json` | `0.1.0-beta.3` | `0.1.0` |
 | Key | [`update/beta.der`](update/README.md) and the matching secret | `update/stable.der`, another key |
 | Name in the signed file | `brizo-beta` | `brizo-stable` |
 | Address | `<repository>/raw/updates/beta/<platform>.xml` | `…/stable/<platform>.xml` |
@@ -132,6 +132,10 @@ x64, and only in a build for a channel:
 publishes. No other program touches the key, except `openssl`.
 
 **Good to know**
+- A browser compares the build number **inside its program** with the one in the manifest. Firefox's build on macOS used to
+  write two different numbers, so `0.1.0-beta.2` wanted itself after every restart. Now the whole build uses one
+  (`MOZ_BUILD_DATE` in `mozconfig.common`), `updates.py` refuses an app with two, and `prove_update.py` asks the updated
+  browser whether it still wants the manifest that will be published (D-032).
 - `UpdateChannel` in the source stays `release`. "beta" would make Firefox switch telemetry on. Only the About
   window names Brizo's channel.
 - Firefox compares only its own version numbers, so the updater of 161.0.1 would accept any other signed file
@@ -141,7 +145,7 @@ publishes. No other program touches the key, except `openssl`.
   Security > App Management before Brizo can replace itself. The updater did its work on GitHub's Macs (Apple
   Silicon and Intel), but they may have that permission already. The question from the first start ("Open
   Anyway") should not come back: the updater removes the download mark before it starts the new version. That
-  is what the source says. No Brizo that somebody uses has updated itself on a Mac yet.
+  is what the source says. On 2026-12-26 the owner's M1 Mac updated itself from `0.1.0-beta.1` to `0.1.0-beta.2`.
 - Firefox's helper for folders that the user cannot change needs an Apple certificate, so such copies have to be
   updated by hand.
 - On Windows, a folder `tobedeleted` with one file stays behind after an update: the old updater, because Windows

@@ -371,3 +371,19 @@ computer. That is how the dark box around the icon, the stars and the notice abo
   rehearsal over the published Beta finds such mistakes in half an hour instead of three.
 - **Firefox's mascot** was still in two places on Windows: an animation that never plays, and the empty PDF file behind
   the question "Open with". Both are gone from the package.
+
+## D-032 · 2026-12-26 · Accepted (within the owner's Task 006): One build number, and a Beta must not want itself
+On the owner's M1 Mac, `0.1.0-beta.2` found itself as an update after every restart, and loaded it again.
+- **Cause:** a Firefox build writes the time of the build into its programs and into `application.ini`. On macOS, the
+  build system makes that number anew at its end, after the programs are linked. So the programs of `0.1.0-beta.2` said
+  `20261226075707`, and `application.ini` said `20261226081554`. The updater's manifest took the number of the file. A
+  running browser knows only the number inside its program, and saw a build that was 19 minutes newer than itself, for
+  ever. Windows has the same number in both places, and so no loop.
+- **Fix:** the source step chooses one number, and every part of the build uses it (`MOZ_BUILD_DATE`, Firefox's own
+  switch for this).
+- **Guards, each of which would have stopped `0.1.0-beta.2`:** `updates.py` compares the numbers inside the programs with
+  the file before it signs anything. The smoke test asks the running browser for its number, and the gate requires the
+  answer. And `prove_update.py` lets the updated browser read the very manifest that will be published, through
+  Firefox's own update check: it must not want it. So that this answer means something, the older version must want the
+  same manifest, and the updated one must still want a build that is one second newer.
+- **Not chosen:** a manifest with the number of the program. It would have hidden the difference instead of removing it.
