@@ -5,8 +5,8 @@ network responses of a tab, refuses everything with DRM, and saves the rest with
 [aria2](https://github.com/aria2/aria2), [FFmpeg](https://ffmpeg.org/) and
 [yt-dlp](https://github.com/yt-dlp/yt-dlp). It needs Python 3.12 or newer and no Python packages.
 
-**Status: part of the browser from `0.1.0-beta.2` on** ([how](#in-the-browser)). Tried with real programs on Linux, not
-yet by a person on a Mac or on Windows.
+**Status: part of the browser from `0.1.0-beta.2` on** ([how](#in-the-browser)). Tried with real programs on Linux, and
+in a short automatic check on GitHub's Macs and Windows computers. No person has used it on a Mac or on Windows yet.
 
 ## Use
 
@@ -127,4 +127,7 @@ to give the same answer.
 The real programs were tried on Linux with a server on the same computer: aria2 1.37.0, FFmpeg 6.1.1 and 9.0.2,
 yt-dlp 2026.12.12 (2026-12-22), and on 2026-12-25 from a composed Brizo: a video, a sound, an HLS and a DASH stream, a
 page through yt-dlp, pause, cancel and a second try, a private window, a proxy, missing programs, and DRM.
-**Not tried yet:** real websites, macOS and Windows.
+
+GitHub's browser check opens a small test page on Linux, macOS and Windows. The Media Grabber counts its media, saves a
+sound, refuses a protected stream, and starts the Python program. **Not tried yet:** real websites, and saving streams on
+macOS and Windows.

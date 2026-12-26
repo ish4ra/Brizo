@@ -220,7 +220,7 @@ class Material(unittest.TestCase):
         website = features.start_website()
         self.addCleanup(website.server_close)
         self.addCleanup(website.shutdown)
-        base = f"http://127.0.0.1:{website.server_port}"
+        base = f"http://127.0.0.1:{website.server_address[1]}"
         for path, (kind, content) in features.SITE.items():
             with urllib.request.urlopen(base + path, timeout=10) as answer:
                 self.assertEqual((answer.headers["Content-Type"], answer.read()), (kind, content), path)

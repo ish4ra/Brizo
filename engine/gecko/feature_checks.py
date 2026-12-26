@@ -26,6 +26,7 @@ import io
 import json
 import os
 import shutil
+import socketserver
 import sys
 import tempfile
 import threading
@@ -302,8 +303,13 @@ class Website(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class Server(socketserver.ThreadingTCPServer):
+    """Python's own HTTPServer also asks the network for its name. On a Mac, the answer can take half a minute."""
+    daemon_threads = True
+
+
 def start_website():
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Website)
+    server = Server(("127.0.0.1", 0), Website)
     threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
     return server
 
@@ -387,7 +393,7 @@ def support_page(m, shoot, names):
 def media_grabber(m, shoot, folder):
     website = start_website()
     try:
-        address = f"http://127.0.0.1:{website.server_port}/"
+        address = f"http://127.0.0.1:{website.server_address[1]}/"
         found = m.chrome_js(script(READ_MEDIA), [address])
         shoot("media-page")
         rows = {row["address"].removeprefix(address): row for row in found["rows"]}
