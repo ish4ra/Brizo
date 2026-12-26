@@ -13,24 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-latest, macos-15]
+        runner: [macos-latest, macos-15, macos-26-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: bash engine/gecko/mac-icon/explore.sh "$RUNNER_TEMP/w"
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: |
-          cd "$RUNNER_TEMP"
-          for n in 1 2; do
-            curl -sSfL -O "https://github.com/ish4ra/Brizo/releases/download/v0.1.0-beta.$n/brizo-0.1.0-beta.$n-gecko161.0.1-windows-x64.zip"
-            mkdir "b$n"; 7z x -y -bso0 -bsp0 "-ob$n" "brizo-0.1.0-beta.$n-gecko161.0.1-windows-x64.zip"
-          done
-          python -B "$GITHUB_WORKSPACE/engine/gecko/mac-icon/live_loop.py" windows-x64 b1/brizo b2/brizo
