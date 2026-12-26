@@ -197,21 +197,6 @@ gh api -X POST repos/ish4ra/Brizo/actions/workflows/gecko-build-macos.yml/dispat
 
 No commit, pull request or merge starts one. `tests/test_workflows.py` fails if that changes.
 
-**Without a compile.** [`compose.sh`](compose.sh) puts a real, running Brizo together in minutes.
-Almost everything that Brizo changes is not compiled. Firefox's own build system makes and packages that part alone, and
-the compiled programs come from Mozilla's Firefox of the same version. Use it to look at a change, and for the
-smoke test (`--composed`). The result has Mozilla's programs inside, so it is never published.
-
-The workflow **Browser check** does this for every pull request that changes the browser, on Linux, macOS and Windows. It
-runs all checks that a real build has to pass, except those of the compiled part. So a mistake shows within minutes, and
-not at the end of a build that takes hours.
-
-```bash
-engine/gecko/fetch-source.sh work && engine/gecko/fetch-official-binary.sh 161.0.1 official
-engine/gecko/prepare-source.sh work/firefox linux-x64
-engine/gecko/compose.sh linux-x64 work/firefox official/firefox composed && composed/brizo/brizo
-```
-
 **Rehearsal.** The macOS and Windows workflows have a `rehearsal` switch. It runs every step except
 the long compile, on the real runners: source, patches, configure, the hand-over of the compiler cache
 from stage 1 to stage 2, packaging, signing, all checks and the acceptance gate. Mozilla's own
@@ -227,6 +212,23 @@ its copy gets the updater of the rehearsal (`prove_update.py --rehearsal`).
 
 GitHub often has no free Mac with Apple Silicon. For a rehearsal, `runner` can therefore be `macos-26-intel`. It has
 the same macOS and Xcode. Only the updater is compiled for Intel instead, and Mozilla's Firefox contains both.
+
+## Browser check
+
+[`compose.sh`](compose.sh) puts a real, running Brizo together in minutes, without a compile (D-031). Almost everything
+that Brizo changes is not compiled. Firefox's own build system makes and packages that part alone, and the compiled
+programs come from Mozilla's Firefox of the same version. Use it to look at a change, and for the smoke test
+(`--composed`). The result has Mozilla's programs inside, so it is never published.
+
+```bash
+engine/gecko/fetch-source.sh work && engine/gecko/fetch-official-binary.sh 161.0.1 official
+engine/gecko/prepare-source.sh work/firefox linux-x64
+engine/gecko/compose.sh linux-x64 work/firefox official/firefox composed && composed/brizo/brizo
+```
+
+The workflow **Browser check** does this for every pull request that changes the browser, on Linux, macOS and Windows. It
+runs all checks that a real build has to pass, except those of the compiled part. So a mistake shows within minutes, and
+not at the end of a build that takes hours. If GitHub had no free Mac, use **Re-run failed jobs**.
 
 ## Making a Beta
 
@@ -249,8 +251,9 @@ If a job fails for a passing reason, **Re-run failed jobs** continues without re
 The most common reason is that GitHub has no free Mac for 15 minutes ("The job was not acquired by Runner"). GitHub
 names "capacity constraints". On 2026-12-22 and 23 it happened to about 7 of 10 Mac jobs, whatever version of macOS
 they asked for. If nothing else went wrong, `try-again.yml` with [`try_again.py`](try_again.py) repeats such jobs by
-itself, up to 20 times. It leaves real failures and runs that somebody stopped alone. GitHub uses it only once it is on
-`main`, so it has not been seen at work there yet. If it doesn't start, use **Re-run failed jobs** by hand.
+itself, up to 20 times. It leaves real failures and runs that somebody stopped alone. On 2026-12-25 it repeated the
+rehearsal of the first Beta twice and its release once, and both then succeeded. If it doesn't start, use **Re-run failed
+jobs** by hand.
 
 Don't change anything in `.github/workflows/` on `main` while a release is running. GitHub lets a workflow
 publish a commit only if its workflow files are the same as those on `main`.

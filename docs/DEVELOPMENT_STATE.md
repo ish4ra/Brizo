@@ -67,8 +67,8 @@ not done. Commit as the owner identity (CLAUDE.md §5a) and push after every ste
   whitelists exactly those files and pins the boat's geometry and colours. Everything else (master,
   exports, icons, reference) stays private in the git-ignored `branding-private/`.
 - Official tagline: **Fast · Private · Lightweight · Open** (D-022).
-- App icons and the logo inside the browser are the sailboat (D-024). Builds draw them from the hero; nothing
-  generated is committed. The builds up to run `51199238783` still have the old placeholders.
+- App icons and the logo inside the browser are the sailboat (D-024), from `0.1.0-beta.2` on without the dark plate
+  (D-028). Builds draw them from the hero; nothing generated is committed.
 - Provenance and trademark are **unresolved** (BRAND_PROVENANCE, D-014). Nothing is cleared.
 - No manual appearance controls (D-019); exactly one automatic, theme-aware hero banner.
 - Private review pages: v1 brand https://claude.ai/artifact/DV8wzGrqYP72w57aH4X7Yr ·
@@ -79,15 +79,16 @@ not done. Commit as the owner identity (CLAUDE.md §5a) and push after every ste
   (`npm run build:hero`).
 
 ### Open blockers
-1. Physical-device tests: only the first start on an M1 Mac. The rest of the checklist and Windows are open.
-2. Name: "BRIZO" Class 9 registration reported (USPTO serial 98131038, not yet verified in TSDR).
-   Mandatory check before any public release (D-023). Logo provenance unknown.
+1. Physical-device tests: only the owner's M1 Mac, and only a part of the checklist. Windows is open.
+2. Name: "BRIZO" Class 9 registration reported (USPTO serial 98131038, not yet verified in TSDR). D-023 asks for this
+   check before a public release. The owner has published the first Beta; a result of the check is not recorded here.
+   Logo provenance unknown.
 3. macOS runners: the hardware of `macos-latest` varies, and GitHub often has no free machine, which ends a job
-   after 15 minutes: about 7 of 10 Mac jobs on 2026-12-22 and 23. GitHub names "capacity constraints". **Re-run failed
-   jobs** tries again, and `try-again.yml` does so by itself as soon as it is on `main`. Its script has repeated real
-   runs when started by hand. An Intel Mac was there within minutes each time, so a rehearsal can use one (`runner`:
-   `macos-26-intel`). If the shortage lasts, Intel Macs could also compile for Apple Silicon; only the tests need the
-   right Mac. Not tried.
+   after 15 minutes: about 7 of 10 Mac jobs on 2026-12-22 and 23. GitHub names "capacity constraints". `try-again.yml`
+   repeats such jobs by itself: on 2026-12-25 twice for the rehearsal of the first Beta and once for its release. For
+   other runs, **Re-run failed jobs** does it. An Intel Mac was there within minutes each time, so a rehearsal can use
+   one (`runner`: `macos-26-intel`). If the shortage lasts, Intel Macs could also compile for Apple Silicon; only the
+   tests need the right Mac. Not tried.
    Handing the compiler cache from stage to stage worked in rehearsals, but no real build has needed it yet: all
    of them finished in the first stage.
 4. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) are not reachable from Claude's
@@ -95,7 +96,7 @@ not done. Commit as the owner identity (CLAUDE.md §5a) and push after every ste
    owner), so new Firefox hashes can be verified there.
 
 ### Owner decisions pending
-**Before the first Beta:** merge of PR #7 · the name check (D-023).
+**Now:** merge of the pull request of Task 005, then the release of `0.1.0-beta.2` · the name check (D-023).
 Later: whether HLS `AES-128` with a key that anybody can load stays
 allowed in the Media Grabber · an API key for Google Safe Browsing · trademark and provenance actions · whether to
 rewrite history to remove the historical Claude contributor entry (not recommended, needs explicit approval).

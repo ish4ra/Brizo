@@ -344,3 +344,22 @@ opens or drops in the add-ons manager.
   itself. The hash and the check of elliptic-curve signatures come from the browser.
 - **Startup:** one small module registers the address and looks at the address of each new page. Everything else loads
   with the page.
+
+## D-031 · 2026-12-26 · Accepted (within the owner's Task 005): A running Brizo without a compile, for every pull request
+A real build takes hours. Until now, a mistake in the interface could show up only after a release, on the owner's
+computer. That is how the dark box around the icon, the stars and the notice about an organization got into a Beta.
+- **`engine/gecko/compose.sh`** lets Firefox's own build system make Brizo's whole interface, and Firefox's own packager
+  put it together, but without a compiler. The compiled programs come from Mozilla's Firefox of the same version, after a
+  check of the signature and the hash. The result starts as Brizo, with its own name and profile.
+- **The workflow "Browser check"** does that on Linux, macOS and Windows for every pull request that changes the browser,
+  and runs the same smoke test and the same gate as a release. It needs no secret, and it publishes nothing.
+- **What it can't show** is everything that needs a compiler: the changes in C++ (the icon without a plate on macOS, the
+  dark first window), the names and the icon in Windows' program file, the user agent, and Brizo's updater. The updater
+  has the rehearsals, and all of it has the real build.
+- **The rehearsals now also update the published Beta.** A rehearsal signs with a key that it has just made, and a
+  published updater refuses that key, as it should. So the older app gets the new updater first. The release itself
+  tries the real updater with the real key over the last Beta, before it publishes anything. That step would have failed
+  for `0.1.0-beta.2`: the script that unpacks a Mac app asked the older version for the files of the new one. A
+  rehearsal over the published Beta finds such mistakes in half an hour instead of three.
+- **Firefox's mascot** was still in two places on Windows: an animation that never plays, and the empty PDF file behind
+  the question "Open with". Both are gone from the package.

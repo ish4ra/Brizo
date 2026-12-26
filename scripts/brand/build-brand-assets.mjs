@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  PALETTE, REPO, TAGLINE, renderPNG, textPath, write, fmt, svgBBox,
+  PALETTE, REPO, STATUS, TAGLINE, renderPNG, textPath, write, fmt, svgBBox,
   encodeICO, encodeICNS, ICNS_TYPES, encodeBMP24,
 } from './lib.mjs';
 
@@ -228,7 +228,7 @@ function socialPreview(theme) {
   const mh = 300, mw = markWidth(mh);
   const wm = wordmark('Brizo', 118, fg, 700);
   const tag = textPath(TAGLINE, { weight: 500, size: 38 });
-  const st = textPath('EARLY DEVELOPMENT  ·  ARCHITECTURE & FOUNDATION', { weight: 600, size: 18, tracking: 1.2 });
+  const st = textPath(STATUS, { weight: 600, size: 18, tracking: 1.2 });
   const left = 150, textX = left + mw + 80;
   const wave = (y, o, c) => `<path d="M0 ${y} C 213 ${y - 26}, 427 ${y + 26}, 640 ${y} S 1067 ${y - 26}, 1280 ${y} V 640 H 0 Z" fill="${c}" fill-opacity="${o}"/>`;
   return svgDoc(W, H, `${wave(560, theme === 'light' ? 0.35 : 0.18, PALETTE.lightSail)}${wave(590, theme === 'light' ? 0.35 : 0.3, PALETTE.primary)}${wave(615, 1, PALETTE.deepOcean)}

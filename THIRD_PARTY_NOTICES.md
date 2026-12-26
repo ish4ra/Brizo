@@ -42,18 +42,19 @@ official branding.
 
 uBlock Origin is not affiliated with Brizo.
 
-## 3. Planned external tools (Media Grabber, Phase 6)
+## 3. Used if they are installed, not bundled (Media Grabber)
 
-These programs are **not** bundled, downloaded or installed today. The core of the
-[Media Grabber](features/media-grabber/) runs them as separate programs if they are
-installed already. If Brizo ships any of them later, each one will be a separate
-executable with its licence text and a source offer.
+Brizo does **not** bundle, download or install these programs. The
+[Media Grabber](features/media-grabber/) runs them as separate programs if the user
+has installed them; Settings › Media Grabber shows how. If Brizo ships any of them
+later, each one will be a separate executable with its licence text and a source offer.
 
-| Tool | Licence | Planned use |
+| Tool | Licence | Use |
 | --- | --- | --- |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense (source). The project's prebuilt PyInstaller binaries are GPL-3.0-or-later | Listing formats and downloading non-DRM media |
 | [FFmpeg](https://ffmpeg.org/) | LGPL-2.1-or-later by default; GPL-2.0-or-later when built with `--enable-gpl` | Merging, remuxing and audio extraction |
-| [aria2](https://github.com/aria2/aria2) | GPL-2.0-or-later, with an OpenSSL linking exception | Multi-connection file downloads |
+| [aria2](https://github.com/aria2/aria2) | GPL-2.0-or-later, with an OpenSSL linking exception | Loading the pieces of streams |
+| [Python](https://www.python.org/) 3.12 or newer | PSF-2.0 | Runs Brizo's own program that directs the other three |
 
 An LGPL build of FFmpeg is preferred (no `--enable-gpl`, no `--enable-nonfree`).
 
@@ -69,7 +70,8 @@ An LGPL build of FFmpeg is preferred (no `--enable-gpl`, no `--enable-nonfree`).
 | `sccache` | see the workflows | Apache-2.0 | CI only: compiler cache |
 
 GitHub Actions and Mozilla's build toolchains (MozillaBuild, clang, Rust) also run
-in CI. They are not redistributed with Brizo.
+in CI, and the browser check runs Mozilla's official Firefox with Brizo's interface.
+They are not redistributed with Brizo.
 
 ## 5. Not covered by Brizo's licence
 
