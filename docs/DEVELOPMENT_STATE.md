@@ -21,8 +21,8 @@ the signing key; owner authorship with no AI co-author trailer (CLAUDE.md §5a).
 | Part | Content | Status |
 | --- | --- | --- |
 | 1 | `0.1.0-beta.2` wants itself again after every restart (macOS) | **Repaired** (D-032). The programs and `application.ini` had different build numbers. Seen with the published files: on GitHub's Mac the published `0.1.0-beta.2` wants its own manifest, on Windows it doesn't (run [51933428018](https://github.com/ish4ra/Brizo/actions/runs/51933428018)). Open: a real build of `0.1.0-beta.3` |
-| 2 | The Dock keeps the dark box of `0.1.0-beta.1` after the update | @ICON@ |
-| 3 | Version `0.1.0-beta.3`, documents, all checks, PR, report. Then stop | @PR@ |
+| 2 | The Dock keeps the dark box of `0.1.0-beta.1` after the update | **Repaired** (D-033), and tried with the published Betas on GitHub's Macs with macOS 26.7.3 and 15.8.3 (runs [51934143306](https://github.com/ish4ra/Brizo/actions/runs/51934143306), [51934552982](https://github.com/ish4ra/Brizo/actions/runs/51934552982), [51935675667](https://github.com/ish4ra/Brizo/actions/runs/51935675667) and [51936321279](https://github.com/ish4ra/Brizo/actions/runs/51936321279); the scripts were temporary and are in the history of the branch, `engine/gecko/mac-icon/`). They show the same fault, and it is gone when the new code of patch 0009 runs inside the published `0.1.0-beta.2`. `dock_check.py` now looks at the Dock before a Beta is published. Open: the patch compiled into a real build. While Brizo is closed, macOS 26 still draws its light plate |
+| 3 | Version `0.1.0-beta.3`, documents, all checks, PR, report. Then stop | All local checks passed |
 
 ### Verification levels
 **CI-verified** = automated checks passed on a GitHub-hosted runner.
