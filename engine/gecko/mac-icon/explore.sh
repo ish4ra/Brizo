@@ -20,6 +20,7 @@ defaults write com.apple.dock persistent-others -array; defaults write com.apple
 defaults write com.apple.dock tilesize -int 100
 
 mkdir m; hdiutil attach -nobrowse -readonly -mountpoint m brizo-0.1.0-beta.1*.dmg >/dev/null; ditto m/Brizo.app "$APP"; hdiutil detach m >/dev/null
+ditto "$APP" b1/Brizo.app
 xattr -dr com.apple.quarantine "$APP"; dock; picture 01-beta1-closed; start 02-beta1-running
 
 update() {  # with the updater of the installed app, in the two steps of the browser
@@ -28,7 +29,7 @@ update() {  # with the updater of the installed app, in the two steps of the bro
   "$u" 3 "$p" "$APP" "$p/Updated.app" first -1; cat patch/0/update.status
   "$u" 3 "$p" "$APP" "$p/Updated.app" first 0/replace; cat patch/0/update.status
 }
-update brizo-0.1.0-beta.2*.mar; ls -ld "$APP"; shasum -a 256 "$APP/Contents/Resources/firefox.icns"
+update brizo-0.1.0-beta.2*.mar; ditto "$APP" b2/Brizo.app; ls -ld "$APP"; shasum -a 256 "$APP/Contents/Resources/firefox.icns"
 sleep 5; picture 03-beta2-closed; start 04-beta2-running; picture 05-beta2-closed-again
 touch "$APP"; dock; picture 06-beta2-touch-killall; start 07-beta2-touch-killall-running
 
@@ -66,4 +67,5 @@ sizes="16 32 128 256 512"; for kind in catalogue composer; do
   defaults delete -g AppleInterfaceStyle; defaults delete -g AppleIconAppearanceTheme; dock; picture "13-$kind-light"
   defaults write -g AppleInterfaceStyle Dark; defaults write -g AppleIconAppearanceTheme RegularDark
 done
+python3 -B "$HERE/live_loop.py" macos-arm64 "$W/b1/Brizo.app" "$W/b2/Brizo.app"
 for f in out/*.png; do echo "BEGIN-PNG $(basename "$f")"; base64 -i "$f" -b 200; echo "END-PNG"; done

@@ -1,9 +1,11 @@
+import calendar
 import json
 import os
 import plistlib
 import re
 import shutil
 import tempfile
+import time
 import unittest
 import unittest.mock
 import xml.etree.ElementTree as ET
@@ -303,6 +305,9 @@ class Overlay(unittest.TestCase):
                            "--disable-updater", "--disable-crashreporter", "--enable-application=browser",
                            "--enable-update-channel=release"):
                 self.assertEqual(options.count(option), 1, option)
+            # One build number, written down before the build starts. Else a Mac build gets several.
+            [number] = re.findall(r'^mk_add_options "export MOZ_BUILD_DATE=(\d{14})"$', text, re.M)
+            self.assertLess(abs(time.time() - calendar.timegm(time.strptime(number, "%Y%m%d%H%M%S"))), 600)
             # It stands for Mozilla's own builds: telemetry upload, terms of use, start at login.
             self.assertNotIn("MOZILLA_OFFICIAL", text)
             self.assertIn("\nexport MOZ_APP_REMOTINGNAME=brizo\n", text)

@@ -33,7 +33,7 @@ def quietly(*argv):
     return status, out.getvalue(), err.getvalue()
 
 
-def fake_app(root, platform, certificate, channel="beta", build=BUILD, **changes):
+def fake_app(root, platform, certificate, channel="beta", build=BUILD, compiled=None, **changes):
     """The few files of a packaged browser that matter for updates."""
     wanted = {**updates.settings(NAMES, channel, platform), **changes}
     mac = platform == "macos-arm64"
@@ -54,9 +54,13 @@ def fake_app(root, platform, certificate, channel="beta", build=BUILD, **changes
         updates.INSIDE[platform]["channels"]: f"\x00{accepted}\x00" if mac else f"[Settings]\nACCEPTED_MAR_CHANNEL_IDS={accepted}\n",
     }
     if mac:
-        files |= {"Contents/Info.plist": "<plist/>", "Contents/MacOS/brizo": "program", "Contents/MacOS/XUL": "library"}
+        files |= {"Contents/Info.plist": "<plist/>"}
     else:
-        files |= {"brizo.exe": "program", "xul.dll": "library", "mozglue.dll": "library"}
+        files |= {"mozglue.dll": "library"}
+    for name in ("program", "library"):
+        # Like the real ones, the library also knows a number that has nothing to do with it.
+        files[updates.INSIDE[platform][name].format(**NAMES)] = \
+            f"{name}\x0020181001000000\x00{compiled or build}\x00more".encode()
     for name, content in files.items():
         mock.write(root, name, content)
         if name.startswith("Contents/MacOS/"):
@@ -231,7 +235,31 @@ class Inspecting(WithKeys):
             self.refused("accepts brizo-stable", platform=platform, MAR_CHANNEL_ID="brizo-beta,brizo-stable")
             self.refused("does not know the key stable.der", platform=platform, trusted=updates.certificates("stable"))
         self.refused("the program is 'Firefox'", PROGRAM="Firefox")
-        self.refused("is not a build number", build="yesterday")
+        self.refused("is not a build number", build="yesterday", compiled="yesterday",
+                     *("is build 20181001000000, but application.ini says yesterday",) * 2)
+
+    def test_an_app_that_would_take_itself_for_a_new_version(self):
+        """The two numbers of 0.1.0-beta.2 for the Mac. It downloaded itself after every start."""
+        real = {"build": "20261226081554", "compiled": "20261226075707"}
+        for platform, program, library in (("macos-arm64", "Contents/MacOS/brizo", "Contents/MacOS/XUL"),
+                                           ("windows-x64", "brizo.exe", "xul.dll")):
+            self.refused(f"{program} is build 20181001000000 or 20261226075707, but application.ini says 20261226081554",
+                         f"{library} is build", "the same update again and again", platform=platform, **real)
+
+    def test_the_numbers_in_a_program(self):
+        for content, numbers in ((b"a\x0020261226075707\x00b", ["20261226075707"]), (b"20261226075707", []),
+                                 (b"120261226075707\x00", []), (b"2026122607570\x00", []), (b"", []),
+                                 ("20261226075707\0".encode("utf-16-le"), []),
+                                 (b"20261226081554\x0020261226075707\x0020261226081554\x00", ["20261226075707", "20261226081554"])):
+            self.assertEqual(updates.build_numbers(content), numbers, content)
+
+    def test_who_wants_an_update(self):
+        text = ('<updates><update type="minor" appVersion="161.0.1" buildID="20261226081554" displayVersion="0.1.0-beta.2">'
+                '<patch type="complete" URL="x" size="1"/></update></updates>')
+        for firefox, build, wants in (("161.0.1", "20261226075707", True), ("161.0.1", "20261226081554", False),
+                                      ("161.0.1", "20261226081555", False), ("161.0", "20270101000000", True),
+                                      ("162.0", "20200101000000", False), ("161.0.2", "20200101000000", False)):
+            self.assertEqual(updates.offered(text, firefox, build), wants, (firefox, build))
 
 
 class CommandLine(WithKeys):
