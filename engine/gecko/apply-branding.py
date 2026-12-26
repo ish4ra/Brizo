@@ -179,6 +179,10 @@ def edits(v):
         # The same page shows a falling star for a round number of blocked trackers.
         "browser/extensions/newtab/content-src/components/Widgets/Privacy/Privacy.jsx": [
             ('  star: "widget-privacy-star.svg",\n', '  star: "widget-privacy-shield-check.svg",\n')],
+        # The button of the Media Grabber belongs to the toolbar, also after "Restore Defaults".
+        "browser/components/customizableui/CustomizableUI.sys.mjs": [
+            ('      "downloads-button",\n      AppConstants.MOZ_DEV_EDITION',
+             '      "media-grabber-button",\n      "downloads-button",\n      AppConstants.MOZ_DEV_EDITION')],
         # Brizo's own pages in Settings.
         "browser/components/preferences/preferences.js": [
             ("});\n\nvar gLastCategory = ", "".join(
