@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-latest, macos-15, macos-26-intel]
+        runner: [macos-latest, macos-15]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:

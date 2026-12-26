@@ -27,9 +27,23 @@ static void act(NSString* c) {
   } else if ([c isEqual:@"nil"]) { NSApp.applicationIconImage = nil; }
   say([c stringByAppendingString:@" done"]);
 }
+// $INSIDE_AT: when to set the image. Every event of the start goes to the log.
+static void at(NSString* event) {
+  static NSMutableSet* seen; if (!seen) seen = [NSMutableSet set];
+  if ([seen containsObject:event]) return;
+  [seen addObject:event];
+  say([NSString stringWithFormat:@"%@: policy=%ld active=%d", event, (long)NSApp.activationPolicy, NSApp.active]);
+  NSString* when = @(getenv("INSIDE_AT") ?: "");
+  if ([when isEqual:event]) act(@"file");
+  if ([when isEqual:[event stringByAppendingString:@"+display"]]) { [NSApp.dockTile display]; say(@"display"); }
+}
 __attribute__((constructor)) static void start(void) {
   if (!getenv("INSIDE") || ![NSProcessInfo.processInfo.processName isEqual:@"brizo"]) return;
   base = @(getenv("INSIDE")); out = fopen([base stringByAppendingString:@".log"].UTF8String, "a");
+  for (NSString* event in @[ NSApplicationWillFinishLaunchingNotification, NSApplicationDidFinishLaunchingNotification,
+       NSApplicationDidBecomeActiveNotification, NSWindowDidBecomeMainNotification ])
+    [NSNotificationCenter.defaultCenter addObserverForName:event object:nil queue:nil
+        usingBlock:^(NSNotification* n) { at([event stringByReplacingOccurrencesOfString:@"Notification" withString:@""]); }];
   dispatch_async(dispatch_get_main_queue(), ^{
     [NSTimer scheduledTimerWithTimeInterval:0.3 repeats:YES block:^(NSTimer* t) {
       NSString* path = [base stringByAppendingString:@".cmd"];

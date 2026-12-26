@@ -22,36 +22,32 @@ pin "$TILE"; defaults write com.apple.dock persistent-others -array; defaults wr
 defaults write com.apple.dock tilesize -int 100
 
 mkdir m; hdiutil attach -nobrowse -readonly -mountpoint m brizo-0.1.0-beta.1*.dmg >/dev/null; ditto m/Brizo.app "$APP"; hdiutil detach m >/dev/null
-xattr -dr com.apple.quarantine "$APP"; dock; picture 01-beta1
-mkdir -p patch/0; cp brizo-0.1.0-beta.2*.mar patch/0/update.mar; echo pending > patch/0/update.status
+xattr -dr com.apple.quarantine "$APP"; ditto "$APP" keep/1.app
+mkdir -p patch/0 keep/2.app; cp brizo-0.1.0-beta.2*.mar patch/0/update.mar; echo pending > patch/0/update.status
 U="$APP/Contents/MacOS/updater.app/Contents/MacOS/org.mozilla.updater"; P="$W/patch/0"
-"$U" 3 "$P" "$APP" "$P/Updated.app" first -1; cat patch/0/update.status
-"$U" 3 "$P" "$APP" "$P/Updated.app" first 0/replace; cat patch/0/update.status
-ditto "$APP" keep/Brizo.app; xattr -l "$APP"; sleep 3; picture 02-beta2
+"$U" 3 "$P" "$APP" "$P/Updated.app" first -1; "$U" 3 "$P" "$APP" "$P/Updated.app" first 0/replace; cat patch/0/update.status
+rmdir keep/2.app; ditto "$APP" keep/2.app
+put() { rm -rf new.app; ditto "keep/$1.app" new.app; mv "$APP" old.app; mv new.app "$APP"; rm -rf old.app; }
+LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+D=/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock
+strings -a $D | grep -i "iconcache\|icon.*cache\|iconchang\|updateicon\|refresh.*icon\|LaunchServices\.\|applicationRegistered" | sort -u | head -40
 
-echo "--- what the Dock keeps"
-defaults read com.apple.dock persistent-apps | cut -c1-200
-find "$CACHE" "$(getconf DARWIN_USER_TEMP_DIR)" ~/Library/Caches \( -iname '*dock*' -o -iname '*icon*' \) -maxdepth 3 -ls 2>/dev/null
-for f in "$CACHE"/com.apple.dock.iconcache*; do [ -f "$f" ] || continue; file "$f"; strings -n 5 "$f" | grep -i -n "brizo\|finder\|16126" | cut -c1-300 | head -20; done
-lsof -p "$(pgrep -x Dock)" 2>/dev/null | grep -i "cache\|icon" | awk '{print $NF}' | sort -u | head
+echo "--- the moment to set the image in the running app"
+codesign --force --deep --sign - keep/2.app 2>&1 | tail -1; put 2; pin "$TILE"; dock
+for at in NSApplicationDidFinishLaunching NSApplicationDidFinishLaunching+display NSApplicationDidBecomeActive NSWindowDidBecomeMain; do
+  echo "$at"; rm -f in.*; open --env "INSIDE=$W/in" --env "INSIDE_AT=$at" --env "DYLD_INSERT_LIBRARIES=$W/inside.dylib" "$APP"; sleep 8
+  picture "1-${at#NS}"; cat in.log; end
+done
 
-echo "--- ways to tell macOS, while Brizo is closed"
-for how in note register noicon; do ./nudge $how "$APP"; sleep 3; picture "03-$how"; done
-codesign --verify --deep --strict --verbose=1 "$APP" 2>&1 | tail -1; dock; picture 04-after-all-killall
-
-echo "--- inside the running app"
-codesign -d --entitlements - --xml "$APP" 2>/dev/null > e.plist; plutil -convert xml1 e.plist
-codesign --force --deep --sign - "$APP" 2>&1 | tail -1
-rm -f in.*; open --env "INSIDE=$W/in" --env "DYLD_INSERT_LIBRARIES=$W/inside.dylib" "$APP"; sleep 8
-tell() { echo "$1" > in.cmd; sleep 2; }
-tell info; picture 05-running; tell file; picture 06-from-file; tell info; tell resource; picture 07-from-resource
-tell nil; picture 08-nil; tell file; picture 09-from-file-again; cat in.log; end; picture 10-closed
-
-echo "--- a new Dock tile, then the Dock's store"
-pin; dock; pin "$TILE"; dock; picture 11-pinned-again
-defaults write -g AppleInterfaceStyle Dark; defaults write -g AppleIconAppearanceTheme RegularDark; dock; picture 12-dark
-defaults delete -g AppleInterfaceStyle; defaults delete -g AppleIconAppearanceTheme; dock; picture 13-light-again
-mkdir -p store; mv "$CACHE"/com.apple.dock.iconcache* store/; ls -l store; dock; picture 14-without-store
-echo "--- never saw beta.1: another name"
-APP="/Applications/Brizo New.app"; ditto keep/Brizo.app "$APP"; pin; dock; open "$APP"; sleep 9; picture 15-new-place-running; end
-for f in out/*.png; do echo "BEGIN-PNG $(basename "$f")"; base64 -i "$f" -b 200; echo "END-PNG"; done
+echo "--- ways to a fresh tile, each after the same old picture"
+for how in moved unregister guid tile store; do
+  put 1; pin; dock; pin "$TILE"; dock; put 2; sleep 2; picture "2-$how-a-before"
+  case $how in
+    moved) mv "$APP" away.app; sleep 4; mv away.app "$APP";;
+    unregister) $LSR -u "$APP"; sleep 3; $LSR -f "$APP";;
+    store) rm -f "$CACHE"/com.apple.dock.iconcache*; killall Dock;;
+    *) ./nudge $how "$APP";;
+  esac
+  sleep 6; picture "2-$how-b-after"; defaults read com.apple.dock persistent-apps | grep "GUID\|URLString\""
+done
+for f in out/*.png; do case "$f" in *-file.png) continue;; esac; echo "BEGIN-PNG $(basename "$f")"; base64 -i "$f" -b 200; echo "END-PNG"; done
