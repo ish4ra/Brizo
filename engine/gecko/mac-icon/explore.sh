@@ -49,4 +49,11 @@ put 1; pin; dock; pin "$TILE"; dock; put 2; sleep 2; story pinned
 echo "--- not pinned, only among the recent apps"
 defaults delete io.github.ish4ra.brizo BrizoIconInDock
 put 1; pin; defaults delete com.apple.dock recent-apps; defaults write com.apple.dock show-recents -bool true; dock; open "$APP"; sleep 7; end; put 2; sleep 1; story recent
+rm -rf "$APP"; ditto keep/2.app keep/3.app; P3=keep/3.app/Contents/Info.plist
+plutil -replace LSEnvironment -json "{\"INSIDE\":\"$W/check.log\",\"DYLD_INSERT_LIBRARIES\":\"$W/inside.dylib\"}" $P3; codesign --force --deep --sign - keep/3.app 2>&1 | tail -1
+defaults delete io.github.ish4ra.brizo BrizoIconInDock
+python3 -B "$HERE/../dock_check.py" keep/1.app keep/2.app checked-2; echo "dock_check with 0.1.0-beta.2: $? (must be 1)"
+defaults delete io.github.ish4ra.brizo BrizoIconInDock; rm -rf "$APP"
+python3 -B "$HERE/../dock_check.py" keep/1.app keep/3.app checked-3; echo "dock_check with the new code: $? (must be 0)"
+for n in 2 3; do for f in checked-$n/*.png; do sips -c 170 1024 --cropOffset 600 0 "$f" --out "out/check$n-$(basename "$f")" >/dev/null 2>&1; done; done
 for f in out/*.png; do case "$f" in *-file.png) continue;; esac; echo "BEGIN-PNG $(basename "$f")"; base64 -i "$f" -b 200; echo "END-PNG"; done
