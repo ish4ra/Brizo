@@ -43,6 +43,7 @@ the [checklist](OWNER_TEST_CHECKLIST.md) is open. Windows PC: not tested. No pla
 | Task branch | `claude/task-005-brizo-beta-2` |
 | Release | [`v0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1), a pre-release, from `f8b6f3a` |
 | Branch `updates` | The small files that installed browsers read. Only the release workflow writes to it |
+| Leftover branch | `claude/intelligent-cray-kmwonn` has only temporary tests of Task 005: how macOS draws the icon, and the first browser checks. Nothing from it is needed, and the owner may delete it |
 | Merged and finished branches (kept, do not delete) | `claude/great-gates-umqsa8` (PR #1), `claude/task-002-engine-feasibility` (PR #2), `claude/task-003-gecko-build` (PR #3), `claude/task-003-hero-correction` (PR #4), `claude/task-003-preview-links` (PR #5), `claude/task-003-theme-controls` (PR #6), `claude/task-004-brizo-build-v0` (PR #7) |
 
 ### Upstream version
