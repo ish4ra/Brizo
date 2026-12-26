@@ -234,7 +234,7 @@ class Compose(Steps):
     # What Firefox's build system does. The list of its packager knows Brizo's files, but not libmozwayland.so.
     MACH = f"""#!/bin/sh
 shift
-echo "mach $*: $(cat "$MOZCONFIG" | tr "\\n" " ")" >> "$TOOL_LOG"
+echo "mach $*: $(cat "$MOZCONFIG" | tr "\\n" " ") packages=$MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE" >> "$TOOL_LOG"
 [ "$*" != "$FAILS" ] || {{ echo "the reason"; exit 1; }}
 cd ../obj
 mkdir -p dist/bin/browser
@@ -281,6 +281,7 @@ esac
         self.assertIn("for tests only", text)
         log = self.read("log")
         self.assertEqual(log.count("--disable-compile-environment"), 4)  # in every step
+        self.assertEqual(log.count("packages=none\n"), 4)
         self.assertIn("--with-app-name=brizo", log)
         for option in ("ccache", "--enable-bootstrap", "--with-macos-sdk", "debug-symbols"):
             self.assertNotIn(option, log)
@@ -321,6 +322,7 @@ esac
         self.assertEqual(code, 0, text)
         self.assertIn(f"{self.path('out/brizo')}/brizo.exe: Brizo", text)
         self.assertEqual(re.findall(r"--\w+-bootstrap\S*", self.read("log")), ["--enable-bootstrap=mozmake"] * 4)
+        self.assertEqual(self.read("log").count("packages=\n"), 4)  # Firefox needs one to fetch its make
         self.assertEqual(self.read("out/brizo/omni.ja"), "pages\n")
         self.assertEqual(self.read("out/brizo/browser/application.ini"), "Name=Brizo\n")
         self.assertEqual(sorted(os.listdir(self.path("out"))), ["brizo", "compose.log"])
