@@ -19,12 +19,16 @@ const PROGRAMS = ["yt-dlp", "ffmpeg", "aria2c", "python"];
  * What installs all four with the usual package manager of the system. On
  * Windows, yt-dlp brings FFmpeg with it.
  */
-const COMMANDS = {
+const INSTALL = {
   macosx: "brew install yt-dlp ffmpeg aria2 python",
   win: "winget install yt-dlp.yt-dlp aria2.aria2 Python.Python.3.14",
   linux: "sudo apt install yt-dlp ffmpeg aria2 python3",
 };
-const command = COMMANDS[AppConstants.platform] ?? COMMANDS.linux;
+/** yt-dlp has to follow the websites. On Linux, packages follow the system. */
+const UPDATE = {
+  macosx: "brew upgrade yt-dlp",
+  win: "winget upgrade yt-dlp.yt-dlp",
+};
 
 let state = null; // what MediaHost.check() has found
 let emitChange = () => {};
@@ -38,7 +42,20 @@ async function check(options) {
 
 const isInstalled = name =>
   !!(name == "python" ? state.python : state.tools[name]);
-const isComplete = () => !!state && PROGRAMS.every(isInstalled);
+
+/** The command that is useful now: {text, command}, or null. */
+function getCommand() {
+  const { platform } = AppConstants;
+  if (!state) {
+    return null;
+  }
+  if (!PROGRAMS.every(isInstalled)) {
+    return { text: `grabber-install-${platform}`, command: INSTALL[platform] };
+  }
+  return platform in UPDATE
+    ? { text: `grabber-update-${platform}`, command: UPDATE[platform] }
+    : null;
+}
 
 Preferences.addAll([{ id: "browser.mediagrabber.enabled", type: "bool" }]);
 Preferences.addSetting({
@@ -79,13 +96,30 @@ Preferences.addSetting({
   }),
 });
 Preferences.addSetting({
-  id: "grabberInstall",
+  id: "grabberCommand",
   deps: ["grabberPrograms"],
-  visible: () => !!state && !isComplete(),
+  visible: () => !!getCommand(),
+  getControlConfig(config) {
+    const { text, command } = getCommand() ?? {};
+    return {
+      ...config,
+      options: command && [
+        { control: "p", l10nId: text },
+        {
+          control: "div",
+          controlAttrs: { class: "grabber-command" },
+          options: [
+            { control: "code", controlAttrs: { ".textContent": command } },
+            { control: "moz-button", l10nId: "grabber-copy" },
+          ],
+        },
+      ],
+    };
+  },
   onUserClick() {
     Cc["@mozilla.org/widget/clipboardhelper;1"]
       .getService(Ci.nsIClipboardHelper)
-      .copyString(command);
+      .copyString(getCommand().command);
   },
 });
 Preferences.addSetting({
@@ -104,21 +138,7 @@ SettingGroupManager.registerGroups({
     headingLevel: 2,
     items: [
       { id: "grabberPrograms", control: "moz-box-group" },
-      {
-        id: "grabberInstall",
-        control: "div",
-        options: [
-          { control: "p", l10nId: `grabber-install-${AppConstants.platform}` },
-          {
-            control: "div",
-            controlAttrs: { class: "grabber-command" },
-            options: [
-              { control: "code", controlAttrs: { ".textContent": command } },
-              { control: "moz-button", l10nId: "grabber-copy" },
-            ],
-          },
-        ],
-      },
+      { id: "grabberCommand", control: "div" },
       { id: "grabberCheck", l10nId: "grabber-check", control: "moz-button" },
     ],
   },

@@ -312,8 +312,10 @@ moved or removed like the others.
   Python tests, and compares every answer. Nothing is saved before both halves have found no DRM.
 - **Helper programs** (yt-dlp, FFmpeg, aria2, Python) are not in the package. They would make it much bigger and bring
   other licences (aria2: GPL), and yt-dlp would need updates of its own, because it has to follow the websites. Settings ›
-  Media Grabber shows what is there and gives one command for the rest. Brizo installs nothing by itself, but finds
-  new programs without a restart.
+  Media Grabber shows what is there, gives one command for the rest, and later one that updates yt-dlp. Brizo installs
+  nothing by itself, but finds new programs without a restart.
+- **Files that play everywhere:** of several versions with the same height, the one in H.264 and AAC comes first, not the
+  one with the highest bit rate. That would often be HEVC or AC-3, which many players can't play.
 - **Downloads are ordinary downloads of the browser**, with its list, its progress button, and the marks that make macOS
   and Windows careful with files from the internet.
 - **Limits on purpose:** no cookies for the helper programs, so nothing that needs a signed-in user. They are not started

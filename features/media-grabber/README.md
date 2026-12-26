@@ -112,8 +112,11 @@ This folder's Python files are packaged as `media-grabber/`, next to the browser
 Python, aria2, FFmpeg and yt-dlp in the `PATH` and where Homebrew, MacPorts, python.org, winget, Scoop and Chocolatey
 put them. On Windows, it also reads the current `PATH` from the registry. winget notes FFmpeg only there, and a
 running program doesn't learn of it. **Settings › Media Grabber** shows what the browser has found, and a command that
-installs the rest. It works without a restart of the browser. Without these programs, single files still work. For
-YouTube, yt-dlp also needs a JavaScript runtime (winget's package brings one along).
+installs the rest. It works without a restart of the browser. Without these programs, single files still work.
+
+yt-dlp has to follow the websites, so it needs updates: `brew upgrade yt-dlp` or `winget upgrade yt-dlp.yt-dlp`. The
+packages of Linux distributions are often too old. For YouTube, yt-dlp also needs a JavaScript runtime (winget's package
+brings one along).
 
 ## Tests
 

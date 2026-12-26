@@ -118,6 +118,10 @@ try:
                 winreg.SetValueEx(key, "Path", 0, winreg.REG_EXPAND_SZ, ";".join([old, *noted]))
                 after = js(CHECK); say("like an ordinary account:", after)
                 expect("Brizo finds them through the registry", bool(after["python"]) and all(after["tools"].values()), "")
+    if "install" in WANT and (update := re.search(rf'  {"win" if WINDOWS else "macosx" if MAC else "none"}: "(\w+ upgrade [^"]+)"', source)):
+        shell = update[1] + (" --accept-source-agreements --accept-package-agreements --disable-interactivity" if WINDOWS else "")
+        done = subprocess.run(shell, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace"); say("Settings says for updates:", update[1], "-> exit", done.returncode)
+        print("\n".join("      | " + l[:200] for l in (done.stdout + done.stderr).splitlines()[-8:] if re.search(r"[A-Za-z]{3}", l)))
     ffmpeg = after["tools"]["ffmpeg"]
     if not ffmpeg: raise SystemExit("there is no FFmpeg")
 
