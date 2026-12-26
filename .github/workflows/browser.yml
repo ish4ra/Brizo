@@ -94,15 +94,15 @@ jobs:
 
       - name: Streams with the real tools
         if: ${{ !cancelled() }}
-        timeout-minutes: 30
+        timeout-minutes: 40
         run: |
           APP="$WORK/composed/$BRIZO_PACKAGE_DIR"
           case "$RUNNER_OS" in
-            Linux) PROGRAM="$APP/$BRIZO_BINARY_NAME" ;;
-            macOS) PROGRAM="$APP/$BRIZO_MACOS_APP/Contents/MacOS/$BRIZO_BINARY_NAME" ;;
-            Windows) PROGRAM="$APP/$BRIZO_WINDOWS_EXE" ;;
+            Linux) PROGRAM="$APP/$BRIZO_BINARY_NAME"; MORE=real ;;
+            macOS) PROGRAM="$APP/$BRIZO_MACOS_APP/Contents/MacOS/$BRIZO_BINARY_NAME"; MORE= ;;
+            Windows) PROGRAM="$APP/$BRIZO_WINDOWS_EXE"; MORE= ;;
           esac
-          python -B src/streams.py "$PROGRAM"
+          python -B src/streams.py "$PROGRAM" install local pause web $MORE
         env:
           PYTHONIOENCODING: utf-8
 

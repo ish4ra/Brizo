@@ -2,6 +2,7 @@
 for mistakes in their grammar. They run in a real browser (smoke_test.py)."""
 import contextlib
 import copy
+import gzip
 import hashlib
 import io
 import json
@@ -50,7 +51,7 @@ class Browser:
             "READ_SUPPORT": {"menu": ["Support Brizo"], "links": [{"href": link, "label": "A"} for link in LINKS], "others": []},
             "READ_MEDIA": {"badge": "2", "toolbar": "nav-bar", "rows": MEDIA},
             "SAVE_MEDIA": {"saved": True, "error": None, "refused": "Protected: This is protected with DRM (FairPlay).", "downloads": 1},
-            "ASK_HELPER": {"python": "/python3", "tools": {}, "downloads": []},
+            "ASK_HELPER": {"python": "/python3", "tools": {}, "downloads": [], "seesNewFolders": True},
             "CHECK_PACKAGE": {"isTaken": True, "address": "about:chrome-extensions?file=1", "error": None, "name": "Test notes",
                               "verdict": {"type": "warning", "heading": "In part"}, "findings": ["chrome.sidePanel"]},
             "CONVERT_PACKAGE": REFUSED,
@@ -146,7 +147,9 @@ class Checks(unittest.TestCase):
             self.assertEqual(self.failed(READ_MEDIA={**good, **change}), ["media_grabber"], change)
         for change in ({"saved": False}, {"content": b"something else"}, {"refused": ""}, {"downloads": 2}):
             self.assertEqual(self.failed(SAVE_MEDIA={**saved, **change}), ["media_grabber"], change)
-        self.assertEqual(self.failed(ASK_HELPER={"python": None, "tools": {}, "downloads": None}), ["media_grabber"])
+        helper = Browser().answers["ASK_HELPER"]
+        for change in ({"python": None, "downloads": None}, {"seesNewFolders": False}):
+            self.assertEqual(self.failed(ASK_HELPER={**helper, **change}), ["media_grabber"], change)
 
     def test_chrome_extensions(self):
         good = Browser().answers["CHECK_PACKAGE"]
@@ -221,9 +224,14 @@ class Material(unittest.TestCase):
         self.addCleanup(website.server_close)
         self.addCleanup(website.shutdown)
         base = f"http://127.0.0.1:{website.server_address[1]}"
+        packed = []
         for path, (kind, content) in features.SITE.items():
             with urllib.request.urlopen(base + path, timeout=10) as answer:
-                self.assertEqual((answer.headers["Content-Type"], answer.read()), (kind, content), path)
+                received = answer.read()
+                if answer.headers["Content-Encoding"] == "gzip":
+                    received, packed = gzip.decompress(received), [*packed, path]
+                self.assertEqual((answer.headers["Content-Type"], received), (kind, content), path)
+        self.assertEqual(packed, ["/film/master.m3u8"], "one playlist packed and one not, as from real servers")
         with self.assertRaises(urllib.error.HTTPError) as error:
             urllib.request.urlopen(base + "/other", timeout=10)
         error.exception.close()

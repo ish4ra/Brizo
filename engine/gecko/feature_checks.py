@@ -20,6 +20,7 @@ with a made-up key. Every result has the names and numbers that it is based on, 
 """
 import base64
 import functools
+import gzip
 import hashlib
 import http.server
 import io
@@ -191,10 +192,16 @@ SAVE_MEDIA = """
 # The program that saves streams needs Python, which this test runs with.
 ASK_HELPER = """
   const {MediaHost} = load(`${OWN}media/MediaHost.sys.mjs`);
+  // Somebody installs a program while the browser runs: only Windows' own list has its folder then.
+  const known = Services.env.get("PATH");
+  Services.env.set("PATH", "");
+  const {path} = await MediaHost.check({again: true});
+  Services.env.set("PATH", known);
+  const seesNewFolders = Services.appinfo.OS != "WINNT" || /\\\\system32(;|$)/i.test(path);
   const {python, tools} = await MediaHost.check({again: true});
   const {downloads} = await MediaHost.ask("status");
   await MediaHost.close();
-  return {python, tools, downloads};
+  return {python, tools, downloads, seesNewFolders};
 """
 
 CHECK_PACKAGE = """
@@ -287,6 +294,7 @@ piece.ts
 PLAYLIST = "application/vnd.apple.mpegurl"
 SITE = {"/": ("text/html; charset=utf-8", PAGE.encode()), "/sound.wav": ("audio/wav", sound()),
         "/film/master.m3u8": (PLAYLIST, FILM.encode()), "/protected/master.m3u8": (PLAYLIST, PROTECTED.encode())}
+COMPRESSED = {"/film/master.m3u8"}  # the way that many servers send texts
 
 
 class Website(http.server.BaseHTTPRequestHandler):
@@ -295,6 +303,9 @@ class Website(http.server.BaseHTTPRequestHandler):
         self.send_response(200 if kind else 404)
         if kind:
             self.send_header("Content-Type", kind)
+        if self.path in COMPRESSED:
+            content = gzip.compress(content)
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(content)))
         self.end_headers()
         self.wfile.write(content)
@@ -421,6 +432,8 @@ def media_grabber(m, shoot, folder):
     helper = m.chrome_js(script(ASK_HELPER))
     if helper["downloads"] != []:
         problems.append(f"the program for streams gave a wrong answer: {helper['downloads']}")
+    if not helper["seesNewFolders"]:
+        problems.append("programs that are installed while the browser runs are not found")
     return problems, (f"badge {found['badge']}, {', '.join(rows)}; saved {os.path.basename(result['path'])}; refused: "
                       f"{result['refused']}; the program for streams runs with {helper['python']}")
 

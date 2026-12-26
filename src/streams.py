@@ -64,8 +64,8 @@ OPEN = """openTab(arguments[0]); await sleep(arguments[1]); const panel = docume
 ROWS = """return shown(document.getElementById("media-grabber-panel"), ".media-row").map(r => [words(r.querySelector(".media-name")), words(r.querySelector(".media-details")),
   [...r.querySelectorAll("menulist")].map(l => l.label + " of " + [...l.querySelectorAll("menuitem")].map(i => i.label)).join(" / "), words(r.querySelector(".media-note")), shown(r, "moz-button").map(b => b.label || b.tooltipText || b.title || "").join(",")].filter(t => t).join(" | "));"""
 FIND = """const [name, button, quality] = arguments; const r = await until(() => shown(document.getElementById("media-grabber-panel"), ".media-row").find(r => (r.title || "").includes(name) || words(r.querySelector(".media-name")).includes(name)), 15); if (!r) return "no row for " + name;
-  if (quality) { const list = r.querySelector("menulist"); const items = [...list.querySelectorAll("menuitem")]; const item = quality == "lowest" ? items.findLast(i => /^\\d+p/.test(i.label)) : items.find(i => i.label.includes(quality)); if (!item) return "no quality " + quality; list.selectedItem = item; await sleep(300); }
-  const b = await until(() => shown(r, "moz-button").find(b => (b.label || b.tooltipText || b.title || "").includes(button)), 15); if (!b) return "no button " + button; b.click(); await sleep(400); return "clicked " + button + (quality ? ", " + r.querySelector("menulist").label : "");"""
+  if (quality) { const list = r.querySelector("menulist"); const items = [...(list?.querySelectorAll("menuitem") ?? [])]; const item = quality == "lowest" ? items.findLast(i => /^\\d+p/.test(i.label)) ?? items[0] ?? {label: ""} : items.find(i => i.label.includes(quality)); if (!item) return "no quality " + quality; if (item.label) list.selectedItem = item; await sleep(300); }
+  const b = await until(() => shown(r, "moz-button").find(b => (b.label || b.tooltipText || b.title || "").includes(button)), 15); if (!b) return "no button " + button; b.click(); await sleep(400); return "clicked " + button + (quality ? ", " + (r.querySelector("menulist")?.label ?? "the only quality") : "");"""
 LIST = """const {MediaDownloads} = load(`${OWN}media/MediaDownloads.sys.mjs`); return MediaDownloads.list(false).map(d => ({name: PathUtils.filename(d.target.path), stopped: d.stopped, ok: d.succeeded, error: d.error ? String(d.error.message || d.error) : "", problem: d.problem?.id || "", bytes: d.currentBytes, progress: d.progress}));"""
 def rows():
     for r in js(ROWS): say("      ", r[:230])
@@ -83,7 +83,7 @@ def look(name, ffmpeg):
     return " ".join(re.findall(r"Duration: [\d:.]+|(?:Video|Audio): \w+|\b\d{3,4}x\d{3,4}\b", text))
 def newest(seconds, what, ffmpeg, wanted):
     global known
-    found = finished(seconds, known); known = len(found); d = found[0] if found else {}
+    found = finished(seconds, known); d = found[0] if len(found) > known else {}; known = len(found)
     seen = look(d["name"], ffmpeg) if d.get("ok") else ""
     expect(what, bool(d.get("ok")) and all(w in seen for w in wanted), f"{ {k: v for k, v in d.items() if v} } {seen}")
 known = 0
@@ -161,6 +161,27 @@ try:
             say("== Wikimedia Commons through yt-dlp", js(OPEN, url, 6000)); rows(); click("Something", "Look"); time.sleep(25); rows()
             r = [r for r in js(ROWS) if "Temperaturkurve" in r]; click("Temperaturkurve", "Save", "lowest" if any("p of" in x or "of" in x for x in r) else ""); newest(180, "Wikimedia Commons through yt-dlp", ffmpeg, ("Video", "Audio"))
         except Exception as e: expect("Wikimedia Commons", False, repr(e)[:300])
+    if "real" in WANT:
+        with open(os.path.join(SITE, "real.html"), "w", encoding="utf-8") as f: f.write(page("Real stream", "<script>fetch(decodeURIComponent(location.search.slice(1))).then(r => r.text(), e => e)</script>"))
+        A, G, D = "https://devstreaming-cdn.apple.com/videos/streaming/examples/", "https://storage.googleapis.com/shaka-demo-assets/", "https://dash.akamaized.net/"
+        for url in (A + "img_bipbop_adv_example_fmp4/master.m3u8", A + "img_bipbop_adv_example_ts/master.m3u8", A + "bipbop_4x3/bipbop_4x3_variant.m3u8", A + "bipbop_16x9/bipbop_16x9_variant.m3u8",
+                    A + "bipbop_adv_example_hevc/master.m3u8", G + "angel-one-hls/hls.m3u8", "https://playertest.longtailvideo.com/adaptive/oceans_aes/oceans_aes.m3u8", "https://cdn.theoplayer.com/video/elephants-dream/playlist.m3u8",
+                    "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8", "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+                    "https://cdn.bitmovin.com/content/assets/art-of-motion-dash-hls-progressive/m3u8s/f08e80da-bf1d-4e3d-8899-f0f6155f6efa.m3u8", "https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8",
+                    D + "akamai/bbb_30fps/bbb_30fps.mpd", D + "envivio/EnvivioDash3/manifest.mpd", D + "dash264/TestCases/1a/netflix/exMPD_BIP_TC1.mpd", D + "dash264/TestCases/2c/qualcomm/1/MultiResMPEG2.mpd", D + "dash264/TestCases/5b/nomor/6.mpd",
+                    G + "angel-one/dash.mpd", G + "angel-one-widevine/dash.mpd", "https://media.axprod.net/TestVectors/v7-Clear/Manifest_1080p.mpd", "https://media.axprod.net/TestVectors/v7-MultiDRM-SingleKey/Manifest_1080p.mpd",
+                    "https://rdmedia.bbc.co.uk/testcard/vod/manifests/avc-ctv-stereo-en.mpd", "https://livesim2.dashif.org/livesim2/testpic_2s/Manifest.mpd",
+                    "https://cdn.bitmovin.com/content/assets/art-of-motion-dash-hls-progressive/mpds/f08e80da-bf1d-4e3d-8899-f0f6155f6efa.mpd", "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.mpd",
+                    "https://ftp.itec.aau.at/datasets/DASHDataset2014/BigBuckBunny/4sec/BigBuckBunny_4s_simple_2014_05_09.mpd"):
+            try:
+                badge = js(OPEN, base + "real.html?" + url, 3500); found = [r for r in js(ROWS) if "Real stream" in r]; say("==", url.split("/")[2], "/".join(url.split("/")[-2:]), "; badge", badge); [say("      ", r[:300]) for r in found]
+                if not found or not found[0].endswith("Save"): say("   not offered"); continue
+                if click(url, "Save", "lowest"): newest(200, "/".join(url.split("/")[-2:]), ffmpeg, ("Duration",))
+                if js(LIST) and not js(LIST)[0]["stopped"]: say("   too slow, cancelled:", js(LIST)[0]); js("""const {MediaDownloads} = load(`${OWN}media/MediaDownloads.sys.mjs`); await MediaDownloads.remove(MediaDownloads.list(false)[0]); await sleep(1500)"""); known = len(js(LIST))
+                last = (js(LIST) or [{}])[0]
+                if last.get("problem"): say("   what the panel says:", [r[:260] for r in js(ROWS)][2:3], js("""return Services.console.getMessageArray().map(String).filter(t => /additions\\/|Media Grabber|media-grabber/.test(t)).slice(-2).map(t => t.slice(0, 400))"""))
+                for f in files(): os.remove(os.path.join(down, f))
+            except Exception as e: expect(url, False, repr(e)[:300])
     say("files", files()); say("messages:", js("""const own = Services.console.getMessageArray().map(String).filter(t => /additions\\/|Media Grabber/.test(t)); return own.slice(-12)"""))
 finally:
     m.quit("eForceQuit"); browser.stop(wait=20); time.sleep(1)

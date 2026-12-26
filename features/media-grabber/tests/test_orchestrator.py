@@ -251,6 +251,7 @@ class Arguments(Case):
             if name == "aria2c":
                 self.assertLessEqual({"--check-certificate=true", "--no-conf=true", "--no-netrc=true", "--follow-torrent=false",
                                       "--follow-metalink=false"}, set(arguments))
+                self.assertIn("--http-accept-gzip=true", arguments, "or packed files stay packed")
             elif name == "yt-dlp":
                 self.assertEqual(("--ignore-config", "--no-plugin-dirs", "--no-remote-components"), tuple(arguments[:3]))
 
