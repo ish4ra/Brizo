@@ -29,6 +29,10 @@ export const PRIMARY_COLORS = [PALETTE.lightSail, PALETTE.primary, PALETTE.deepO
 // and the validator read it from here, so it can never drift between assets.
 export const TAGLINE = 'Fast \u00B7 Private \u00B7 Lightweight \u00B7 Open';
 
+// Where the project stands, below the tagline. Change it together with the badges, the cards and the
+// roadmap in build-readme-assets.mjs, and with the README.
+export const STATUS = 'EARLY DEVELOPMENT  \u00B7  PUBLIC BETA';
+
 // ---------------------------------------------------------------------------
 // Fonts — Inter (SIL OFL 1.1) via @fontsource/inter. Text is converted to
 // outlined paths so GitHub / any viewer renders it identically without

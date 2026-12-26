@@ -195,6 +195,8 @@ def notes(values, channel, files):
     return "\n".join([
         f"{name} {values['BRAND_VERSION']} is {what}. It is built from Firefox {firefox}.",
         "",
+        f"[What is new in this version]({values['REPOSITORY_URL']}/blob/v{values['BRAND_VERSION']}/CHANGELOG.md)",
+        "",
         "**Download**",
         f"- Mac with Apple silicon: the file that ends with `macos-arm64.dmg`. Open it and drag {name} to Applications.",
         "- Windows 10 or 11, 64-bit: the file that ends with `windows-x64.zip`. Unpack it, then start "

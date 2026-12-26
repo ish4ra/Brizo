@@ -1,0 +1,257 @@
+{
+  "apis": [
+    {
+      "names": ["sidePanel"],
+      "support": "shimmable",
+      "effect": "The extension controls its side panel in a way that the browser's sidebar doesn't understand yet.",
+      "plan": "setOptions({path}) -> sidebarAction.setPanel(); getOptions() -> sidebarAction.getPanel(); open() -> sidebarAction.open(); close() -> sidebarAction.close(); setPanelBehavior({openPanelOnActionClick}) -> action.onClicked with sidebarAction.toggle()"
+    },
+    {
+      "names": ["declarativeContent"],
+      "support": "shimmable",
+      "effect": "The toolbar button doesn't switch itself on and off from page to page.",
+      "plan": "check the rules in tabs.onUpdated and call action.enable() or action.disable()"
+    },
+    {
+      "names": ["tts"],
+      "support": "shimmable",
+      "effect": "Nothing is read aloud.",
+      "plan": "speak(), stop() and getVoices() -> speechSynthesis of the web platform"
+    },
+    {
+      "names": ["dom"],
+      "support": "shimmable",
+      "effect": "Content inside some page components isn't found.",
+      "plan": "openOrClosedShadowRoot(element) -> element.openOrClosedShadowRoot"
+    },
+    {
+      "names": ["proxy", "proxy.settings"],
+      "support": "shimmable",
+      "effect": "The proxy isn't switched, because this browser describes proxy settings differently.",
+      "plan": "translate ProxyConfig (mode, rules, pacScript) to Gecko's proxyType, http, ssl, socks and autoConfigUrl; onProxyError -> onError"
+    },
+    {
+      "names": ["notifications.update"],
+      "support": "shimmable",
+      "effect": "Notifications aren't updated.",
+      "plan": "notifications.create() with the same ID replaces a notification"
+    },
+    {
+      "names": ["notifications.getPermissionLevel"],
+      "support": "shimmable",
+      "effect": "A check for the notification permission fails.",
+      "plan": "always answer \"granted\""
+    },
+    {
+      "names": ["storage.session.setAccessLevel"],
+      "support": "shimmable",
+      "effect": "Scripts in web pages can't read the extension's session data.",
+      "plan": "answer the content scripts through runtime.sendMessage()"
+    },
+    {
+      "names": ["background"],
+      "support": "caveat",
+      "effect": "The extension stops when the browser is closed. In Chrome it may keep running."
+    },
+    {
+      "names": ["downloads.ui", "downloads.setShelfEnabled", "downloads.setUiOptions"],
+      "support": "caveat",
+      "effect": "The browser's own list of downloads stays visible."
+    },
+    {
+      "names": ["favicon"],
+      "support": "caveat",
+      "effect": "Website icons may be missing in the extension."
+    },
+    {
+      "names": ["identity.launchWebAuthFlow", "identity.getRedirectURL"],
+      "support": "caveat",
+      "effect": "Signing in may fail, because the sign-in service has to return to another address in this browser."
+    },
+    {
+      "names": ["identity"],
+      "support": "unsupported",
+      "effect": "Signing in with the Google account of the browser doesn't work."
+    },
+    {
+      "names": ["identity.email"],
+      "support": "unsupported",
+      "effect": "The extension can't see the e-mail address of a Google account."
+    },
+    {
+      "names": ["gcm", "instanceID"],
+      "support": "unsupported",
+      "effect": "Messages that are sent through Google's servers don't arrive."
+    },
+    {
+      "names": ["webstore", "webstorePrivate"],
+      "support": "unsupported",
+      "effect": "The Chrome Web Store can't be controlled."
+    },
+    {
+      "names": ["debugger"],
+      "support": "unsupported",
+      "effect": "The extension can't control tabs through Chrome's debugger."
+    },
+    {
+      "names": ["offscreen"],
+      "support": "unsupported",
+      "effect": "Work that the extension does in a hidden page fails, such as playing sound or reading the clipboard."
+    },
+    {
+      "names": ["tabCapture"],
+      "support": "unsupported",
+      "effect": "Sound and video of a tab can't be recorded."
+    },
+    {
+      "names": ["desktopCapture"],
+      "support": "unsupported",
+      "effect": "The screen can't be recorded."
+    },
+    {
+      "names": ["pageCapture"],
+      "support": "unsupported",
+      "effect": "Pages can't be saved as MHTML files."
+    },
+    {
+      "names": ["contentSettings"],
+      "support": "unsupported",
+      "effect": "Website settings such as cookies or JavaScript can't be changed."
+    },
+    {
+      "names": ["fontSettings"],
+      "support": "unsupported",
+      "effect": "The browser's fonts can't be changed."
+    },
+    {
+      "names": ["readingList"],
+      "support": "unsupported",
+      "effect": "The reading list can't be used."
+    },
+    {
+      "names": ["ttsEngine"],
+      "support": "unsupported",
+      "effect": "The extension can't offer voices for reading aloud."
+    },
+    {
+      "names": ["power"],
+      "support": "unsupported",
+      "effect": "The computer can't be kept awake."
+    },
+    {
+      "names": ["system"],
+      "support": "unsupported",
+      "effect": "Information about the processor, memory, displays or disks is missing."
+    },
+    {
+      "names": ["processes"],
+      "support": "unsupported",
+      "effect": "Information about the browser's processes is missing."
+    },
+    {
+      "names": ["printerProvider"],
+      "support": "unsupported",
+      "effect": "The extension can't offer printers."
+    },
+    {
+      "names": ["webAuthenticationProxy"],
+      "support": "unsupported",
+      "effect": "Security keys can't be used through a remote desktop."
+    },
+    {
+      "names": ["devtools.recorder"],
+      "support": "unsupported",
+      "effect": "The extension can't extend Chrome's Recorder panel."
+    },
+    {
+      "names": ["devtools.performance"],
+      "support": "unsupported",
+      "effect": "The extension can't extend Chrome's Performance panel."
+    },
+    {
+      "names": ["experimental"],
+      "support": "unsupported",
+      "effect": "Chrome's experimental extension functions are missing."
+    },
+    {
+      "names": ["enterprise"],
+      "support": "unsupported",
+      "effect": "It only works on devices that a company manages with Chrome."
+    },
+    {
+      "names": [
+        "accessibilityFeatures", "audio", "certificateProvider", "documentScan", "fileBrowserHandler",
+        "fileSystemProvider", "input", "login", "loginState", "networking", "platformKeys", "printing",
+        "printingMetrics", "systemLog", "virtualKeyboard", "vpnProvider", "wallpaper"
+      ],
+      "support": "unsupported",
+      "effect": "It only exists on ChromeOS devices."
+    },
+    {
+      "names": [
+        "app", "bluetooth", "bluetoothLowEnergy", "bluetoothSocket", "fileSystem", "hid", "mdns",
+        "mediaGalleries", "serial", "socket", "sockets", "syncFileSystem", "usb"
+      ],
+      "support": "unsupported",
+      "effect": "It was made for Chrome Apps, which Chrome has given up as well."
+    }
+  ],
+  "manifest": {
+    "same": [
+      "default_locale", "description", "devtools_page", "homepage_url", "manifest_version", "name",
+      "omnibox", "options_page", "short_name", "version"
+    ],
+    "meaningless": [
+      "converted_from_user_script", "current_locale", "differential_fingerprint", "key", "offline_enabled",
+      "platforms", "requirements", "update_url", "version_name"
+    ],
+    "lost": [
+      {
+        "names": ["automation"],
+        "support": "unsupported",
+        "effect": "The extension can't operate pages through accessibility functions."
+      },
+      {
+        "names": ["event_rules"],
+        "like": "declarativeContent"
+      },
+      {
+        "names": ["file_handlers"],
+        "support": "unsupported",
+        "effect": "Files can't be opened with the extension."
+      },
+      {
+        "names": ["import"],
+        "support": "unsupported",
+        "effect": "The extension needs another package (a shared module), which this browser can't load."
+      },
+      {
+        "names": ["nacl_modules"],
+        "support": "unsupported",
+        "effect": "Native Client programs don't run. Chrome has given them up as well."
+      },
+      {
+        "names": ["storage"],
+        "support": "caveat",
+        "effect": "Settings that a company sets for the extension aren't read."
+      },
+      {
+        "names": ["trial_tokens"],
+        "support": "caveat",
+        "effect": "Experimental web functions that the extension registered for in Chrome may be missing."
+      },
+      {
+        "names": ["tts_engine"],
+        "like": "ttsEngine"
+      },
+      {
+        "names": [
+          "chromeos_system_extension", "file_browser_handlers", "file_system_provider_capabilities",
+          "input_components"
+        ],
+        "support": "unsupported",
+        "effect": "It only exists on ChromeOS devices."
+      }
+    ]
+  }
+}

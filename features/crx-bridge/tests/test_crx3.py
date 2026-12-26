@@ -180,7 +180,7 @@ class ArchiveTest(unittest.TestCase):
         for name in ("../evil.js", "a/../../evil.js", "a/..", "..", ".", "./a.js", "/etc/passwd", "//server/share",
                      "a//b", "C:/evil.js", "C:evil.js", "..\\evil.js", "a\\..\\..\\evil.js", "\\\\server\\share",
                      ".. /evil.js", "... /x", "a./b", "a /b", "file ", "file.js:stream", "con", "aux.js", "a/NUL.txt",
-                     "com1", "a\nb", "a\x7fb", "../folder/"):
+                     "com1", "a\nb", "a\x7fb", "a\x85b", "../folder/"):
             with self.subTest(name):
                 self.assert_refused([("manifest.json", "{}"), (zipfile.ZipInfo(name), "x")])
 
@@ -189,6 +189,20 @@ class ArchiveTest(unittest.TestCase):
                  ".hidden/file", "a..b.js", "x/y/z"]
         archive = crx3.load(make_crx([(name, name) for name in names])).archive
         self.assertEqual(names, list(archive))
+
+    def test_names_are_always_utf_8(self):
+        """Chrome reads them like that, whatever the archive says about them."""
+        archive = bytearray(make_zip({"ä.js": "x"}))
+        for offset in (6, archive.index(b"PK\1\2") + 8):
+            self.assertEqual(8, archive[offset + 1] & 8, "marked as UTF-8")
+            archive[offset + 1] &= ~8
+        package = crx3.load(make_crx({}, archive=bytes(archive)))
+        self.assertEqual({"ä.js": b"x"}, dict(package.archive))
+        self.assert_refused_archive(bytes(archive).replace("ä".encode(), b"\xe4\xe4"), crx3.CrxError)
+
+    def test_names_in_messages_cannot_pretend_to_be_text(self):
+        self.assertEqual('"a b.js"', crx3.quoted("a b.js"))
+        self.assertEqual(r'"ä\"\\\n\u0007\u007f\u0085"', crx3.quoted('ä"\\\n\a\x7f\x85'))
 
     def test_a_zero_byte_cannot_hide_the_real_name(self):
         """Python cuts such a name off, so "ok.js" + zero byte + "/../../evil" would look harmless."""
@@ -219,6 +233,15 @@ class ArchiveTest(unittest.TestCase):
         with mock.patch.object(crx3, "MAX_FILES", 1), self.assertRaises(crx3.UnsafeArchiveError):
             crx3.load(make_crx({"a": "", "b": ""}))
 
+    def test_a_huge_file_is_not_loaded_into_memory(self):
+        archive = crx3.load(make_crx({"big.js": bytes(1000), "a.js": "x"})).archive
+        with mock.patch.object(crx3, "MAX_READ_SIZE", 999):
+            self.assertEqual(b"x", archive["a.js"])
+            with self.assertRaisesRegex(crx3.CrxError, 'too large to be checked: "big.js"'):
+                archive["big.js"]
+            archive.copy("big.js", target := io.BytesIO())
+        self.assertEqual(1000, len(target.getvalue()), "but it still gets into the converted package")
+
     def test_encrypted_and_unusual_entries_are_refused(self):
         archive = bytearray(make_zip({"a": "b"}))
         for offset in (6, archive.index(b"PK\1\2") + 8):
@@ -232,12 +255,15 @@ class ArchiveTest(unittest.TestCase):
 
     def test_a_damaged_file_is_reported(self):
         archive = make_zip({"a": "hello world, hello world"})
-        checksum = archive.index(b"PK\1\2") + 16
-        broken = bytearray(archive)
-        broken[checksum] ^= 1
-        package = crx3.load(make_crx({}, archive=bytes(broken)))
-        with self.assertRaisesRegex(crx3.CrxError, "damaged: 'a'"):
-            package.archive["a"]
+        contents = archive.index(b"PK\1\2")
+        # The checksum, the size, the name in front of the file itself, and its position
+        for position, value in ((contents + 16, None), (contents + 24, 1), (30, 0xE4), (contents + 45, 0xFF)):
+            with self.subTest(position):
+                broken = bytearray(archive)
+                broken[position] = broken[position] ^ 1 if value is None else value
+                package = crx3.load(make_crx({}, archive=bytes(broken)))
+                with self.assertRaisesRegex(crx3.CrxError, 'damaged: "a"'):
+                    package.archive["a"]
 
     def test_extracting(self):
         package = crx3.load(make_crx({"a.js": "1", "deep/er/b.js": "2", "empty/": ""}))

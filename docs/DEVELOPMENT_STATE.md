@@ -5,11 +5,121 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-25 · Task 004: real logo, Brizo theme and signed updates are finished in the overlay, and the Beta certificate is in place. Waiting for the owner: merge of PR #7, name check_
+_Last updated: 2026-12-26 · Task 005 (Brizo 0.1.0-beta.2) is done and waits for the owner's review: [pull request 8](https://github.com/ish4ra/Brizo/pull/8)_
 
 ## Active state
 
 ### Task
+**Task 005: Brizo `0.1.0-beta.2`**, asked for by the owner on 2026-12-25 after `0.1.0-beta.1` was published and
+installed on the owner's M1 Mac.
+
+Rules for this task: work only on `claude/task-005-brizo-beta-2` (from `main` `f8b6f3a`); never push `main`; open a
+PR and do not merge it; no release, no tag, and do not start **Brizo Beta release**; never touch the signing key; owner
+authorship with no AI co-author trailer (CLAUDE.md §5a).
+
+| Part | Content | Status |
+| --- | --- | --- |
+| 1 | App icon: only the sailboat, transparent, no plate | **Done** (D-028). macOS 26 and newer put any icon that does not fill Apple's rounded square on a grey plate of their own. Patch 0009 removes it while Brizo runs. Its code was tried in a small app on GitHub's Mac with macOS 26.7.3 (run [51835770135](https://github.com/ish4ra/Brizo/actions/runs/51835770135); the second job there, for macOS 27, never got a machine): only the boat in the Dock, also under a progress bar. While Brizo is closed, the plate stays; only a paid Apple certificate could change that. Still open: the patch in a real build, and macOS 27 |
+| 2 | No sparkle symbols (AI symbols) in the browser, the README or the artwork | **Done** (D-028). Seen in a composed browser. README and artwork never had any |
+| 3 | No "managed by your organization" notice, with all privacy settings and uBlock Origin kept | **Done** (D-027). No notice, policies inactive, every setting has its value. uBlock Origin installs itself from the real addons.mozilla.org: seen on GitHub's Linux, macOS and Windows (part 8). A profile of `0.1.0-beta.1` keeps its bookmarks and its uBlock Origin, and gets all settings |
+| 4 | Support Brizo (Patreon, Ko-fi, GitHub Sponsors): Settings, `.github/FUNDING.yml`, README | **Done**, seen in dark and light. GitHub shows its Sponsor button when the file is on `main` and the owner has ticked **Sponsorships** in the repository's settings |
+| 5 | Media Grabber in the browser: toolbar button, panel, connection to `features/media-grabber/` | **Done** (D-029), and tried in a composed browser on Linux with real aria2, FFmpeg and yt-dlp: a video, a sound, HLS, DASH, a page through yt-dlp, pause, cancel, a second try, a private window, a proxy, missing programs, DRM in playlists and through the browser's decryption interface. Then on GitHub's Linux, macOS and Windows with the programs that the command from Settings installs, on real websites and with 26 public test streams: [test matrix](../features/media-grabber/README.md#test-matrix). That showed three faults, all repaired: packed playlists (gzip and others) counted as damaged, FFmpeg from winget was not found, and newer versions of FFmpeg refused sound without a container. Still open: large video websites such as YouTube |
+| 6 | Chrome extension bridge in the browser: report, suggestion of the Firefox edition, conversion | **Done** (D-030), and tried in a composed browser on Linux. Mozilla's live list answers on GitHub's Linux, macOS and Windows. 308 real packages from npm and Ubuntu made the report fairer; eight of them ran after the conversion ([what was tested](../features/crx-bridge/README.md#what-was-tested)). Still open: packages from the Chrome Web Store itself, and a real Chrome profile |
+| 7 | Version `0.1.0-beta.2`, and a safe update from `0.1.0-beta.1` | **Done.** The release would have stopped after 3 hours, because `mac_package.sh` did not accept the published `0.1.0-beta.1`: fixed and tested. The rehearsals now also update the published Beta (`prove_update.py --rehearsal`). Windows [51869524339](https://github.com/ish4ra/Brizo/actions/runs/51869524339): **passed**. The freshly compiled updater refused five wrong files, and made exactly the new app out of the published `0.1.0-beta.1`. The rehearsal lends the older app the new updater, because its key is a throwaway. So the updaters inside the two published files were read as well (2026-12-26): their version number, channel and certificate fit, and they will accept `0.1.0-beta.2`. macOS [51869522321](https://github.com/ish4ra/Brizo/actions/runs/51869522321): **passed** with the same results on Apple Silicon (at the second attempt; the first got no Mac), and the seal of the app's signature stayed whole |
+| 8 | Tests, smoke test, gate, and a way to try the whole overlay in a real Firefox without a compile | **Done** (D-031). `engine/gecko/compose.sh` puts a running Brizo together without a compile, and the smoke test runs against it (`--composed`). `feature_checks.py` tries the icon, the signs without stars, the Support page, the Media Grabber and the page for Chrome extensions in the running browser, and the gate requires all of them. They fail on `0.1.0-beta.1`, as they should. The new workflow `browser-check.yml` does all of this for every pull request that changes the browser. It was tried on a temporary branch and **accepted** Brizo on Linux ([51867318498](https://github.com/ish4ra/Brizo/actions/runs/51867318498), where the other two jobs still failed) and on macOS and Windows ([51869670585](https://github.com/ish4ra/Brizo/actions/runs/51869670585)). Not covered, because it is compiled: the user agent and the patches of compiled code |
+| 9 | README, roadmap, changelog, decisions, checklist and all other documents up to date | **Done** |
+| 10 | All checks, push, `Validate`, PR, report. Then stop | **Done.** [Pull request 8](https://github.com/ish4ra/Brizo/pull/8) is open and ready for review. The owner merges it |
+
+### Verification levels
+**CI-verified** = automated checks passed on a GitHub-hosted runner.
+**Physical-device tests so far: 2, partial, both on the owner's M1 Mac.** 2026-12-23: a test build. 2026-12-25:
+`0.1.0-beta.1` from the Releases page; it installs and runs, and the owner likes the dark ocean-blue look. The rest of
+the [checklist](OWNER_TEST_CHECKLIST.md) is open. Windows PC: not tested. No platform is supported.
+
+### Repository
+| Item | State |
+| --- | --- |
+| `main` | `f8b6f3a` (PR #7 merged 2026-12-25). Never push to it |
+| Task branch | `claude/task-005-brizo-beta-2` |
+| Release | [`v0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1), a pre-release, from `f8b6f3a` |
+| Branch `updates` | The small files that installed browsers read. Only the release workflow writes to it |
+| Leftover branch | `claude/intelligent-cray-kmwonn` has only temporary tests of Task 005: how macOS draws the icon, the first browser checks, and the Media Grabber with real streams. Nothing from it is needed, and the owner may delete it |
+| Merged and finished branches (kept, do not delete) | `claude/great-gates-umqsa8` (PR #1), `claude/task-002-engine-feasibility` (PR #2), `claude/task-003-gecko-build` (PR #3), `claude/task-003-hero-correction` (PR #4), `claude/task-003-preview-links` (PR #5), `claude/task-003-theme-controls` (PR #6), `claude/task-004-brizo-build-v0` (PR #7) |
+
+### Upstream version
+Builds use the Firefox **161.0.1** source (sha256 `6b87d451…947967`). On 2026-12-22 Mozilla's signature on the
+list of hashes, the hash of the archive and the pinned value in `engine/gecko/VERSION` were checked against
+each other. Every build repeats that. These builds lack the security fixes of Firefox 162, so they are for
+testing only.
+
+**Follow-up: Firefox 162.** Its hash is verified as well (162.0.2: `179f6e20…fd33e9`), and Brizo's patches,
+branding and settings fit without a change (checked before Task 005). It needs the macOS SDK 27.2, though. GitHub's
+`macos-latest` has nothing newer than Xcode 26.6 (SDK 26.5):
+[probe of 2026-12-22](https://github.com/ish4ra/Brizo/actions/runs/51133482645). Start `runner-probe.yml` to look
+again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_api.py`, rehearse and build.
+
+### Continuation steps (exact)
+1. Is the pull request of `claude/task-005-brizo-beta-2` still open? Then answer reviews and repair failing checks on that
+   branch. Commit as the owner identity (CLAUDE.md §5a) and push after every step. If the **Browser check** got no free
+   Mac, use **Re-run failed jobs**. The owner merges.
+2. After the merge the owner starts **Actions › Brizo Beta release › Run workflow** on `main`, with `rehearsal` switched
+   **off**. It builds, signs, tries the update over `0.1.0-beta.1`, and publishes (`0.1.0-beta.1` took 3 hours and 19 minutes).
+   Until it has finished, merge nothing that changes `.github/workflows/`: GitHub would refuse to publish.
+3. Then the owner updates the M1 Mac with **Help › Check for Updates** and goes through the
+   [checklist](OWNER_TEST_CHECKLIST.md): sections 6, 3 and 7 first.
+4. After that: record the results here and in the README (the rows *Releases*, *Tests on real computers* and *Signed
+   updates*), and take up what the owner finds.
+
+### Branding (current)
+- The README hero is the owner-selected **V2 sailing hero** (D-015), a permanent owner decision. Only
+  `assets/readme/hero-{light,dark}.svg` and their static PNGs may contain the mark; `validate.mjs`
+  whitelists exactly those files and pins the boat's geometry and colours. Everything else (master,
+  exports, icons, reference) stays private in the git-ignored `branding-private/`.
+- Official tagline: **Fast · Private · Lightweight · Open** (D-022).
+- App icons and the logo inside the browser are the sailboat (D-024), from `0.1.0-beta.2` on without the dark plate
+  (D-028). Builds draw them from the hero; nothing generated is committed.
+- Provenance and trademark are **unresolved** (BRAND_PROVENANCE, D-014). Nothing is cleared.
+- No manual appearance controls (D-019); exactly one automatic, theme-aware hero banner.
+- Private review pages: v1 brand https://claude.ai/artifact/DV8wzGrqYP72w57aH4X7Yr ·
+  hero https://claude.ai/artifact/YKYxLma6FJ5WpT6x1ucn75. Packages `brizo-brand-review-v1.zip`,
+  `brizo-hero-review-v2.zip`, `brizo-hero-review-v3-public-motif.zip` were delivered in the Claude
+  conversations; the owner keeps copies. To rebuild the private exports, restore
+  `source/brizo-mark.svg` into `branding-private/source/`. The public hero can be rebuilt without it
+  (`npm run build:hero`).
+
+### Open blockers
+1. Physical-device tests: only the owner's M1 Mac, and only a part of the checklist. Windows is open.
+2. Name: "BRIZO" Class 9 registration reported (USPTO serial 98131038, not yet verified in TSDR). D-023 asks for this
+   check before a public release. The owner has published the first Beta; a result of the check is not recorded here.
+   Logo provenance unknown.
+3. macOS runners: the hardware of `macos-latest` varies, and GitHub often has no free machine, which ends a job
+   after 15 minutes: about 7 of 10 Mac jobs on 2026-12-22 and 23. GitHub names "capacity constraints". `try-again.yml`
+   repeats such jobs by itself: on 2026-12-25 twice for the rehearsal of the first Beta and once for its release. For
+   other runs, **Re-run failed jobs** does it. An Intel Mac was there within minutes each time, so a rehearsal can use
+   one (`runner`: `macos-26-intel`). If the shortage lasts, Intel Macs could also compile for Apple Silicon; only the
+   tests need the right Mac. Not tried.
+   Handing the compiler cache from stage to stage worked in rehearsals, but no real build has needed it yet: all
+   of them finished in the first stage.
+4. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) are not reachable from Claude's
+   sandbox; job logs and annotations are. `archive.mozilla.org` is reachable since 2026-12-22 (allowed by the
+   owner), so new Firefox hashes can be verified there.
+
+### Owner decisions pending
+**Now:** merge of the pull request of Task 005, then the release of `0.1.0-beta.2` · **Sponsorships** in the repository's
+settings, for GitHub's Sponsor button · the name check (D-023).
+Later: whether HLS `AES-128` with a key that anybody can load stays allowed in the Media Grabber · an API key for Google
+Safe Browsing · trademark and provenance actions · whether to rewrite history to remove the historical Claude contributor
+entry (not recommended, needs explicit approval).
+
+## History (archived checkpoints — not current instructions)
+
+### Task 004 (complete; PR #7 merged into `main` as `f8b6f3a` on 2026-12-25)
+The first Beta followed on the same day. The rehearsal [51767218545](https://github.com/ish4ra/Brizo/actions/runs/51767218545)
+passed at the third try (no free Mac before), and [51797449273](https://github.com/ish4ra/Brizo/actions/runs/51797449273)
+built, signed, tried and published [`v0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1) as a
+pre-release for macOS arm64 and Windows x64. It took 3 hours and 19 minutes, 25 minutes of them waiting for a Mac.
+The text below is the state of that task before the merge.
+
 **Task 004: Brizo v0.1 Alpha**, authorized by the owner on 2026-12-22 after PR #3 was merged. Goal: a
 Brizo-branded, privacy-first, dark-first Gecko build pipeline, plus standalone, CI-tested cores for
 Phase 5 (Chrome `.crx` Compatibility Bridge) and Phase 6 (Media Grabber).
@@ -29,7 +139,7 @@ trailer (CLAUDE.md §5a); build **macOS arm64 and Windows x64 only** (not Linux 
 | 6b | Second builds: release channel, developer settings off, working compiler cache on Windows, Firefox 161.0.1 | **Done.** Commit `2bb0db3`: [macOS arm64 51199238783](https://github.com/ish4ra/Brizo/actions/runs/51199238783) and [Windows x64 51199235264](https://github.com/ish4ra/Brizo/actions/runs/51199235264) were **ACCEPTED**, 21 of 21 checks each. Numbers: [GECKO_BUILD_EXPERIMENT](research/GECKO_BUILD_EXPERIMENT.md#task-004-the-second-brizo-builds-accepted-2026-12-23) |
 | 7 | Changes the owner asked for after testing on an M1 Mac (2026-12-23) | **Finished**, see below. No Brizo build has them yet |
 
-### Part 7: what the owner asked for on 2026-12-23
+#### Part 7: what the owner asked for on 2026-12-23
 
 The owner installed the macOS build on an M1 Mac. It starts, has its own profile, says "Brizo", and uBlock Origin
 installs itself. The owner rejected the icon, the colours and the empty bookmarks toolbar, and wants updates inside
@@ -47,31 +157,7 @@ the browser instead of downloads from GitHub Actions.
 Rules for this part: no private key in Git, logs or artifacts. If the updater needs a key from the owner first, stop
 before starting any build and write down the exact steps.
 
-### Verification levels
-**CI-verified** = automated checks passed on a GitHub-hosted runner.
-**Physical-device tests so far: 1, partial** (M1 Mac, 2026-12-23: installation and first start; the rest of the
-[checklist](OWNER_TEST_CHECKLIST.md) is open). Windows PC: not tested. No platform is supported.
-
-### Repository
-| Item | State |
-| --- | --- |
-| `main` | `c2a3a39` (PR #3 merged 2026-12-22). Never push to it |
-| Task branch | `claude/task-004-brizo-build-v0` |
-| Merged and finished branches (kept, do not delete) | `claude/great-gates-umqsa8` (PR #1), `claude/task-002-engine-feasibility` (PR #2), `claude/task-003-gecko-build` (PR #3), `claude/task-003-hero-correction` (PR #4), `claude/task-003-preview-links` (PR #5), `claude/task-003-theme-controls` (PR #6) |
-
-### Upstream version
-Builds use the Firefox **161.0.1** source (sha256 `6b87d451…947967`). On 2026-12-22 Mozilla's signature on the
-list of hashes, the hash of the archive and the pinned value in `engine/gecko/VERSION` were checked against
-each other. Every build repeats that. Test builds lack the security fixes of Firefox 162, so they are for
-testing only.
-
-**Follow-up: Firefox 162.** Its hash is verified as well (162.0.2: `179f6e20…fd33e9`), and Brizo's patches,
-branding, policies and settings fit without a change. It needs the macOS SDK 27.2, though. GitHub's
-`macos-latest` has nothing newer than Xcode 26.6 (SDK 26.5):
-[probe of 2026-12-22](https://github.com/ish4ra/Brizo/actions/runs/51133482645). Start `runner-probe.yml` to look
-again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_api.py`, rehearse and build.
-
-### Continuation steps (exact)
+#### Steps that were left before the merge (all done except the checklist)
 Part 7 needs the owner now. **No new build was started, and nothing is released.**
 1. **Done 2026-12-25:** the owner made the signing key. `engine/gecko/update/beta.der` was checked (RSA-4096, SHA-384, no
    private key in it), and a Beta setup of the real Firefox 161.0.1 source contains it for both platforms. The owner
@@ -93,47 +179,6 @@ owner identity (CLAUDE.md §5a) and push after every step. Open work that needs 
 
 The packages of the second builds can be downloaded until 2027-01-22. Don't give out those of the first builds:
 they have developer settings.
-
-### Branding (current)
-- The README hero is the owner-selected **V2 sailing hero** (D-015), a permanent owner decision. Only
-  `assets/readme/hero-{light,dark}.svg` and their static PNGs may contain the mark; `validate.mjs`
-  whitelists exactly those files and pins the boat's geometry and colours. Everything else (master,
-  exports, icons, reference) stays private in the git-ignored `branding-private/`.
-- Official tagline: **Fast · Private · Lightweight · Open** (D-022).
-- App icons and the logo inside the browser are the sailboat (D-024). Builds draw them from the hero; nothing
-  generated is committed. The builds up to run `51199238783` still have the old placeholders.
-- Provenance and trademark are **unresolved** (BRAND_PROVENANCE, D-014). Nothing is cleared.
-- No manual appearance controls (D-019); exactly one automatic, theme-aware hero banner.
-- Private review pages: v1 brand https://claude.ai/artifact/DV8wzGrqYP72w57aH4X7Yr ·
-  hero https://claude.ai/artifact/YKYxLma6FJ5WpT6x1ucn75. Packages `brizo-brand-review-v1.zip`,
-  `brizo-hero-review-v2.zip`, `brizo-hero-review-v3-public-motif.zip` were delivered in the Claude
-  conversations; the owner keeps copies. To rebuild the private exports, restore
-  `source/brizo-mark.svg` into `branding-private/source/`. The public hero can be rebuilt without it
-  (`npm run build:hero`).
-
-### Open blockers
-1. Physical-device tests: only the first start on an M1 Mac. The rest of the checklist and Windows are open.
-2. Name: "BRIZO" Class 9 registration reported (USPTO serial 98131038, not yet verified in TSDR).
-   Mandatory check before any public release (D-023). Logo provenance unknown.
-3. macOS runners: the hardware of `macos-latest` varies, and GitHub often has no free machine, which ends a job
-   after 15 minutes: about 7 of 10 Mac jobs on 2026-12-22 and 23. GitHub names "capacity constraints". **Re-run failed
-   jobs** tries again, and `try-again.yml` does so by itself as soon as it is on `main`. Its script has repeated real
-   runs when started by hand. An Intel Mac was there within minutes each time, so a rehearsal can use one (`runner`:
-   `macos-26-intel`). If the shortage lasts, Intel Macs could also compile for Apple Silicon; only the tests need the
-   right Mac. Not tried.
-   Handing the compiler cache from stage to stage worked in rehearsals, but no real build has needed it yet: all
-   of them finished in the first stage.
-4. Sandbox limits: Actions artifact downloads (`*.blob.core.windows.net`) are not reachable from Claude's
-   sandbox; job logs and annotations are. `archive.mozilla.org` is reachable since 2026-12-22 (allowed by the
-   owner), so new Firefox hashes can be verified there.
-
-### Owner decisions pending
-**Before the first Beta:** merge of PR #7 · the name check (D-023).
-Later: whether HLS `AES-128` with a key that anybody can load stays
-allowed in the Media Grabber · an API key for Google Safe Browsing · trademark and provenance actions · whether to
-rewrite history to remove the historical Claude contributor entry (not recommended, needs explicit approval).
-
-## History (archived checkpoints — not current instructions)
 
 ### Task 003 (complete; PR #3 merged into `main` as `c2a3a39` on 2026-12-22)
 Gecko build experiment on `claude/task-003-gecko-build`: unbranded Firefox 161.0 built from verified

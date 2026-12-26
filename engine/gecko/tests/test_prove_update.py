@@ -66,9 +66,13 @@ with open(os.path.join(own, "precomplete")) as f:
     for name in re.findall(r'^remove "(.+)"$', f.read(), re.M):
         if BAD != "leaves old files" and os.path.exists(os.path.join(target, name)):
             os.remove(os.path.join(target, name))
-for name in re.findall(r'^rmrfdir "(.+)"$', lzma.decompress(file.entries[0][2]).decode(), re.M):
+instructions = lzma.decompress(file.entries[0][2]).decode()
+for name in re.findall(r'^rmrfdir "(.+)"$', instructions, re.M):
     if BAD != "lets old updaters pile up":
         shutil.rmtree(os.path.join(target, name), ignore_errors=True)
+for name in re.findall(r'^remove "(.+)"$', instructions, re.M):
+    if BAD != "ignores the list of removed files" and os.path.exists(os.path.join(target, name)):
+        os.remove(os.path.join(target, name))
 for name, mode, content in file.entries[1:]:
     path = os.path.join(target, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -117,7 +121,7 @@ class Prove(unittest.TestCase):
         for name, wrong in updates.never_acceptable(file, self.key, self.trusted).items():
             mar.write(os.path.join(self.folder, f"must-be-refused-{name}.mar"), wrong)
 
-    def prove(self, *apps):
+    def prove(self, *apps, options=()):
         out, err = io.StringIO(), io.StringIO()
         real = prove_update.subprocess.run
 
@@ -137,7 +141,7 @@ class Prove(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 unittest.mock.patch.object(prove_update.subprocess, "run", run), \
                 unittest.mock.patch.object(prove_update.mar, "throwaway_key", stranger):
-            status = prove_update.main([apps[0], self.signed, self.platform, *apps[1:]])
+            status = prove_update.main([*options, apps[0], self.signed, self.platform, *apps[1:]])
         return status, out.getvalue(), err.getvalue()
 
     seal = 0
@@ -216,11 +220,45 @@ class Prove(unittest.TestCase):
             status, _, problem = self.prove(app, older)
             self.assertEqual((status, reason in problem), (1, True), problem)
 
+    def test_a_file_that_the_old_version_does_not_list(self):
+        """0.1.0-beta.1 has a policies.json, and Firefox leaves the folder distribution/ out of `precomplete`.
+        If the file stayed, people would go on reading that an organization manages their browser."""
+        for platform, resources in ((MAC, "Contents/Resources/"), (WINDOWS, "")):
+            self.platform = platform
+            name = "Brizo.app" if platform == MAC else "brizo"
+            for bad, good in ((None, True), ("ignores the list of removed files", False)):
+                app = self.app(f"{bad}/{name}", bad)
+                older = self.app(f"{bad}-older/{name}", bad, text="old")
+                mock.write(older, resources + "distribution/policies.json", "{}")
+                self.sign(app)
+                status, _, problem = self.prove(app, older)
+                self.assertEqual((status, f"{resources}distribution/policies.json" in problem), (int(not good), not good), problem)
+
+    def test_a_rehearsal_over_the_release_that_people_have_now(self):
+        """The key of a rehearsal is new every time, so a published updater refuses its files."""
+        for platform, resources in ((MAC, "Contents/Resources/"), (WINDOWS, "")):
+            self.platform = platform
+            name = "Brizo.app" if platform == MAC else "brizo"
+            app, older = self.app(name), self.app("older/" + name, "takes nothing", text="old")
+            program = updates.INSIDE[platform]["updater"]
+            mock.write(older, program, "#!/bin/sh\necho 'failed: 19' > \"$2/update.status\"\n")
+            os.chmod(os.path.join(older, *program.split("/")), 0o755)
+            self.sign(app)
+            before = prove_update.tree(older)
+            self.assertEqual(self.prove(app, older)[0], 1)
+            status, text, problem = self.prove(app, older, options=["--rehearsal"])
+            self.assertEqual((status, problem), (0, ""))
+            self.assertIn("accepted by the release that people have now, with the same result (with the updater of the new one", text)
+            self.assertEqual(prove_update.tree(older), before)  # it works on a copy
+            mock.write(older, resources + "distribution/left.txt", "x")
+            status, _, problem = self.prove(app, older, options=["--rehearsal"])
+            self.assertEqual((status, f"different: {resources}distribution/left.txt" in problem), (1, True), problem)
+
     def test_wrong_use(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             self.assertEqual(prove_update.main(["app"]), 2)
-        self.assertIn("prove_update.py <app folder>", err.getvalue())
+        self.assertIn("prove_update.py [--rehearsal] <app folder>", err.getvalue())
 
 
 if __name__ == "__main__":

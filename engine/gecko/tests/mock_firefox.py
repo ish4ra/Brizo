@@ -56,7 +56,13 @@ FILES = {
         "@RESPATH@/document.icns\n@RESPATH@/Assets.car\n@BINPATH@/@MOZ_APP_NAME@.exe\n"
         "@BINPATH@/firefox.VisualElementsManifest.xml\n@BINPATH@/private_browsing.exe\n\n"
         "#if defined(DESKTOP_LAUNCHER_ENABLED)\n@BINPATH@/desktop-launcher/desktop-launcher@BIN_SUFFIX@\n"
-        "#endif\n\n#if defined(BUILT_BY_MOZILLA)\n@RESPATH@/distribution/*\n#endif\n"),
+        "#endif\n\n#if defined(XP_WIN) && defined(MOZ_DEFAULT_BROWSER_AGENT)\n@BINPATH@/default-browser-agent@BIN_SUFFIX@\n"
+        "#endif\n\n#if defined(BUILT_BY_MOZILLA)\n@RESPATH@/distribution/*\n#endif\n"
+        "@RESPATH@/browser/confused_fox.pdf\n@RESPATH@/browser/blank.pdf\n"
+        "@RESPATH@/browser/components/shell/assets/kit.gif\n"),
+    "browser/components/shell/ShellService.sys.mjs": (
+        '      const openWithArg = this.getBundledPdfFile("confused_fox.pdf").path;\n'),
+    "browser/components/moz.build": 'DIRS += [\n    "about",\n    "aboutwelcome",\n    "asrouter",\n]\n',
     "browser/branding/branding-common.mozbuild": (
         '        FINAL_TARGET_FILES[".."] += [\n            "firefox.VisualElementsManifest.xml",\n'
         '            "private_browsing.VisualElementsManifest.xml",\n        ]\n'),
@@ -107,9 +113,21 @@ FILES = {
         '    distroField.style.display = "block";\n    let distroIdField = document.getElementById("distributionId");\n'
         '    distroIdField.value = distroId;\n    distroIdField.style.display = "block";\n  }\n'
         "    let channel = UpdateUtils.UpdateChannel;\n"),
+    "browser/base/content/aboutDialog.xhtml": (
+        '        aria-describedby="version distribution distributionId communityDesc contributeDesc trademark"\n'),
     "browser/components/preferences/config/about-firefox.mjs": (
         "      distributionId = distroString;\n      distribution = distroAbout;\n"
         '            controlAttrs: {\n              href: "https://connect.mozilla.org/",\n            },\n'),
+    "browser/components/customizableui/CustomizableUI.sys.mjs": (
+        '      "spring",\n      "downloads-button",\n      AppConstants.MOZ_DEV_EDITION ? "developer-button" : null,\n'),
+    "browser/components/preferences/preferences.js": (
+        'const CONFIG_PANES = Object.freeze({\n  containers: {\n    l10nId: "containers-section-header2",\n  },\n'
+        '});\n\nvar gLastCategory = { category: undefined, subcategory: undefined };\n'),
+    "browser/components/preferences/preferences.xhtml": (
+        '  <link rel="stylesheet" href="chrome://browser/content/ipprotection/vpn-site-rules-list.css" />\n'
+        '  <link rel="localization" href="browser/aiFeatures.ftl"/>\n' + "".join(
+            f'      <html:moz-page-nav-button id="category-{name}"\n        data-l10n-id="pane-{name}-title{number}">\n'
+            '      </html:moz-page-nav-button>\n' for name, number in (("downloads", "2"), ("about-firefox", "")))),
     "browser/base/content/browser-menubar.inc.xhtml": (
         '      <menuseparator id="aboutSeparator"/>\n      <menuitem id="aboutName"\n'
         '                data-l10n-id="menu-about"\n                appmenu-data-l10n-id="appmenu-about"/>\n'),
@@ -123,6 +141,39 @@ FILES = {
     "browser/locales/en-US/browser/appmenu.ftl": (
         "appmenu-help-and-report-header =\n    .title = Help and Report\nappmenu-about =\n"
         "    .label = About { -brand-shorter-name }\n    .accesskey = A\n# The next entry\n"),
+    # The add-ons manager
+    "toolkit/mozapps/extensions/content/aboutaddons.html": (
+        '    <link rel="localization" href="branding/brand.ftl" />\n'
+        '    <link rel="localization" href="toolkit/about/aboutAddons.ftl" />\n'),
+    "toolkit/mozapps/extensions/content/components/categories-box.mjs": (
+        '        )}\n        <moz-page-nav-button\n          slot="secondary-nav"\n          id="preferencesButton"\n'
+        '          href="about:preferences"\n        ></moz-page-nav-button>\n'),
+    "toolkit/mozapps/extensions/content/aboutaddons-utils.mjs": (
+        'const { AddonSettings } = ChromeUtils.importESModule(\n  "resource://gre/modules/addons/AddonSettings.sys.mjs"\n);\n'
+        '    fp.appendFilter(filterName.value, "*.xpi;*.jar;*.zip");\n'
+        "      for (let file of fp.files) {\n        let install = await AddonManager.getInstallForFile(file);\n      }\n"),
+    "toolkit/mozapps/extensions/content/components/drag-drop-addon-installer.mjs": (
+        'const { XPCOMUtils } = ChromeUtils.importESModule(\n  "resource://gre/modules/XPCOMUtils.sys.mjs"\n);\n'
+        "    for (let url of urls) {\n      let install = await AddonManager.getInstallForURL(url);\n    }\n"),
+    # Places with the star that stands for AI.
+    "browser/components/firefoxview/firefoxview.html": (
+        '      <moz-page-nav-button\n        view="recentbrowsing"\n'
+        '        iconSrc="chrome://global/skin/icons/highlights.svg"\n      >\n'),
+    "browser/components/sidebar/browser-sidebar.js": (
+        '        name: "aichat",\n        iconUrl: "chrome://global/skin/icons/highlights.svg",\n'),
+    "browser/components/genai/GenAI.sys.mjs": (
+        '    return {\n      iconUrl: "chrome://global/skin/icons/highlights.svg",\n    };\n    panel,\n'
+        '    iconSrc = "chrome://global/skin/icons/highlights.svg"\n  ) {\n'
+        '    aiToggle.iconSrc = "chrome://global/skin/icons/highlights.svg";\n'),
+    "browser/locales/en-US/browser/genai.ftl": (
+        "genai-chatbot-summarize-sidebar-generic-subtitle = Right-click the sparkles button in the sidebar and choose it.\n"),
+    "browser/locales/en-US/browser/profiles.ftl": (
+        "sparkle-single-avatar-alt =\n    .alt = Sparkle\nstar-avatar-alt =\n    .alt = Star\nsparkle-single-avatar = Sparkle\n"
+        "sparkle-single-avatar-tooltip =\n    .tooltiptext = Apply sparkle avatar\n"),
+    "browser/extensions/newtab/content-src/components/Widgets/WidgetCelebration.jsx": (
+        '          <svg viewBox="0 0 16 16">\n            <path d="M7 0h2v5.2h5.2v1.6H9v5.2H7v-5.2H1.8V5.2H7V0z" />\n          </svg>\n'),
+    "browser/extensions/newtab/content-src/components/Widgets/Privacy/Privacy.jsx": (
+        'const ICON_ASSETS = {\n  bolt: "widget-privacy-bolt.svg",\n  star: "widget-privacy-star.svg",\n};\n'),
 }
 
 BRANDING_TEXTS = {
@@ -196,6 +247,17 @@ def create_pictures(root):
     write(root, brizo_pictures.MASK, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20">\n'
           '  <circle fill="#8000D7" cx="10" cy="10" r="9.5"/>\n  <path fill="#FFFFFF" d="M1 1h18v9H1z"/>\n'
           '  <path fill="#8000D7" d="M4 4h3v3H4z"/>\n  <path fill="#8000D7" d="M12 4h3v3h-3z"/>\n</svg>\n')
+    # Pictures with a star, which is a separate path where Brizo takes out only that.
+    plain = '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"%s><path d="M2 7l5-5 5 5-5 5z"/>%s</svg>\n'
+    for i, name in enumerate((*brizo_pictures.CONTROLS, *brizo_pictures.NOTES)):
+        write(root, name, plain % ((16, 16, ' viewBox="0 0 32 32"', "") if i % 2 else (20, 16, "", "")))
+    for name in brizo_pictures.AVATARS:
+        size = int(name.split("/")[-1].split("_")[0])
+        write(root, name, plain % (size, size, f' viewBox="0 0 {size} {size}"', ""))
+    for name, star in brizo_pictures.WITHOUT_STAR.items():
+        write(root, name, plain % (16, 16, "", f'<path d="{star}l1 1z" /><path fill-rule="evenodd" d="M8 0h9z"/>'))
+    for name, (star, square, _) in brizo_pictures.GRID.items():
+        write(root, name, plain % (16, 16, "", f'<path fill-rule="evenodd" d="{square}h4z"/><path d="{star}l1 1z"/>'))
     for name, size in zip(brizo_pictures.MASKS, (48, 48, 16)):
         write(root, name, svg % f'width="{size}" height="{size}" viewBox="0 0 {size} {size}"')
 
@@ -231,14 +293,9 @@ def create(root, apply_branding):
 
     create_theme(root)
     create_pictures(root)
-    # Which preferences and policies exist in Firefox was checked against the real source.
+    # Which preferences exist in Firefox was checked against the real source.
     prefs = "".join(f'pref("{name}", true);\n' for name in apply_branding.pref_names())
     write(root, "browser/app/profile/firefox.js", prefs)
-    with open(os.path.join(GECKO, "policies", "policies.json"), encoding="utf-8") as f:
-        policies = json.load(f)["policies"]
-    schema = {name: {"properties": {key: {} for key in value}} if isinstance(value, dict) else {}
-              for name, value in policies.items()}
-    write(root, apply_branding.POLICY_SCHEMA, json.dumps({"properties": schema}))
     return root
 
 

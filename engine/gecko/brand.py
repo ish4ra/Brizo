@@ -39,6 +39,11 @@ FIELDS = {
     # Where updates and releases are published. The address is built into every browser that updates
     # itself, so it has to keep working for as long as anybody uses such a browser.
     "repository_url": r"https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+",
+    # Where people can support the project with money. Settings, README.md and .github/FUNDING.yml have
+    # to agree with these three.
+    "patreon_url": r"https://www\.patreon\.com/[A-Za-z0-9/_-]+",
+    "kofi_url": r"https://ko-fi\.com/[A-Za-z0-9_-]+",
+    "github_sponsors_url": r"https://github\.com/sponsors/[A-Za-z0-9-]+",
 }
 # Fields that decide what the app is called and where it stores data. Using one of Mozilla's
 # names here would breach its trademarks, and could mix Brizo's data with Firefox's.
@@ -111,6 +116,9 @@ def derive(brand, upstream):
         "HOMEPAGE_URL": brand["homepage_url"],
         "SUPPORT_URL": brand["support_url"],
         "REPOSITORY_URL": brand["repository_url"],
+        "PATREON_URL": brand["patreon_url"],
+        "KOFI_URL": brand["kofi_url"],
+        "GITHUB_SPONSORS_URL": brand["github_sponsors_url"],
         "WINDOWS_EXE": f"{binary}.exe",
         "MACOS_APP": f"{app}.app",
         # Folder at the top of the Windows zip and the Linux tarball (MOZ_PKG_DIR upstream).

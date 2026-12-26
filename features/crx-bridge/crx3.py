@@ -14,6 +14,7 @@ all have harmless names. There is no switch to skip either check.
 import dataclasses
 import hashlib
 import io
+import json
 import pathlib
 import re
 import shutil
@@ -29,6 +30,7 @@ SIGNED_PREFIX = b"CRX3 SignedData\x00"
 
 MAX_PACKAGE_SIZE = 512 * 1024 ** 2
 MAX_UNPACKED_SIZE = 1024 ** 3
+MAX_READ_SIZE = 64 * 1024 ** 2  # for one file that is searched as a whole, such as a script
 MAX_FILES = 50_000
 
 
@@ -243,6 +245,11 @@ def _ecdsa_signature_is_valid(key, signature, digest):
 
 # --- Archive -----------------------------------------------------------------------------------
 
+def quoted(name):
+    """A file name for a message. Control characters in it can't do anything to a terminal."""
+    return re.sub("[\x7f-\x9f]", lambda match: f"\\u{ord(match[0]):04x}", json.dumps(name, ensure_ascii=False))
+
+
 WINDOWS_DEVICE = re.compile(r"(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)")
 
 
@@ -251,12 +258,12 @@ def check_name(name):
 
     The rules are those of all systems at once: Windows treats "\\", "C:" and "file " specially.
     """
-    if "\\" in name or ":" in name or any(ord(letter) < 32 or ord(letter) == 127 for letter in name):
-        raise UnsafeArchiveError(f"The package contains a file with a forbidden name: {name!r}")
+    if re.search(r"[\\:\0-\x1f\x7f-\x9f]", name):
+        raise UnsafeArchiveError(f"The package contains a file with a forbidden name: {quoted(name)}")
     for part in name.split("/"):
         # An empty part means "/file" or "a//b"; "." and ".." end in a dot, too.
         if not part or part[-1] in ". " or WINDOWS_DEVICE.match(part):
-            raise UnsafeArchiveError(f"The package contains a file with a forbidden name: {name!r}")
+            raise UnsafeArchiveError(f"The package contains a file with a forbidden name: {quoted(name)}")
 
 
 class Archive(Mapping):
@@ -266,8 +273,9 @@ class Archive(Mapping):
         if data[:4] != b"PK\x03\x04":
             raise CrxError("The package contains no ZIP archive.")
         try:
-            self._zip = zipfile.ZipFile(io.BytesIO(data))
-        except (zipfile.BadZipFile, NotImplementedError, UnicodeDecodeError) as error:
+            # Like Chrome, read all names as UTF-8, even if the archive doesn't say that they are.
+            self._zip = zipfile.ZipFile(io.BytesIO(data), metadata_encoding="utf-8")
+        except (zipfile.BadZipFile, NotImplementedError, ValueError) as error:
             raise CrxError("The archive in the package is damaged.") from error
         entries = self._zip.infolist()
         if len(entries) > MAX_FILES:
@@ -284,16 +292,18 @@ class Archive(Mapping):
             if name.endswith("/"):
                 continue
             if name in self._entries:
-                raise UnsafeArchiveError(f"The package contains two files with the name {name!r}.")
+                raise UnsafeArchiveError(f"The package contains two files with the name {quoted(name)}.")
             if stat.S_ISLNK(entry.external_attr >> 16):
-                raise UnsafeArchiveError(f"The package contains a link instead of a file: {name!r}")
-            if entry.flag_bits & 1 or entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
-                raise CrxError(f"The package contains a file that is encrypted or packed in an unusual way: {name!r}")
+                raise UnsafeArchiveError(f"The package contains a link instead of a file: {quoted(name)}")
+            if entry.flag_bits & 0x61 or entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise CrxError(f"The package contains a file that is encrypted or packed in an unusual way: {quoted(name)}")
             self._entries[name] = entry
         for name in folders & self._entries.keys():
-            raise UnsafeArchiveError(f"The package uses {name!r} as a file and as a folder.")
+            raise UnsafeArchiveError(f"The package uses {quoted(name)} as a file and as a folder.")
 
     def __getitem__(self, name):
+        if self._entries[name].file_size > MAX_READ_SIZE:
+            raise CrxError(f"A file in the package is too large to be checked: {quoted(name)}")
         content = io.BytesIO()
         self.copy(name, content)
         return content.getvalue()
@@ -304,8 +314,8 @@ class Archive(Mapping):
         try:
             with self._zip.open(entry) as source:
                 shutil.copyfileobj(source, target)
-        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as error:
-            raise CrxError(f"A file in the package is damaged: {name!r}") from error
+        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, ValueError) as error:
+            raise CrxError(f"A file in the package is damaged: {quoted(name)}") from error
 
     def __contains__(self, name):
         return name in self._entries
@@ -327,10 +337,10 @@ class Archive(Mapping):
             target = root.joinpath(*name.split("/"))
             # check_name() already rules this out. This guards against a mistake there.
             if not target.resolve().is_relative_to(root):
-                raise UnsafeArchiveError(f"The package contains a file with a forbidden name: {name!r}")
+                raise UnsafeArchiveError(f"The package contains a file with a forbidden name: {quoted(name)}")
             target.parent.mkdir(parents=True, exist_ok=True)
             try:
                 with open(target, "xb") as file:
                     self.copy(name, file)
             except FileExistsError as error:
-                raise CrxError(f"This disk can't hold two files whose names differ only in case: {name!r}") from error
+                raise CrxError(f"This disk can't hold two files whose names differ only in case: {quoted(name)}") from error

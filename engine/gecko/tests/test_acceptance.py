@@ -15,7 +15,7 @@ GOOD_STAGES = dict.fromkeys(acceptance.STAGES, "success")
 
 def checks(platform, **changes):
     names = acceptance.security_checks(platform) + acceptance.FUNCTION + acceptance.IDENTITY \
-        + acceptance.IDENTITY_BRIZO_ONLY + ("ublock_origin",)
+        + acceptance.IDENTITY_BRIZO_ONLY + acceptance.FEATURES + ("ublock_origin", "firefox_edition")
     status = {**dict.fromkeys(names, "pass"), **changes}
     return [{"check": n, "status": s, "detail": ""} for n, s in status.items() if s]
 
@@ -40,20 +40,23 @@ class Gate(unittest.TestCase):
         self.assertFalse(self.accepted(channel=None, updates="fail"))  # an updater in a test build
 
     def test_every_required_check_counts_even_if_it_never_ran(self):
-        required = acceptance.security_checks("linux-x64") + acceptance.FUNCTION + acceptance.IDENTITY + acceptance.IDENTITY_BRIZO_ONLY
+        required = acceptance.security_checks("linux-x64") + acceptance.FUNCTION + acceptance.IDENTITY \
+            + acceptance.IDENTITY_BRIZO_ONLY + acceptance.FEATURES
         for name in required:
             for status in ("fail", "not-verified", "blocked-by-environment", None):
                 self.assertFalse(self.accepted("linux-x64", **{name: status}), f"{name}: {status}")
 
     def test_the_checks_the_owner_asked_for_are_required(self):
-        required = set(acceptance.SECURITY + acceptance.FUNCTION + acceptance.IDENTITY + acceptance.IDENTITY_BRIZO_ONLY)
+        required = set(acceptance.SECURITY + acceptance.FUNCTION + acceptance.IDENTITY + acceptance.IDENTITY_BRIZO_ONLY
+                       + acceptance.FEATURES)
         self.assertLessEqual({"launch", "https_navigation", "certificate_validation", "tabs_open_close",
                               "settings_page_runtime", "extension_manager_page_runtime", "content_sandbox_level",
-                              "brand_name", "release_build", "profile_location", "policies_active", "look",
-                              "updates"}, required)
+                              "brand_name", "release_build", "profile_location", "not_managed", "own_files", "look",
+                              "updates", "app_icon", "no_ai_stars", "support_page", "media_grabber", "chrome_extensions"},
+                             required)
 
     def test_a_missing_store_does_not_block_but_a_broken_extension_does(self):
-        self.assertTrue(self.accepted(ublock_origin="not-verified"))
+        self.assertTrue(self.accepted(ublock_origin="not-verified", firefox_edition="not-verified"))
         self.assertFalse(self.accepted(ublock_origin="fail"))
 
     def test_an_unknown_failed_check_blocks(self):
@@ -66,12 +69,24 @@ class Gate(unittest.TestCase):
 
     def test_rehearsal(self):
         stages = {"package_upload": "skipped"}
-        self.assertTrue(self.accepted(rehearsal=True, stages=stages, default_settings="not-verified", package_identity=None))
+        self.assertTrue(self.accepted(rehearsal=True, stages=stages, default_settings="not-verified", package_identity=None,
+                                      **dict.fromkeys(acceptance.FEATURES, "not-verified")))
         self.assertFalse(self.accepted(rehearsal=True), "a rehearsal package must never be uploaded")
         for channel in (None, "beta"):  # a rehearsal always tries the update file
             self.assertFalse(self.accepted(rehearsal=True, stages={**stages, "update": "failure"}, channel=channel))
         self.assertFalse(self.accepted(rehearsal=True, stages=stages, site_isolation=None))
         self.assertIn("REHEARSAL", acceptance.table(acceptance.evaluate(stages, [], "macos-arm64", True)))
+
+    def test_a_browser_with_mozillas_programs(self):
+        """compose.sh: no stages. Only what is compiled doesn't count, everything else does."""
+        def accepted(**changes):
+            return acceptance.evaluate({}, checks("linux-x64", **changes), "linux-x64", composed=True)["accepted"]
+        self.assertTrue(accepted(user_agent="not-verified", ublock_origin="not-verified"))
+        for name in ("https_navigation", "site_isolation", "linux_content_seccomp", "package_identity", "default_settings", "look",
+                     "not_managed", *acceptance.FEATURES):
+            self.assertFalse(accepted(**{name: "not-verified"}), name)
+        self.assertFalse(accepted(user_agent="fail"))
+        self.assertIn("nothing compiled", acceptance.table(acceptance.evaluate({}, [], "linux-x64", composed=True)))
 
 
 class CommandLine(unittest.TestCase):
@@ -91,6 +106,8 @@ class CommandLine(unittest.TestCase):
     def test_label(self):
         bad = f"suffix={acceptance.DIAGNOSTIC}\n"
         self.assertEqual(self.run_main("--suffix"), (0, bad), "no smoke test, no clean name")
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.run_main("--rehearsal", "--composed")
         self.assertEqual(self.run_main("--suffix", smoke=checks("windows-x64")), (0, "suffix=\n"))
         self.assertEqual(self.run_main("--suffix", smoke=checks("windows-x64", brand_name="fail")), (0, "suffix=\n"))
         for name in acceptance.SECURITY:

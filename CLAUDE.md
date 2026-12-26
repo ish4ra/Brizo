@@ -1,9 +1,11 @@
 # CLAUDE.md — Rules for AI coding sessions on Brizo
 
 Brizo is an early-stage, free and open-source desktop web browser project.
-Current phase: **Early Development — Core browsing prototype (Phase 3).** The
+Current phase: **Early Development — public Beta (Phases 3 to 7 side by side).** The
 engine is Gecko, tracking Firefox Release (D-020). Brizo is a build-time overlay in
-`engine/gecko/`; there is no release. Read this file fully before doing anything.
+`engine/gecko/`. Betas are on the [Releases page](https://github.com/ish4ra/Brizo/releases), and
+people have them installed: an update must never break what they have. Read this file fully before
+doing anything.
 
 ## 1. Start of every session (mandatory)
 
@@ -117,10 +119,12 @@ Usage limits can end a session at any moment. Therefore:
 | `assets/readme/` | Source-independent README artwork (generated; do not hand-edit) |
 | `scripts/brand/` | Reproducible asset generation & validation (Node ≥ 20) |
 | `engine/gecko/` | Gecko build pipeline: `brand.json` (all names), `VERSION` (Firefox pin), icons and pictures, theme, patches, default settings, updates, smoke test, gate. `update/` holds public certificates only: the private keys belong to the owner (D-026) |
-| `features/crx-bridge/` | Phase 5 core: checks and converts Chrome extension packages. Standalone, not connected to the browser |
-| `features/media-grabber/` | Phase 6 core: finds and saves media without DRM. Standalone, not connected to the browser |
+| `engine/gecko/additions/` | Brizo's own parts of the browser, in JavaScript: Media Grabber, Chrome extension bridge, Settings pages. Tests compare the rules of both features with their Python versions, so change both sides together. `own_files.py` lists the files that every package must have, `feature_checks.py` tries the features in the running browser |
+| `engine/gecko/compose.sh` | A real, running Brizo in minutes, without a compile (D-031). Use it to look at every change of the interface before a build |
+| `features/crx-bridge/` | Phase 5: checks and converts Chrome extension packages. Command line tool and reference for the page `about:chrome-extensions` (D-030) |
+| `features/media-grabber/` | Phase 6: finds and saves media without DRM. The browser starts it for streams (D-029) |
 | `branding-private/` | **Git-ignored.** Private logo master + exports |
-| `.github/workflows/` | `validate.yml` on every push (documents, artwork, all offline tests); `gecko-*.yml` are multi-hour browser builds, started by hand only. `try-again.yml` repeats their jobs that got no Mac. `gecko-release-beta.yml` **publishes** a Beta when its switch `rehearsal` is off: only with the owner's explicit approval |
+| `.github/workflows/` | `validate.yml` on every push (documents, artwork, all offline tests); `browser-check.yml` puts a running Brizo together on Linux, macOS and Windows for pull requests that change the browser; `gecko-*.yml` are multi-hour browser builds, started by hand only. `try-again.yml` repeats their jobs that got no Mac. `gecko-release-beta.yml` **publishes** a Beta when its switch `rehearsal` is off: only with the owner's explicit approval |
 
 Common commands:
 
@@ -130,8 +134,8 @@ npm run build:readme   # regenerate assets/readme/*
 npm run build:brand    # regenerate branding-private/exports (needs private master)
 npm run validate       # SVG/PNG/link/palette checks
 cd ../.. && python3 -B -m unittest discover -s engine/gecko/tests   # build scripts, offline
-python3 -B -m unittest discover -s features/crx-bridge/tests          # extension bridge, offline
-python3 -B -m unittest discover -s features/media-grabber/tests       # Media Grabber, offline
+python3 -B -m unittest discover -s features/crx-bridge/tests          # extension bridge, offline, needs Node
+python3 -B -m unittest discover -s features/media-grabber/tests       # Media Grabber, offline, needs Node
 ```
 
 ## 9. Scope guard

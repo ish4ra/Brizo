@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Smoke, security and identity test for a packaged Brizo build (v3).
 
-    smoke_test.py [--stand-in] [--channel <name>] <path-to-browser-program> <out-dir>
+    smoke_test.py [--stand-in | --composed] [--channel <name>] <path-to-browser-program> <out-dir>
 
 Starts the packaged browser three times, always headless:
 
@@ -13,8 +13,9 @@ Starts the packaged browser three times, always headless:
      report (Troubleshoot.snapshot().sandbox, the data shown in about:support).
 2. The way a user starts it: no automation and no profile given. Shows where the browser keeps its
    profile, and whether uBlock Origin installs itself.
-3. The profile from step 2 again, with Marionette: name, user agent, release channel, policies,
-   updates, default settings, site isolation and add-on signature checks.
+3. The profile from step 2 again, with Marionette: name, user agent, release channel, updates,
+   default settings, no word about an organization that manages the browser, site isolation and
+   add-on signature checks. Then Brizo's own features, see feature_checks.py.
 
 Process-level evidence (Linux) is classified by Firefox process type; only web-content ("tab")
 processes are held to the content-sandbox gate. The fork server and utility processes have
@@ -22,6 +23,9 @@ different sandbox policies and are reported, not counted.
 
 --stand-in says that the program is Mozilla's own Firefox (a rehearsal, or a comparison). The same
 checks then expect Mozilla's name, and Brizo's default settings are not checked.
+
+--composed says that the program comes from compose.sh: Brizo's interface around Mozilla's compiled
+programs. The name that websites see is compiled, so it is not checked.
 
 --channel names the update channel (beta or stable) that the browser was built for. It must then
 get its updates from Brizo's own address. Without it, the browser is a test build and must not have
@@ -49,6 +53,8 @@ import zipfile
 
 import brand
 import brizo_theme
+import feature_checks
+import own_files
 import updates
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -65,9 +71,7 @@ LOOK = ("--toolbox-background-color", "--toolbox-background-color-inactive", "--
         "--color-accent-primary", "--button-background-color-primary", "--link-color", "--toolbox-text-color",
         "--toolbarbutton-icon-fill", "--sidebar-background-color", "--chrome-content-separator-color")
 SIGNED_BY_MOZILLA = 2           # AddonManager.SIGNEDSTATE_SIGNED
-POLICIES_ACTIVE = 1             # nsIEnterprisePolicies.ACTIVE
-# In policies.json because the owner asked for it, but this Firefox no longer has the policy.
-POLICIES_WITHOUT_EFFECT = {"DisablePocket"}
+POLICIES_INACTIVE = 0           # nsIEnterprisePolicies.INACTIVE
 
 
 class Report:
@@ -94,13 +98,11 @@ def read_json(path):
         return json.load(f)
 
 
-def brizo_policies(channel=None):
-    return json.loads(updates.policies(channel))
-
-
 def brizo_defaults():
+    """{name: [value, locked]} of Brizo's default settings."""
     with open(os.path.join(HERE, "prefs", "brizo-defaults.js"), encoding="utf-8") as f:
-        return {name: json.loads(value) for name, value in re.findall(r'^pref\("([^"]+)", (.+)\);\s*$', f.read(), re.M)}
+        return {name: [json.loads(value), bool(locked)] for name, value, locked in
+                re.findall(r'^pref\("([^"]+)", (.+?)(, locked)?\);\s*$', f.read(), re.M)}
 
 
 def expected_identity(names, stand_in):
@@ -161,20 +163,13 @@ def check_release_build(info):
     return problems
 
 
-def check_policies(info, wanted):
-    """Problems with the policies that the running browser applies."""
-    active, problems = info["active"], []
-    if info["status"] != POLICIES_ACTIVE:
-        problems.append(f"the policy service reports status {info['status']}")
-    for name, value in wanted.items():
-        if name in POLICIES_WITHOUT_EFFECT:
-            continue
-        if name not in active:
-            problems.append(f"{name} is not active")
-        elif isinstance(value, bool) and active[name] is not value:
-            problems.append(f"{name} is {active[name]!r}")
-    if info["upload"] != {"value": False, "locked": True}:
-        problems.append(f"telemetry upload is {info['upload']}")
+def check_not_managed(info):
+    """Firefox tells users that an organization manages the browser as soon as it finds the rules of an
+    administrator. Brizo has none, so nobody may read that in a new profile."""
+    problems = [] if info["status"] == POLICIES_INACTIVE else [f"the policy service reports status {info['status']}"]
+    if info["notice"] is not False:
+        problems.append("Settings says that an organization manages the browser" if info["notice"]
+                        else "Settings no longer has the notice that this check looks for")
     return problems
 
 
@@ -182,8 +177,7 @@ def check_updates(info, program, address):
     """Problems with the updates. `program` says whether the package holds an updater, and `address`
     is where this channel has its updates; None for a test build, which must not have an updater."""
     if address is None:
-        problems = ["a test build has an updater"] if info["built_in"] or program else []
-        return problems + (["updates are not switched off"] if info["allowed"] is not False else [])
+        return ["a test build has an updater"] if info["built_in"] or program else []
     problems = [] if info["built_in"] and program else ["there is no updater"]
     if info["allowed"] is not True:
         problems.append("updates are switched off")
@@ -194,8 +188,13 @@ def check_updates(info, program, address):
 
 def check_settings(actual, wanted, category, themes):
     """Problems with Brizo's default settings in a new profile."""
-    problems = [f"{name} is {actual.get(name)!r}, not {value!r}" for name, value in wanted.items()
-                if actual.get(name) != value or isinstance(actual.get(name), bool) != isinstance(value, bool)]
+    problems = []
+    for name, (value, locked) in wanted.items():
+        found, fixed = actual.get(name) or (None, None)
+        if found != value or isinstance(found, bool) != isinstance(value, bool):
+            problems.append(f"{name} is {found!r}, not {value!r}")
+        elif locked and not fixed:
+            problems.append(f"{name} is not locked")
     if category != "strict":
         problems.append(f"tracking protection is {category!r}, not strict")
     if themes != [THEME]:
@@ -261,8 +260,8 @@ def version_strings(data):
     return found
 
 
-def package_identity(program, names):
-    """(problems, evidence) for the names in the packaged files."""
+def package_identity(program, names, composed=False):
+    """(problems, evidence) for the names in the packaged files. A composed browser has Mozilla's programs."""
     ini = configparser.ConfigParser(interpolation=None)
     ini.read(os.path.join(resource_dir(program), "application.ini"), encoding="utf-8")
     seen = {f"application.ini {key}": ini.get("App", key, fallback=None)
@@ -276,7 +275,7 @@ def package_identity(program, names):
         for key, value in (("CFBundleName", names["APP_NAME"]), ("CFBundleExecutable", names["BINARY_NAME"]),
                            ("CFBundleIdentifier", names["MACOS_BUNDLE_ID"])):
             seen[f"Info.plist {key}"], wanted[f"Info.plist {key}"] = plist.get(key), value
-    elif program.lower().endswith(".exe"):
+    elif program.lower().endswith(".exe") and not composed:
         with open(program, "rb") as f:
             strings = version_strings(f.read())
         for key, value in (("ProductName", names["APP_NAME"]), ("FileDescription", names["APP_NAME"]),
@@ -366,6 +365,11 @@ class Marionette:
 
     def chrome_js(self, script, args=()):
         return self.cmd("WebDriver:ExecuteScript", {"script": script, "args": list(args)}).get("value")
+
+    def allow(self, seconds):
+        """Let one script run for this long."""
+        self.s.settimeout(seconds + 30)
+        self.cmd("WebDriver:SetTimeouts", {"script": 1000 * seconds})
 
     def quit(self, how):
         try:
@@ -655,7 +659,6 @@ READ_IDENTITY = """
     const brand = Services.strings.createBundle("chrome://branding/locale/brand.properties");
     const [about] = await new Localization(["branding/brand.ftl", "browser/aboutDialog.ftl"])
       .formatMessages([{id: "aboutDialog-title"}]);
-    const upload = "datareporting.healthreport.uploadEnabled";
     const canvas = new OffscreenCanvas(1, 1).getContext("2d", {willReadFrequently: true});
     const paint = colour => {
       canvas.clearRect(0, 0, 1, 1);
@@ -678,6 +681,26 @@ READ_IDENTITY = """
       bookmarks_toolbar_hidden: document.getElementById("PersonalToolbar").collapsed,
     };
     probe.remove();
+    // Is "Your browser is being managed by your organization" to be seen? null: Settings has changed.
+    const noticeInSettings = async () => {
+      const tab = gBrowser.addTab("about:preferences", {
+        triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+      });
+      gBrowser.selectedTab = tab;
+      try {
+        for (let i = 0; i < 150; i++) {
+          const page = tab.linkedBrowser.contentDocument;
+          if (page?.readyState == "complete" && page.getElementById("mainPrefPane")) {
+            const notice = page.getElementById("policies-container-content");
+            return notice && !!notice.getClientRects().length;
+          }
+          await new Promise(done => setTimeout(done, 200));
+        }
+        return null;
+      } finally {
+        gBrowser.removeTab(tab);
+      }
+    };
     return {
       name: Services.appinfo.name,
       vendor: Services.appinfo.vendor,
@@ -691,17 +714,13 @@ READ_IDENTITY = """
       user_agent: Cc["@mozilla.org/network/protocol;1?name=http"].getService(Ci.nsIHttpProtocolHandler).userAgent,
       profile: Services.dirsvc.get("ProfD", Ci.nsIFile).path,
       profile_root: Services.dirsvc.get("UAppData", Ci.nsIFile).path,
-      policies: {
-        status: Services.policies.status,
-        active: Services.policies.getActivePolicies() ?? {},
-        upload: {value: read(upload), locked: prefs.prefIsLocked(upload)},
-      },
+      policies: {status: Services.policies.status, notice: await noticeInSettings()},
       updates: {
         built_in: AppConstants.MOZ_UPDATER,
         allowed: Services.policies.isAllowed("appUpdate"),
         address: updater ? await updater.getUpdateURL(updater.BACKGROUND_CHECK) : null,
       },
-      settings: Object.fromEntries(names.map(name => [name, read(name)])),
+      settings: Object.fromEntries(names.map(name => [name, [read(name), prefs.prefIsLocked(name)]])),
       category: read("browser.contentblocking.category"),
       themes: (await AddonManager.getAddonsByTypes(["theme"])).filter(t => t.isActive).map(t => t.id),
       look,
@@ -745,14 +764,16 @@ def installed_addon(profile, addon_id):
     return next((a for a in addons if a.get("id") == addon_id), None)
 
 
-def first_start(program, root, env, report, has_policies):
+def first_start(program, root, env, report, stand_in):
     """Start without automation, as a user does. Returns the profile folder, or None."""
     browser = Browser(program, [], os.path.join(report.out, "first-start.log"), env)
     try:
         found = wait_for(lambda: used_profiles(root), 90, browser)
         if not found:
             return None
-        if has_policies:
+        if stand_in:
+            report.record("ublock_origin", "not-verified", "Mozilla's Firefox does not install it")
+        else:
             addon = wait_for(lambda: (a := installed_addon(found[0], UBLOCK)) and a.get("active") and a, 90, browser)
             report.record("ublock_origin", *check_ublock(addon or installed_addon(found[0], UBLOCK)))
         time.sleep(5)  # settings reach the disk with a short delay
@@ -761,8 +782,9 @@ def first_start(program, root, env, report, has_policies):
         browser.stop()
 
 
-def second_start(program, args, profile, env, report):
-    """Start a profile with Marionette and read what the browser says about itself."""
+def second_start(program, args, profile, env, report, then=None):
+    """Start a profile with Marionette and read what the browser says about itself. After that, then(m)
+    can use the same browser."""
     # Automation normally changes some defaults. This switches that off, so that the values are
     # the ones that users get.
     with open(os.path.join(profile, "user.js"), "a", encoding="utf-8") as f:
@@ -781,6 +803,8 @@ def second_start(program, args, profile, env, report):
                 f.write(base64.b64decode(m.cmd("WebDriver:TakeScreenshot", {"full": False})["value"]))
         except Exception as e:  # noqa: BLE001
             print(f"no picture of the window: {e}")
+        if then:
+            then(m)
         m.quit("eAttemptQuit")
         return info
     finally:
@@ -822,17 +846,18 @@ class UserFolders:
             shutil.rmtree(folder, ignore_errors=True)
 
 
-def user_session(program, names, stand_in, channel, folders, report):
+def user_session(program, names, options, folders, report):
+    stand_in, channel = options.stand_in, options.channel
     root, env = folders.root, folders.env
-    has_policies = os.path.exists(os.path.join(resource_dir(program), "distribution", "policies.json"))
     profile, args = None, []
     try:
         if folders.fresh:
-            profile = first_start(program, root, env, report, has_policies)
+            profile = first_start(program, root, env, report, stand_in)
         if profile is None:
             profile = tempfile.mkdtemp(prefix="brizo-profile-")
             args = ["--no-remote", "--profile", profile]
-        info = second_start(program, args, profile, env, report)
+        info = second_start(program, args, profile, env, report, None if stand_in else lambda m: feature_checks.run(
+            m, program, resource_dir(program), names, report, options.composed))
         report.save("identity.json", info)
 
         if not folders.fresh:
@@ -850,14 +875,15 @@ def user_session(program, names, stand_in, channel, folders, report):
         identity = expected_identity(names, stand_in)
         report.judge("brand_name", check_brand(info, identity),
                      ", ".join(f"{k}={info[k]!r}" for k in ("name", "vendor", "full_name", "about_title", "window_title")))
-        report.judge("user_agent", check_user_agent(info["user_agent"], names), info["user_agent"])
-        report.judge("release_build", check_release_build(info), "channel release, no developer commands")
-        if has_policies:
-            report.judge("policies_active", check_policies(info["policies"], brizo_policies(channel)["policies"]),
-                         f"{len(info['policies']['active'])} policies active, among them DisableTelemetry")
+        if options.composed:
+            report.record("user_agent", "not-verified", f"compiled by Mozilla: {info['user_agent']}")
         else:
-            report.record("policies_active", "not-verified" if stand_in else "fail", "the package has no policies.json")
+            report.judge("user_agent", check_user_agent(info["user_agent"], names), info["user_agent"])
+        report.judge("release_build", check_release_build(info), "channel release, no developer commands")
+        report.judge("not_managed", check_not_managed(info["policies"]), "no policies, and no notice in Settings")
         if stand_in:
+            for name in feature_checks.CHECKS:
+                report.record(name, "not-verified", "Mozilla's Firefox does not have Brizo's features")
             report.record("default_settings", "not-verified", "Mozilla's Firefox does not have Brizo's default settings")
             report.record("look", "not-verified", "Mozilla's Firefox has its own colours")
             report.record("updates", "not-verified", "Mozilla's Firefox has Mozilla's updates")
@@ -881,7 +907,7 @@ def user_session(program, names, stand_in, channel, folders, report):
 
 # --------------------------------------------------------------------------------- package files
 
-def package_checks(program, names, stand_in, channel, report):
+def package_checks(program, names, options, report):
     try:
         entries = omni_entries(program)
         report.record("package_contains_settings_ui", "pass" if any(n.endswith("preferences/preferences.xhtml") for n in entries) else "fail")
@@ -889,28 +915,22 @@ def package_checks(program, names, stand_in, channel, report):
     except Exception as e:  # noqa: BLE001
         report.record("package_static_checks", "not-verified", e)
 
-    policies = os.path.join(resource_dir(program), "distribution", "policies.json")
-    if stand_in and not os.path.exists(policies):
-        report.record("package_policies", "not-verified", "Mozilla's package has no policies.json")
-    else:
-        try:
-            same = read_json(policies) == brizo_policies(channel)
-            report.judge("package_policies", [] if same else [f"{policies} differs from engine/gecko/policies/policies.json"], policies)
-        except (OSError, ValueError) as e:
-            report.record("package_policies", "fail", e)
-    if stand_in:
+    report.judge("own_files", own_files.problems_in(resource_dir(program)), ", ".join(own_files.FILES))
+    if options.stand_in:
         report.record("package_identity", "not-verified", "this is Mozilla's Firefox")
     else:
         try:
-            problems, seen = package_identity(program, names)
+            problems, seen = package_identity(program, names, options.composed)
             report.judge("package_identity", problems, ", ".join(f"{k}={v}" for k, v in seen.items()))
         except (OSError, ValueError, configparser.Error) as e:
             report.record("package_identity", "fail", e)
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(usage="smoke_test.py [--stand-in] [--channel <name>] <path-to-browser-program> <out-dir>")
-    parser.add_argument("--stand-in", action="store_true")
+    parser = argparse.ArgumentParser(usage="smoke_test.py [--stand-in | --composed] [--channel <name>] <path-to-browser-program> <out-dir>")
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--stand-in", action="store_true")
+    kind.add_argument("--composed", action="store_true")
     parser.add_argument("--channel", choices=sorted(updates.CHANNELS))
     parser.add_argument("program")
     parser.add_argument("out")
@@ -921,14 +941,17 @@ def main(argv=None):
     program, names, report = os.path.abspath(options.program), brand.load(), Report(options.out)
     if options.stand_in:
         print("NOTE: this is Mozilla's Firefox standing in for Brizo. The results say nothing about Brizo itself.\n")
+    if options.composed:
+        # Mozilla's program finds its name, and Brizo's part of the browser, with the help of this file.
+        os.environ["XUL_APP_FILE"] = os.path.join(resource_dir(program), "browser", "application.ini")
     folders = UserFolders(names, options.stand_in)
     try:
         if automated_session(program, report):
             try:
-                user_session(program, names, options.stand_in, options.channel, folders, report)
+                user_session(program, names, options, folders, report)
             except Exception as e:  # noqa: BLE001
                 report.record("user_session", "fail", f"{type(e).__name__}: {e}")
-            package_checks(program, names, options.stand_in, options.channel, report)
+            package_checks(program, names, options, report)
     finally:
         folders.remove()
         report.save("smoke.json", report.results)

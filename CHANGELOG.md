@@ -1,10 +1,53 @@
 # Changelog
 
 All notable changes are documented here. Format based on
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Brizo has no
-releases yet, so there are no version numbers.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The versions so far are Betas for testing.
+The [Releases page](https://github.com/ish4ra/Brizo/releases) shows which one is the newest.
 
-## [Unreleased]
+## 0.1.0-beta.2
+
+The second Beta, and the first one that arrives as an update inside the browser. Like the first, it builds on
+Firefox 161.0.1.
+
+### Added
+- **Media Grabber** (D-029): a button in the toolbar counts the videos, sounds and files of the current tab. Its panel
+  offers qualities, languages and "sound only", and shows the downloads with pause and continue. Ordinary files need
+  nothing else; HLS and DASH streams and the videos of some pages need yt-dlp, FFmpeg, aria2 and Python, and Settings >
+  Media Grabber says how to get them, and how to update yt-dlp. Protected media (DRM) is refused.
+- **Chrome extensions** (D-030): the page `about:chrome-extensions` finds the Firefox edition of an extension. If there
+  is none, it shows what would work in Brizo, and converts the package. Ways to it: the add-ons manager, a button on the
+  pages of the Chrome Web Store, and `.crx` files. Converted packages have no signature, so Brizo does not install them;
+  the page says what is possible instead.
+- **Support Brizo** in Settings, with links to Patreon, Ko-fi and GitHub Sponsors. The same links are in the README and
+  behind GitHub's Sponsor button. Brizo never asks for money in a pop-up.
+
+### Changed
+- The app icon is only the sailboat, on a transparent background, on macOS, Windows and Linux (D-028). macOS 26 and newer
+  still put it on a grey plate of their own while Brizo is closed. Private windows have the boat in one colour.
+- No more stars as a sign for AI: "AI controls" in Settings has three sliders, and other places have a sign for what they
+  are (D-028).
+
+### Fixed
+- Settings no longer says "Your browser is being managed by your organization" (D-027). All defaults for privacy are the
+  same, and uBlock Origin still installs itself, but Brizo no longer has a policy file for that. uBlock Origin can now be
+  removed like any other add-on, and does not come back. If a real organization manages the computer, its rules still
+  work, and Settings still says so.
+- Windows: two pictures of Firefox's fox and mascot are gone from places where hardly anybody would have seen them.
+- Linux: a window in the background keeps Brizo's colours. It turned grey where the system draws the title bar.
+- Screen readers no longer read Mozilla's description of itself, and its request for donations, in the About window. Both
+  were hidden, but only from the eye.
+
+### Development
+- `engine/gecko/compose.sh` puts a running Brizo together in minutes, without a compile. The new workflow "Browser check"
+  does that on Linux, macOS and Windows for every pull request that changes the browser.
+- The smoke test and the acceptance gate check the icon, the missing stars, the Support page, the Media Grabber and the
+  page for Chrome extensions in the running browser.
+- The rehearsals also update the published Beta. The release would have refused `0.1.0-beta.1` when it tried the update
+  over it; that is fixed.
+
+## [0.1.0-beta.1] - 2026-12-25
+
+The first public Beta, for macOS on Apple silicon and Windows x64, built on Firefox 161.0.1.
 
 ### Added — Task 004: signed updates, and a workflow for Betas
 - Brizo can update itself on macOS arm64 and Windows x64 (D-026): with Help > Check for Updates, in the About window
@@ -13,7 +56,7 @@ releases yet, so there are no version numbers.
 - Two separate channels, `beta` and `stable`, each with its own key. The updater of one refuses files of the other, and
   everything that is older than itself, changed or wrongly signed.
 - A workflow that makes a Beta: it builds, signs, shows the update to the real updaters on macOS and Windows, and only
-  then publishes a pre-release. It has not run yet: GitHub can start it only from `main`.
+  then publishes a pre-release.
 - The public certificate of the `beta` channel, `engine/gecko/update/beta.der`. The project owner made the key.
 - A rehearsal now compiles Brizo's updater and lets it judge a right update file and five wrong ones. It passed on
   Windows and on macOS (Apple Silicon and Intel).
@@ -26,7 +69,6 @@ releases yet, so there are no version numbers.
   replaces Firefox's logo and fox in 53 pictures on its pages and panels. The diamond placeholders are gone.
 - Brizo Dark is the default, with Brizo Light next to it (D-025): slate surfaces and ocean blue instead of
   purple, brown and orange, and a solid window frame. The empty bookmarks toolbar is hidden.
-- Checked in Firefox 161.0.1 on Linux with Brizo's files added. A build for macOS or Windows has not shown it yet.
 
 ### Verified — Task 004: second Brizo builds
 - Brizo with Firefox 161.0.1 passed all 21 checks on macOS arm64 and Windows x64, and the acceptance gate.
@@ -134,3 +176,5 @@ releases yet, so there are no version numbers.
 - Redesigned README presenting the project honestly as early development.
 - Locally generated brand-style badges (no third-party badge service).
 - Lightweight validation workflow for docs and assets.
+
+[0.1.0-beta.1]: https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1

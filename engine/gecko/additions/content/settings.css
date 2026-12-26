@@ -1,0 +1,67 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Settings: the ways to support the project */
+
+.donate-intro {
+  @media not (forced-colors) {
+    --card-background-color: light-dark(
+      var(--color-violet-0),
+      var(--color-violet-90)
+    );
+  }
+
+  > div {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xlarge);
+  }
+
+  img {
+    width: 64px;
+    height: 64px;
+  }
+
+  p {
+    margin: 0;
+
+    + p {
+      margin-block-start: var(--space-small);
+      color: var(--text-color-deemphasized);
+    }
+  }
+}
+
+.donate-links {
+  --box-icon-start-fill: var(--color-accent-primary);
+}
+
+/* Settings: the Media Grabber */
+
+.grabber-state {
+  color: var(--text-color-deemphasized);
+
+  &.ok {
+    color: var(--color-accent-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
+.grabber-command {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  margin-block-start: var(--space-small);
+
+  > code {
+    flex: 1;
+    padding: var(--space-small) var(--space-medium);
+    border-radius: var(--border-radius-small);
+    background-color: var(
+      --background-color-box-info,
+      color-mix(in srgb, currentColor 8%, transparent)
+    );
+    user-select: all;
+  }
+}

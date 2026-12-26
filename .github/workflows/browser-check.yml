@@ -1,0 +1,116 @@
+# A real, running Brizo in minutes, for every pull request that changes the browser.
+#
+# Almost nothing that Brizo changes is compiled. engine/gecko/compose.sh lets Firefox's own build system
+# make that part alone and puts it around the compiled programs of Mozilla's Firefox. The smoke test then
+# uses this browser with real websites, the real uBlock Origin and Mozilla's real list of extensions, on
+# all three systems. So a mistake shows here, and not at the end of a build that takes hours.
+#
+# It says nothing about compiled code and does not replace a "Brizo build". Nothing here is published.
+name: Browser check
+
+on:
+  pull_request:
+    paths: ["engine/gecko/**", "features/**", ".github/workflows/browser-check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The same as in gecko-stage-windows.yml, which explains the hash.
+  MOZILLABUILD_VERSION: "4.2.1"
+  MOZILLABUILD_SHA256: 8EF5B3D2087E4867DC75BF19F5E62F12E917F518239415723CC70896B6F1E3D8
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x64, runner: ubuntu-latest }
+          - { platform: macos-arm64, runner: macos-latest }
+          - { platform: windows-x64, runner: windows-latest }
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Names, folders, tools
+        run: |
+          python -B engine/gecko/brand.py env >> "$GITHUB_ENV"
+          T="$RUNNER_TEMP"; if [ "$RUNNER_OS" = Windows ]; then T="$(cygpath -m "$T")"; fi
+          for v in WORK=work METRICS=metrics MOZBUILD_STATE_PATH=.mozbuild; do echo "${v%%=*}=$T/${v#*=}" >> "$GITHUB_ENV"; done
+          mkdir -p "$T/work" "$T/metrics"
+          pip install --quiet "psutil==7.0.0" "websockets==15.0.1"
+          command -v gpg || brew install gnupg
+
+      - name: Install MozillaBuild (official Mozilla build environment)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP\MozillaBuildSetup.exe"
+          Invoke-WebRequest -Uri "https://ftp.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-$env:MOZILLABUILD_VERSION.exe" -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:MOZILLABUILD_SHA256) { Write-Output "::error::MozillaBuild $env:MOZILLABUILD_VERSION is not the file we know"; exit 1 }
+          Start-Process -FilePath $setup -ArgumentList "/S" -Wait
+
+      - name: Fetch and verify Firefox, the source and Mozilla's own build of it
+        run: |
+          engine/gecko/fetch-official-binary.sh "$FIREFOX_VERSION" "$WORK/official" ${{ matrix.platform }} &
+          engine/gecko/fetch-source.sh "$WORK"
+          wait $!
+
+      - name: Turn the source into Brizo (patches, branding, defaults, mozconfig)
+        run: engine/gecko/prepare-source.sh "$WORK/firefox" ${{ matrix.platform }}
+
+      - name: Put the browser together
+        if: runner.os != 'Windows'
+        run: |
+          OFFICIAL="$WORK/official"; if [ "$RUNNER_OS" = Linux ]; then OFFICIAL="$OFFICIAL/firefox"; fi
+          engine/gecko/compose.sh ${{ matrix.platform }} "$WORK/firefox" "$OFFICIAL" "$WORK/composed"
+
+      - name: Put the browser together (inside MozillaBuild)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set MOZILLABUILD=C:\mozilla-build\
+          C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && W=\"$(cygpath -u '%WORK%')\" && engine/gecko/compose.sh windows-x64 \"$W/firefox\" \"$W/official\" \"$W/composed\""
+
+      - name: Smoke, security and identity test
+        run: |
+          APP="$WORK/composed/$BRIZO_PACKAGE_DIR"
+          case "$RUNNER_OS" in
+            Linux) PROGRAM="$APP/$BRIZO_BINARY_NAME"; engine/gecko/install-apparmor-profile.sh "$PROGRAM" ;;
+            macOS) PROGRAM="$APP/$BRIZO_MACOS_APP/Contents/MacOS/$BRIZO_BINARY_NAME" ;;
+            Windows) PROGRAM="$APP/$BRIZO_WINDOWS_EXE" ;;
+          esac
+          # The runners come with a Firefox and a profile for it. The smoke test looks at that folder to see
+          # that Brizo leaves it alone, and never touches a profile that it did not make.
+          python -B engine/gecko/smoke_test.py --composed "$PROGRAM" "$METRICS/smoke"
+        env:
+          PYTHONIOENCODING: utf-8  # it prints titles of websites
+
+      - name: Every required check has to pass
+        if: ${{ !cancelled() }}
+        run: python -B engine/gecko/acceptance.py --composed "$METRICS" ${{ matrix.platform }}
+
+      - name: Keep the results and pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: browser-check-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/metrics
+            ${{ runner.temp }}/work/composed/compose.log
+          overwrite: true
+          retention-days: 14

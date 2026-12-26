@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Let the real updater of a packaged app judge update files, on the system the app is made for.
 
-    prove_update.py <app folder> <signed.mar> <platform> [<older app folder>]
+    prove_update.py [--rehearsal] <app folder> <signed.mar> <platform> [<older app folder>]
 
 Starts the updater program the way the browser does (toolkit/xre/nsUpdateDriver.cpp), always on
 copies of the app:
@@ -13,6 +13,10 @@ copies of the app:
     On macOS the seal of the app's signature must still be whole. On Windows, one more file is normal: the
     old updater itself, because Windows cannot delete a running program. The next update clears it.
   * If an older app is given (the release that people have now), its own updater must do the same.
+
+--rehearsal: the update file is signed with a key that was made for the test, which no published release
+trusts. So the copy of the older app gets the updater of the new one. Everything else is the real thing:
+the older app's files, its own list of them, and what the updater does with both.
 
 Python standard library only. Exit status 1 if the updater did anything else than expected.
 """
@@ -54,6 +58,13 @@ def differences(found, expected):
     return ", ".join(names[:8]) + (f" and {len(names) - 8} more" if len(names) > 8 else "")
 
 
+def copy(source, target):
+    if os.name == "nt":
+        (shutil.copytree if os.path.isdir(source) else shutil.copy2)(source, target)
+    else:
+        subprocess.run(["cp", "-Rp", source, target], check=True)
+
+
 class Updater:
     """One installed copy of the app, and the folder where the browser puts a downloaded update."""
 
@@ -65,12 +76,19 @@ class Updater:
         # The browser prepares the new copy in the same places.
         self.staged = os.path.join(self.patch, "Updated.app") if platform.startswith("macos") else \
             os.path.join(self.app, "updated")
-        if os.name == "nt":
-            shutil.copytree(app, self.app)
-        else:
-            os.makedirs(os.path.dirname(self.app))
-            subprocess.run(["cp", "-Rp", app, self.app], check=True)
+        os.makedirs(os.path.dirname(self.app))
+        copy(app, self.app)
         os.makedirs(self.patch)
+
+    def borrow(self, app):
+        """Take the updater of another app: on a Mac a small app of its own, on Windows one program."""
+        part = self.name.split("/Contents/")[0].split("/")
+        mine = os.path.join(self.app, *part)
+        if os.path.isdir(mine):
+            shutil.rmtree(mine)
+        else:
+            os.remove(mine)
+        copy(os.path.join(app, *part), mine)
 
     def run(self, apply_to, wait):
         environment = {key: value for key, value in os.environ.items() if key != updates.KEY_VARIABLE}
@@ -137,7 +155,7 @@ def make_old(app):
             f.write("an old updater\n")
 
 
-def prove(app, signed, platform, older=None):
+def prove(app, signed, platform, older=None, rehearsal=False):
     app, folder = os.path.realpath(app), os.path.dirname(os.path.abspath(signed))
     with open(signed, "rb") as f:
         good = f.read()
@@ -168,9 +186,12 @@ def prove(app, signed, platform, older=None):
         print(f"accepted: the signed update file. The result is the packaged app, {len(packaged)} files", flush=True)
         if older:
             before = Updater(os.path.realpath(older), os.path.join(work, "older"), platform)
+            if rehearsal:
+                before.borrow(app)
             before.accept(good, packaged)
             installed.append(("the updated older app: ", before))
-            print("accepted by the release that people have now, with the same result", flush=True)
+            print("accepted by the release that people have now, with the same result"
+                  + (" (with the updater of the new one, because of the key)" if rehearsal else ""), flush=True)
         if platform.startswith("macos"):
             for what, copy in installed:
                 check = subprocess.run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", copy.app],
@@ -181,11 +202,13 @@ def prove(app, signed, platform, older=None):
 
 
 def main(argv):
+    rehearsal = "--rehearsal" in argv[:1]
+    argv = argv[rehearsal:]
     if len(argv) not in (3, 4):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     try:
-        prove(*argv)
+        prove(*argv, rehearsal=rehearsal)
     except (ProofError, updates.UpdateError, mar.MarError, OSError, subprocess.SubprocessError) as e:
         print(f"::error::{e}", file=sys.stderr)
         return 1

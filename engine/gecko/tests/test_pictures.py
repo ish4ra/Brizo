@@ -79,6 +79,31 @@ class Pictures(unittest.TestCase):
             self.assertIn(f'd="{mask}"', self.after[name].decode(), name)
         self.assertNotIn(b"#8000D7", self.after[pictures.MASK])
 
+    def test_no_stars_for_ai(self):
+        for name in pictures.STARS:
+            text = self.after[name].decode()
+            self.assertNotIn("M2 7l5-5 5 5-5 5z" if name not in (*pictures.WITHOUT_STAR, *pictures.GRID) else "l1 1z", text, name)
+        for name in pictures.CONTROLS:
+            self.assertIn(f'd="{pictures.controls()}"', self.after[name].decode())
+        for name in pictures.WITHOUT_STAR:  # the rest of the picture stays
+            self.assertIn(b'<path fill-rule="evenodd" d="M8 0h9z"/>', self.after[name])
+        for name, (_, square, right) in pictures.GRID.items():
+            found = re.findall(f'<path (transform="translate\\({right}\\)" )?fill-rule="evenodd" d="{square}h4z"/>', self.after[name].decode())
+            self.assertEqual([bool(moved) for moved in found], [False, True], name)
+        boat = {path for _, path in icons.boat_paths()}
+        for name in pictures.AVATARS:
+            self.assertLessEqual(boat, {p.get("d") for p in ET.fromstring(self.after[name]).iter(SVG + "path")}, name)
+
+    def test_the_sliders(self):
+        """Three round knobs at different heights, whole, inside the grid of 16 and with room between them."""
+        knobs = re.findall(r"M([\d.]+) ([\d.]+)a2\.25 2\.25 0 0 1 0 4\.5a", pictures.controls())
+        middle = [(float(x), float(y) + 2.25) for x, y in knobs]
+        self.assertEqual(len(middle), 3)
+        self.assertEqual(len({y for _, y in middle}), 3)
+        self.assertGreaterEqual(min(min(x, 16 - x) for x, _ in middle), 2.25)
+        self.assertGreater(min(b[0] - a[0] for a, b in zip(middle, middle[1:])), 4.5)
+        self.assertTrue(all(1.75 + 2.25 < y < 14.25 - 2.25 for _, y in middle))
+
     def test_stops_when_firefox_changed(self):
         def fails(name, data, reason):
             tree = os.path.join(self.root, "again")
@@ -95,6 +120,9 @@ class Pictures(unittest.TestCase):
         fails(pictures.MASK, "<svg/>", "changed this picture")
         fails(pictures.RECOLOURED[0], '<svg width="1" height="1"/>', "nothing to recolour")
         fails(next(iter(pictures.SCENE_PNG)), self.before[list(pictures.SCENE_PNG)[1]], "changed the size")
+        fails(next(iter(pictures.WITHOUT_STAR)), '<svg width="1" height="1"><path d="M0 0z"/></svg>', "changed this picture")
+        fails(next(iter(pictures.GRID)), '<svg width="1" height="1"/>', "no shapes")
+        fails(pictures.SKIN + "icons/new-sparkles.svg", "<svg/>", "a new picture with a star")
 
     def test_raster_and_vector_pictures_show_the_same_boat(self):
         name, (width, height) = next(iter(pictures.SCENE_PNG.items()))

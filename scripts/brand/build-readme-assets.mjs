@@ -15,7 +15,7 @@
 // Static PNG fallbacks (first frame) are rendered into assets/readme/static/.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PALETTE, REPO, TAGLINE, renderPNG, textPath, write, fmt } from './lib.mjs';
+import { PALETTE, REPO, STATUS, TAGLINE, renderPNG, textPath, write, fmt } from './lib.mjs';
 
 const OUT = path.join(REPO, 'assets/readme');
 
@@ -124,7 +124,7 @@ export function hero(theme, { boat } = {}) {
 
   const title = text('Brizo', { x: W / 2, y: 196, size: 132, weight: 700, fill: T.text, anchor: 'middle', tracking: -3 }).el;
   const tag = text(TAGLINE, { x: W / 2, y: 250, size: 30, weight: 500, fill: T.muted, anchor: 'middle' }).el;
-  const status = pill('EARLY DEVELOPMENT  ·  ARCHITECTURE & FOUNDATION', { x: W / 2, y: 280, theme, anchor: 'middle', size: 15 });
+  const status = pill(STATUS, { x: W / 2, y: 280, theme, anchor: 'middle', size: 15 });
 
   return svgDoc(W, H, '', `<defs>${clip}</defs>
 <g clip-path="url(#frame)">
@@ -138,7 +138,7 @@ ${title}
 ${tag}
 ${status}`, {
     title: `Brizo — ${TAGLINE}`,
-    desc: 'Brizo browser banner: wordmark and tagline over gently moving ocean waves and wind lines. Status: early development, architecture and foundation.',
+    desc: 'Brizo browser banner: wordmark and tagline over gently moving ocean waves and wind lines. Status: early development, public beta.',
   });
 }
 
@@ -194,7 +194,7 @@ function sailingHero(theme, boat) {
   const cx = 770; // type block moved right of centre
   const title = text('Brizo', { x: cx, y: 196, size: 132, weight: 700, fill: T.text, anchor: 'middle', tracking: -3 }).el;
   const tag = text(TAGLINE, { x: cx, y: 250, size: 30, weight: 500, fill: T.muted, anchor: 'middle' }).el;
-  const status = pill('EARLY DEVELOPMENT  ·  ARCHITECTURE & FOUNDATION', { x: cx, y: 280, theme, anchor: 'middle', size: 15 });
+  const status = pill(STATUS, { x: cx, y: 280, theme, anchor: 'middle', size: 15 });
 
   const css = `${SAIL_CSS}.rock{transform-origin:${fmt(pivotX)}px ${fmt(pivotY)}px}`;
   return svgDoc(W, H, css, `<defs>${clip}${wakeGrad}</defs>
@@ -214,7 +214,7 @@ ${title}
 ${tag}
 ${status}`, {
     title: `Brizo — ${TAGLINE}`,
-    desc: 'Brizo browser banner: the Brizo sailboat sails across gently moving ocean waves beside the wordmark and tagline. Status: early development, architecture and foundation.',
+    desc: 'Brizo browser banner: the Brizo sailboat sails across gently moving ocean waves beside the wordmark and tagline. Status: early development, public beta.',
   });
 }
 
@@ -232,7 +232,7 @@ function divider(theme) {
 }
 
 // --------------------------------------------------------------------------
-// Pillars (four planned capabilities)
+// Pillars (four capabilities, each with its real status)
 // --------------------------------------------------------------------------
 const PILLAR_CSS = `
 .flow{stroke-dasharray:4 12;animation:march 1.6s linear infinite}
@@ -269,10 +269,10 @@ ${[20, 70, 120].map((y, i) => `<line x1="0" y1="${y}" x2="136" y2="${y}" stroke=
     light: `${[0, 36, 72, 108].map((y, i) => `<rect class="${i % 2 ? 'sleep' : ''}" style="animation-delay:${i * 0.7}s" x="${i % 2 ? 14 : 0}" y="${y}" width="${i % 2 ? 108 : 136}" height="24" rx="12" fill="${[L, P, P, D][i]}" fill-opacity="${i % 2 ? 0.8 : 1}"/>`).join('')}`,
   };
   const cards = [
-    { k: 'ext', t: 'Dual extension ecosystem', d: ['Research path toward Chrome and Firefox', 'extensions under one secure manager.'] },
-    { k: 'privacy', t: 'Built-in privacy engine', d: ['Ad, tracker and cosmetic filtering on by', 'default — EasyList-compatible goals.'] },
-    { k: 'media', t: 'Integrated Media Grabber', d: ['Detect and download authorised, non-DRM', 'media with a resumable queue.'] },
-    { k: 'light', t: 'Lightweight by design', d: ['Tab sleeping and lazy restore, without', 'weakening security protections.'] },
+    { k: 'privacy', s: 'IN THE BETA', t: 'Private from the first start', d: ['uBlock Origin and strict tracking', 'protection are on. Telemetry is off.'] },
+    { k: 'media', s: 'NEW IN BETA 2', t: 'Integrated Media Grabber', d: ['Finds the video, sound and streams of a', 'page and saves them. Never with DRM.'] },
+    { k: 'ext', s: 'NEW IN BETA 2', t: 'Two extension worlds', d: ['Firefox add-ons run natively. A bridge', 'checks and converts Chrome extensions.'] },
+    { k: 'light', s: 'FIRST STEPS', t: 'Lightweight by design', d: ['Idle tabs make room when memory runs', 'low. Security is never the price.'] },
   ];
   const body = cards.map((c, i) => {
     const x = (i % 2) * (cw + gap), y = Math.floor(i / 2) * (ch + gap);
@@ -281,12 +281,12 @@ ${[20, 70, 120].map((y, i) => `<line x1="0" y1="${y}" x2="136" y2="${y}" stroke=
 <g transform="translate(40 ${fmt((ch - 140) / 2)})">${icons[c.k]}</g>
 ${text(c.t, { x: 220, y: 108, size: 27, weight: 700, fill: T.text }).el}
 ${lines(c.d, { x: 220, y: 150, size: 19, weight: 400, fill: T.muted, lineHeight: 28 })}
-${pill('PLANNED', { x: 220, y: 46, theme, size: 12 })}
+${pill(c.s, { x: 220, y: 46, theme, size: 12 })}
 </g>`;
   }).join('\n');
   return svgDoc(W, H, PILLAR_CSS, body, {
-    title: 'Planned core capabilities',
-    desc: 'Four planned (not yet implemented) capabilities: dual extension ecosystem, built-in privacy engine, integrated media grabber, lightweight by design.',
+    title: 'Core capabilities',
+    desc: `Four capabilities and their status. ${cards.map((c) => `${c.t}: ${c.s.toLowerCase()}`).join('. ')}.`,
   });
 }
 
@@ -306,8 +306,9 @@ function roadmap(theme) {
     ['Phase 6', 'Media', 'Grabber'],
     ['Phase 7', 'Public', 'beta'],
   ];
-  // Keep in step with the Status column in docs/ROADMAP.md.
-  const CURRENT = 3;
+  // Keep in step with the Status column in docs/ROADMAP.md. The phases that are not done yet move forward
+  // side by side.
+  const DONE = 3;
   const x0 = 90, x1 = W - 90, step = (x1 - x0) / (phases.length - 1);
   const yAt = (i) => 120 + Math.sin(i * 0.9) * 22;
   let d = `M${x0} ${fmt(yAt(0))}`;
@@ -316,10 +317,12 @@ function roadmap(theme) {
     d += ` C${fmt(xa + step / 2)} ${fmt(yAt(i - 1))} ${fmt(xb - step / 2)} ${fmt(yAt(i))} ${fmt(xb)} ${fmt(yAt(i))}`;
   }
   const nodes = phases.map(([p, a, b], i) => {
-    const x = x0 + i * step, y = yAt(i), cur = i === CURRENT, done = i < CURRENT;
-    return `${cur ? `<circle class="pulse" cx="${x}" cy="${fmt(y)}" r="12" fill="none" stroke="${PALETTE.primary}" stroke-width="3"/>` : ''}
-<circle cx="${x}" cy="${fmt(y)}" r="${cur ? 12 : 9}" fill="${cur ? PALETTE.primary : done ? PALETTE.lightSail : T.card}" stroke="${cur || done ? PALETTE.primary : T.track}" stroke-width="3"/>
-${text(p.toUpperCase(), { x, y: 200, size: 13, weight: 600, fill: cur ? T.accentText : T.muted, anchor: 'middle', tracking: 1.4 }).el}
+    const x = x0 + i * step, y = yAt(i), done = i < DONE;
+    const sign = done
+      ? `<circle cx="${fmt(x)}" cy="${fmt(y)}" r="13" fill="${PALETTE.primary}"/><path d="M${fmt(x - 5.5)} ${fmt(y + 0.5)} l4 4 l7.5 -8.5" fill="none" stroke="${PALETTE.white}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`
+      : `<circle class="pulse" style="animation-delay:${fmt((i - DONE) * 0.45)}s" cx="${fmt(x)}" cy="${fmt(y)}" r="11" fill="none" stroke="${PALETTE.primary}" stroke-width="2"/><circle cx="${fmt(x)}" cy="${fmt(y)}" r="11.5" fill="${T.card}" stroke="${PALETTE.primary}" stroke-width="3"/><circle cx="${fmt(x)}" cy="${fmt(y)}" r="4.5" fill="${PALETTE.lightSail}"/>`;
+    return `${sign}
+${text(p.toUpperCase(), { x, y: 200, size: 13, weight: 600, fill: done ? T.muted : T.accentText, anchor: 'middle', tracking: 1.4 }).el}
 ${text(a, { x, y: 230, size: 19, weight: 700, fill: T.text, anchor: 'middle' }).el}
 ${text(b, { x, y: 256, size: 19, weight: 500, fill: T.muted, anchor: 'middle' }).el}`;
   }).join('\n');
@@ -327,9 +330,9 @@ ${text(b, { x, y: 256, size: 19, weight: 500, fill: T.muted, anchor: 'middle' })
 <path d="${d}" fill="none" stroke="${T.track}" stroke-width="3" stroke-linecap="round"/>
 <path class="march" d="${d}" fill="none" stroke="${PALETTE.primary}" stroke-opacity=".5" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round"/>
 ${nodes}
-${text('You are here: Phase 3. Phases 0 to 2 are done. Later phases are plans, not commitments, and may change.', { x: W / 2, y: 304, size: 15, weight: 500, fill: T.muted, anchor: 'middle' }).el}`, {
+${text('Phases 0 to 2 are done. Phases 3 to 7 move forward side by side. What is not there yet is a plan, not a commitment.', { x: W / 2, y: 304, size: 15, weight: 500, fill: T.muted, anchor: 'middle' }).el}`, {
     title: 'Brizo technical roadmap',
-    desc: 'Planned phases 0 to 7: foundation, engine feasibility, free CI build pipeline, core browsing prototype, privacy engine, extension ecosystem, media grabber, public beta. Phases 0 to 2 are done. Current: phase 3, core browsing prototype.',
+    desc: 'Phases 0 to 7. Done: foundation, engine feasibility, free CI build pipeline. In progress, side by side: core browsing prototype, privacy engine, extension ecosystem, media grabber, public beta.',
   });
 }
 
@@ -338,9 +341,9 @@ ${text('You are here: Phase 3. Phases 0 to 2 are done. Later phases are plans, n
 // --------------------------------------------------------------------------
 const BADGES = {
   status: ['status', 'early development', PALETTE.primary, PALETTE.white],
-  phase: ['phase', '3 · browser prototype', PALETTE.deepOcean, PALETTE.white],
+  phase: ['phase', 'public beta', PALETTE.deepOcean, PALETTE.white],
   licence: ['licence', 'MPL-2.0', PALETTE.lightSail, PALETTE.text],
-  targets: ['targets', 'Windows · macOS · Linux (planned)', '#475569', PALETTE.white],
+  targets: ['platforms', 'macOS arm64 · Windows x64', '#475569', PALETTE.white],
 };
 function badge([label, value, bg, fg]) {
   const size = 11, H = 22, px = 8;
@@ -355,6 +358,29 @@ function badge([label, value, bg, fg]) {
 <g clip-path="url(#r)"><rect width="${fmt(wa)}" height="${H}" fill="${PALETTE.text}"/><rect x="${fmt(wa)}" width="${fmt(W - wa)}" height="${H}" fill="${bg}"/></g>
 <path fill="${PALETTE.white}" transform="translate(${px} ${fmt(base)})" d="${a.d}"/>
 <path fill="${fg}" transform="translate(${fmt(wa + px)} ${fmt(base)})" d="${b.d}"/>
+</svg>
+`;
+}
+
+// --------------------------------------------------------------------------
+// Buttons of the section "Support Brizo", in the colours of the boat. The signs are the ones that the page in
+// the browser's Settings has. The logos of Patreon, Ko-fi and GitHub are trademarks, so they are not here.
+// --------------------------------------------------------------------------
+const SUPPORT = {
+  patreon: ['Patreon', PALETTE.deepOcean, PALETTE.white, 'M5 5.5h14a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM3 10.5h18M7.5 3v5M16.5 3v5'],
+  kofi: ['Ko-fi', PALETTE.primary, PALETTE.white, 'M3 9h14v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM17 10.5h1.5a2.5 2.5 0 0 1 0 5H17M7.5 3v2.5M12.5 3v2.5'],
+  'github-sponsors': ['GitHub Sponsors', PALETTE.lightSail, PALETTE.text, 'M12 20.5S3 15.6 3 9.3A4.8 4.8 0 0 1 12 7a4.8 4.8 0 0 1 9 2.3c0 6.3-9 11.2-9 11.2z'],
+};
+function supportButton([label, bg, fg, sign]) {
+  const size = 18, H = 48, px = 22, gap = 12;
+  const t = textPath(label, { size, weight: 700 });
+  const W = Math.ceil(px + 24 + gap + t.width + px + 2);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${label}">
+<!-- Generated by scripts/brand/build-readme-assets.mjs — do not edit by hand. -->
+<title>${label}</title>
+<rect width="${W}" height="${H}" rx="${H / 2}" fill="${bg}"/>
+<path transform="translate(${px} 12)" d="${sign}" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path fill="${fg}" transform="translate(${px + 24 + gap} ${fmt(H / 2 + t.capHeight / 2)})" d="${t.d}"/>
 </svg>
 `;
 }
@@ -404,6 +430,13 @@ for (const [k, def] of Object.entries(BADGES)) {
   write(path.join(OUT, `badge-${k}.svg`), svg);
   const W = Number(svg.match(/viewBox="0 0 (\d+)/)[1]);
   write(path.join(OUT, 'static', `badge-${k}.png`), renderPNG(svg, W).png);
+  n += 2;
+}
+for (const [k, def] of Object.entries(SUPPORT)) {
+  const svg = supportButton(def);
+  write(path.join(OUT, `support-${k}.svg`), svg);
+  const W = Number(svg.match(/viewBox="0 0 (\d+)/)[1]);
+  write(path.join(OUT, 'static', `support-${k}.png`), renderPNG(svg, W).png);
   n += 2;
 }
 for (const k of Object.keys(ICONS)) {

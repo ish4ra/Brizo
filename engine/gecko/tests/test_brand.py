@@ -44,6 +44,27 @@ class BrandJson(unittest.TestCase):
                            "profile_name": "../Firefox"}.items():
             self.assertIn(key, self.rejected(**{key: value}))
 
+    def test_the_ways_to_support_the_project(self):
+        """The owner's three addresses, and no other, in Settings (through brand.json), behind GitHub's
+        Sponsor button and in the README."""
+        wanted = ["https://www.patreon.com/c/ish4ra", "https://ko-fi.com/ish4ra", "https://github.com/sponsors/ish4ra"]
+        self.assertEqual([self.good[key] for key in ("patreon_url", "kofi_url", "github_sponsors_url")], wanted)
+        with open(os.path.join(mock.REPO, ".github", "FUNDING.yml"), encoding="utf-8") as f:
+            lines = [line for line in f.read().splitlines() if line and not line.startswith("#")]
+        # What GitHub opens for the names after these keys: github.com/sponsors/<name> and ko-fi.com/<name>.
+        self.assertEqual(lines, ["github: ish4ra", "ko_fi: ish4ra", f'custom: ["{wanted[0]}"]'])
+        with open(os.path.join(mock.REPO, "README.md"), encoding="utf-8") as f:
+            section = f.read().split("\n## Support Brizo\n")[1].split("\n## ")[0]
+        self.assertEqual(re.findall(r"\]\((https://(?!github\.com/ish4ra/)[^)]*)\)", section), wanted)
+        for value in ("https://example.com/ish4ra", "http://ko-fi.com/ish4ra", 'https://ko-fi.com/a"b'):
+            self.assertIn("kofi_url", self.rejected(kofi_url=value))
+
+    def test_the_changelog_says_what_is_new(self):
+        """The About window ("What's new") and the release page lead to it."""
+        with open(os.path.join(mock.REPO, "CHANGELOG.md"), encoding="utf-8") as f:
+            newest = re.findall(r"^## \[?(\d[^\] \n]*)", f.read(), re.M)[0]
+        self.assertEqual(newest, self.good["version"], "describe the version of brand.json at the top of CHANGELOG.md")
+
     def test_missing_and_unknown_fields_are_refused(self):
         self.assertIn("vendor", self.rejected(vendor=None))
         self.assertIn("app_nme", self.rejected(app_nme="Brizo"))
@@ -85,7 +106,7 @@ class DerivedNames(unittest.TestCase):
                 "MACH_PACKAGE_WINDOWS": "brizo-200.1.en-US.win64.zip",
                 "MACH_PACKAGE_MACOS": "brizo-200.1.en-US.mac.dmg",
                 "MACH_PACKAGE_LINUX": "brizo-200.1.en-US.linux-x86_64.tar.xz",
-                "ARTIFACT_NAME": "brizo-0.1.0-beta.1-gecko200.1",
+                "ARTIFACT_NAME": f"brizo-{brand.load_brand()['version']}-gecko200.1",
                 "PROFILE_ROOT_MACOS": "Library/Application Support/Brizo",
                 "PROFILE_ROOT_WINDOWS": "Brizo\\Brizo", "PROFILE_ROOT_LINUX": "brizo/brizo",
                 "DISTRIBUTION_ID": "io.github.ish4ra", "MACOS_BUNDLE_LEAF": "brizo"}.items():

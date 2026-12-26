@@ -6,7 +6,8 @@
 # build:   takes the app that `mach package` left in <dist-dir>, signs a copy of it, and writes
 #          <out-dir>/<artifact>-macos-arm64.dmg and SHA256SUMS.txt. Appends pkg=<path> to
 #          $GITHUB_OUTPUT.
-# extract: copies the app out of the disk image, as a user does, and checks the signature again.
+# extract: copies the app out of the disk image, as a user does, and checks the signature again. It also
+#          takes the image of an older version, which had other files of its own.
 #
 # Brizo has no Apple certificate, so the signature is "ad hoc": it proves that the app is complete
 # and unchanged, but not who made it. `mach package` alone leaves a bundle in which only the single
@@ -24,9 +25,8 @@ usage() { sed -n '3,4s/^#  *//p' "${BASH_SOURCE[0]}"; exit 2; }
 
 APP_LEAF="$(brand MACOS_APP)"
 BINARY="$(brand BINARY_NAME)"
-POLICIES="Contents/Resources/distribution/policies.json"
 
-# Complete, unchanged, sealed together with Brizo's own files, and hardened in every part.
+# Complete, unchanged, and hardened in every part.
 check_app() {
   local app="$1" file info count=0
   [ -x "$app/Contents/MacOS/$BINARY" ] || die "$app has no Contents/MacOS/$BINARY"
@@ -37,9 +37,6 @@ check_app() {
     xattr -lr "$app" | head -n 40 || true  # attached data is the usual reason
     die "the signature of $app is not valid"
   fi
-  [ -f "$app/$POLICIES" ] || die "$app has no $POLICIES"
-  grep -q "<key>${POLICIES#Contents/}</key>" "$app/Contents/_CodeSignature/CodeResources" \
-    || die "the signature does not cover $POLICIES"
   while IFS= read -r -d '' file; do
     case "$(file -b "$file")" in Mach-O*) ;; *) continue ;; esac
     info="$(codesign -d --verbose=2 "$file" 2>&1)" || die "${file#"$app"/} is not signed"
@@ -51,6 +48,16 @@ check_app() {
     *get-task-allow* | *allow-dyld-environment-variables*) die "$app is signed with debugging rights" ;;
   esac
   echo "signature valid: $count programs and libraries, all with the hardened runtime"
+}
+
+# This version's own files are there, and the signature covers them.
+check_own_files() {
+  local app="$1" name
+  "$PY" -B "$HERE/own_files.py" check "$app/Contents/Resources" || die "$app does not have the right files"
+  for name in $("$PY" -B "$HERE/own_files.py" list); do
+    grep -q "<key>Resources/$name</key>" "$app/Contents/_CodeSignature/CodeResources" \
+      || die "the signature does not cover $name"
+  done
 }
 
 # For the logs. Without a certificate, Gatekeeper refuses the app; the reason has to be the missing
@@ -90,6 +97,7 @@ extract() {
   ditto "$MOUNT/$APP_LEAF" "$dest/$APP_LEAF"
   detach
   check_app "$dest/$APP_LEAF"
+  case "$(basename "$image")" in "$(brand ARTIFACT_NAME)"-*) check_own_files "$dest/$APP_LEAF" ;; esac
   record_app "$dest/$APP_LEAF" "$metrics"
   echo "extracted $image -> $dest/$APP_LEAF"
 }
@@ -115,6 +123,7 @@ build() {
     --channel release --app-path "$app") > "$metrics/macos-sign.log" 2>&1 \
     || { tail -n 60 "$metrics/macos-sign.log"; die "signing failed"; }
   check_app "$app"
+  check_own_files "$app"
 
   # Firefox's mozpack/dmg.py uses `hdiutil makehybrid`. That attaches Finder information to the
   # programs, and macOS refuses the signature of an app with attached data. A plain copy doesn't.

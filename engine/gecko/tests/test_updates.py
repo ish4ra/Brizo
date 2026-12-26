@@ -18,6 +18,7 @@ import mar
 import updates
 
 NAMES = brand.load()
+VERSION = NAMES["BRAND_VERSION"]
 BUILD = "20261224101500"
 ADDRESS = "https://github.com/ish4ra/Brizo"
 MAC_UPDATER = "Contents/MacOS/updater.app/Contents/"
@@ -48,7 +49,7 @@ def fake_app(root, platform, certificate, channel="beta", build=BUILD, **changes
         place + "browser/omni.ja": "browser",
         place + "precomplete": f'remove "{place}platform.ini"\n',
         place + "removed-files": "# old names\n" + place + "gone.dll\n" + place + "gone/\n" + place + "gone/*\n",
-        place + "distribution/policies.json": updates.policies(channel),
+        place + "distribution/distribution.ini": "[Global]\n",
         updates.INSIDE[platform]["updater"]: program,
         updates.INSIDE[platform]["channels"]: f"\x00{accepted}\x00" if mac else f"[Settings]\nACCEPTED_MAR_CHANNEL_IDS={accepted}\n",
     }
@@ -99,9 +100,9 @@ class Channels(WithKeys):
         found = updates.settings(NAMES, "beta", "windows-x64")
         self.assertEqual(found["MAR_CHANNEL_ID"], "brizo-beta")
         self.assertEqual(found["OTHER_CHANNEL_IDS"], ["brizo-stable"])
-        self.assertEqual(found["RELEASE_TAG"], "v0.1.0-beta.1")
+        self.assertEqual(found["RELEASE_TAG"], f"v{VERSION}")
         self.assertEqual(found["UPDATE_URL"], ADDRESS + "/raw/updates/beta/windows-x64.xml")
-        self.assertEqual(found["UPDATE_FILE_URL"], f"{ADDRESS}/releases/download/v0.1.0-beta.1/{found['UPDATE_FILE']}")
+        self.assertEqual(found["UPDATE_FILE_URL"], f"{ADDRESS}/releases/download/v{VERSION}/{found['UPDATE_FILE']}")
         self.assertTrue(found["UPDATE_FILE"].endswith("-windows-x64.mar"))
 
     def test_nothing_is_the_same_in_both_channels(self):
@@ -154,12 +155,6 @@ class Channels(WithKeys):
         first, second = updates.certificates("beta")
         self.assertEqual([os.path.basename(path) for path in (first, second)], ["beta.der", "beta-next.der"])
 
-    def test_policies(self):
-        test_build, beta = json.loads(updates.policies()), json.loads(updates.policies("beta"))
-        self.assertIs(test_build["policies"].pop("DisableAppUpdate"), True)
-        self.assertEqual(test_build, beta)
-        self.assertEqual(updates.policies("beta"), updates.policies("stable"))
-
 
 class Packing(WithKeys):
     def test_the_whole_app_goes_in(self):
@@ -182,11 +177,20 @@ class Packing(WithKeys):
         self.assertEqual(lines[-5:], [f'add "{name}"' for name in ("xul.dll", "browser/omni.ja", "omni.ja", "mozglue.dll", "brizo.exe")])
         # "tobedeleted" is where an earlier update left its updater, because Windows cannot delete a running program.
         self.assertEqual([line for line in lines if line.startswith("r")],
-                         ['rmrfdir "tobedeleted/"', 'rmrfdir "gone/"', 'rmdir "gone/"', 'remove "gone.dll"'])
+                         ['rmrfdir "tobedeleted/"', 'rmrfdir "gone/"', 'rmdir "gone/"', 'remove "gone.dll"',
+                          'remove "distribution/policies.json"'])
         added = re.findall(r'^add "(.+)"$', text, re.M)
         self.assertEqual(sorted(added), sorted(updates.files_of(app)))  # every file, and no file twice
-        mac = updates.pack(self.app("macos-arm64", "mac"), "brizo-beta", "1").content(updates.INSTRUCTIONS)
-        self.assertNotIn(b"tobedeleted", lzma.decompress(mac))
+        mac = lzma.decompress(updates.pack(self.app("macos-arm64", "mac"), "brizo-beta", "1").content(updates.INSTRUCTIONS))
+        self.assertNotIn(b"tobedeleted", mac)
+        self.assertIn(b'\nremove "Contents/Resources/distribution/policies.json"\n', mac)
+
+    def test_a_file_that_is_back_is_not_removed(self):
+        app = self.app("windows-x64")
+        mock.write(app, updates.GONE[0], "{}")
+        text = lzma.decompress(updates.pack(app, "brizo-beta", "1", "brizo.exe").content(updates.INSTRUCTIONS)).decode()
+        self.assertNotIn(f'remove "{updates.GONE[0]}"', text)
+        self.assertIn(f'add "{updates.GONE[0]}"', text)
 
     def test_unusable_folders(self):
         with self.assertRaisesRegex(updates.UpdateError, "not a packaged browser"):
@@ -252,7 +256,7 @@ class CommandLine(WithKeys):
             update, = ElementTree.fromstring(text)
             patch, = update
             self.assertEqual(update.attrib, {
-                "type": "minor", "displayVersion": "0.1.0-beta.1", "appVersion": NAMES["FIREFOX_VERSION"],
+                "type": "minor", "displayVersion": VERSION, "appVersion": NAMES["FIREFOX_VERSION"],
                 "platformVersion": NAMES["FIREFOX_VERSION"], "buildID": BUILD, "detailsURL": wanted["RELEASE_URL"]})
             self.assertEqual(patch.attrib, {"type": "complete", "URL": wanted["UPDATE_FILE_URL"],
                                             "size": str(os.path.getsize(signed))})
@@ -271,7 +275,7 @@ class CommandLine(WithKeys):
 
     def test_ready_and_key(self):
         status, text, _ = quietly("ready", "beta")
-        self.assertEqual((status, json.loads(text)["RELEASE_TAG"]), (0, "v0.1.0-beta.1"))
+        self.assertEqual((status, json.loads(text)["RELEASE_TAG"]), (0, f"v{VERSION}"))
         self.assertIn("does not belong to the channel stable", quietly("ready", "stable")[2])
         self.assertEqual(self.run_with_key("key", "beta")[0], 0)
         status, _, problem = self.run_with_key("key", "beta", key=self.keys["stable"])
@@ -319,14 +323,14 @@ class CommandLine(WithKeys):
                 with open(self.path(name), "w", encoding="utf-8") as f:
                     f.write(content)
             return quietly("newer", channel, self.path("new.xml"), self.path("old.xml"))[0]
-        second = text.replace("0.1.0-beta.1", "0.1.0-beta.2").replace(BUILD, "20261231000000")
+        second = text.replace(VERSION, "9.0.0-beta.2").replace(BUILD, "20261231000000")
         self.assertEqual(compare(second, text), 0)
         self.assertEqual(compare(text, second), 1)
         self.assertEqual(compare(text, text), 1)
-        self.assertEqual(compare(text.replace("0.1.0-beta.1", "0.1.0-beta.2"), text), 1)  # the same build again
+        self.assertEqual(compare(text.replace(VERSION, "9.0.0-beta.2"), text), 1)  # the same build again
         self.assertEqual(compare(text.replace(BUILD, "20261231000000"), text), 1)         # the same version again
         self.assertEqual(compare(second, text, "stable"), 1)
-        self.assertEqual(compare(second.replace("0.1.0-beta.2", "0.1.0"), text), 1)       # a stable version in beta
+        self.assertEqual(compare(second.replace("9.0.0-beta.2", "9.0.0"), text), 1)       # a stable version in beta
         self.assertEqual(compare("<updates/>", text), 1)
 
     def test_a_rehearsal_has_a_key_of_its_own(self):

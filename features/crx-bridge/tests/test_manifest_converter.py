@@ -309,12 +309,21 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual("Real name 2", result.name)
         self.assertEqual("__MSG_appname__ 2", result.manifest["name"], "Gecko translates it itself")
         self.assertEqual("__MSG_other__", convert_v3(messages, name="__MSG_other__", default_locale="en").name)
-        self.assertEqual("__MSG_x__", convert_v3({"_locales/en/messages.json": "{"}, name="__MSG_x__",
-                                                 default_locale="en").name)
+        for broken in ("{", "[]", '{"x": {"message": 5}}', '{"x": "text"}', '{"x": null}'):
+            with self.subTest(broken):
+                files = {"_locales/en/messages.json": broken}
+                self.assertEqual("__MSG_x__", convert_v3(files, name="__MSG_x__", default_locale="en").name)
 
     def test_comments_in_the_manifest_are_allowed(self):
         text = b'\xef\xbb\xbf{ // comment\n "name": "a // b /* c */ \\" d", /* "x": 1,\n */ "homepage_url": "https://a.example/"}'
         self.assertEqual({"name": 'a // b /* c */ " d', "homepage_url": "https://a.example/"}, parse_manifest(text))
+
+    def test_what_chrome_reads_as_json(self):
+        self.assertEqual({"name": "a\tb\nc"}, parse_manifest(b'{"name": "a\tb\nc"}'))
+        for text in (b'{"name": "\\\tu0041"}', b'{"x": NaN}', b'{"x": -Infinity}', b'{"x": 1,}', b"{'x': 1}", b'"x"', b"[]", b"",
+                     b'{"name": "\xe4"}', b"[" * 100_000):
+            with self.subTest(text[:20]), self.assertRaises(ManifestError):
+                parse_manifest(text)
 
 
 class RefusalTest(unittest.TestCase):
@@ -385,6 +394,17 @@ class ReportTest(unittest.TestCase):
                 result = convert_v3(permissions=permissions)
                 self.assertEqual((score, verdict), (result.score, result.verdict))
 
+    def test_half_a_point_is_rounded_up(self):
+        """Python would round to the even number, and the browser rounds up."""
+        result = convert_v3(permissions=["gcm", "debugger", "pageCapture"])
+        self.assertEqual((13, "will probably not work"), (result.score, result.verdict))  # 12.5
+
+    def test_what_works_is_listed_once_and_without_what_does_not(self):
+        code = {"a.js": "chrome.tabs.query({}); chrome.tabs.create({}); chrome.runtime.restart(); chrome.runtime.connect()"}
+        result = convert_v3(code, permissions=["tabs", "storage", "gcm", "madeUp"])
+        self.assertEqual(["storage", "tabs"], result.native, "runtime.restart doesn't exist")
+        self.assertEqual([], convert_v3().native)
+
     def test_the_worst_comes_first(self):
         result = convert_v3({"sw.js": ""}, background={"service_worker": "sw.js"}, permissions=["proxy", "gcm"])
         self.assertEqual([UNSUPPORTED, SHIMMABLE, CAVEAT], [finding.support for finding in result.findings])
@@ -396,6 +416,34 @@ class ReportTest(unittest.TestCase):
         self.assertEqual([Finding("debugger", UNSUPPORTED, "The extension can't control tabs through Chrome's debugger.",
                                   "", ["a.js", "b/c.mjs"])], result.findings)
 
+    def test_functions_that_the_extension_looks_for_first(self):
+        """Then only a part is missing. The loss stays in the report, but it counts less."""
+        rest = " The extension checks for this itself, so the rest should still work."
+        code = {"a.js": "if (chrome.offscreen) f()", "b.js": "chrome.offscreen.createDocument({})"}
+        result = convert_v3(code, permissions=["offscreen"])
+        self.assertEqual([Finding("offscreen", UNSUPPORTED, "Work that the extension does in a hidden page fails, such as "
+                                  "playing sound or reading the clipboard." + rest, "", ["b.js"], True)], result.findings)
+        self.assertEqual((70, "will only work in part"), (result.score, result.verdict))
+        self.assertEqual(50, convert_v3({"b.js": code["b.js"]}, permissions=["offscreen"]).score)
+
+        result = convert_v3({"a.js": "chrome.sidePanel?.open({})"}, permissions=["sidePanel"])
+        self.assertEqual({"sidePanel": CAVEAT}, found(result))
+        self.assertIn(rest, effects(result))
+        self.assertEqual((95, "will probably work"), (result.score, result.verdict))
+
+        result = convert_v3({"a.js": "if (chrome.downloads.onDeterminingFilename) chrome.downloads.onDeterminingFilename.addListener(f)"})
+        self.assertEqual([Finding("downloads.onDeterminingFilename", CAVEAT, "This browser has no downloads.onDeterminingFilename, "
+                                  "but the extension checks that itself.", "", ["a.js"], True)], result.findings)
+
+    def test_checks_that_do_not_help(self):
+        for code in ("if (chrome.proxy.settings) chrome.proxy.settings.set({})",  # Gecko has it, but it means something else.
+                     "if (chrome.gcm.register) chrome.gcm.register()",  # The question itself fails.
+                     "if (chrome.gcmX) chrome.gcm.register()", "if (chrome.runtime) chrome.runtime.restart()"):
+            with self.subTest(code):
+                result = convert_v3({"a.js": code})
+                self.assertNotIn("checks", effects(result))
+                self.assertNotEqual("will probably work", result.verdict)
+
     def test_functions_of_the_other_manifest_version_are_no_loss(self):
         """Chrome has the same split, so such code doesn't run there either."""
         code = {"a.js": "(chrome.action || chrome.browserAction).x; chrome.tabs.executeScript(1); chrome.extension.getURL('')"}
@@ -405,6 +453,8 @@ class ReportTest(unittest.TestCase):
     def test_traces_of_chrome_in_the_code(self):
         result = convert_v3({"a.js": "chrome.webRequest.onHeadersReceived.addListener(f, {}, ['blocking', 'extraHeaders'])"})
         self.assertEqual({"webRequest.extraHeaders": SHIMMABLE}, found(result))
+        code = "const o = chrome.webRequest.OnHeadersReceivedOptions; if (o.EXTRA_HEADERS) spec.push('extraHeaders')"
+        self.assertEqual({}, found(convert_v3({"a.js": code})))
         result = convert_v3({"a.js": "fetch('chrome-extension://abc/data.json')"})
         self.assertEqual({"chrome-extension": CAVEAT}, found(result))
 

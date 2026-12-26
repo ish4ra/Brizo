@@ -4,31 +4,50 @@
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="assets/readme/static/hero-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/static/hero-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
-  <img alt="Brizo — Fast · Private · Lightweight · Open. The Brizo sailboat sails across animated waves. Early development: architecture and foundation." src="assets/readme/hero-light.svg" width="100%">
+  <img alt="Brizo — Fast · Private · Lightweight · Open. The Brizo sailboat sails across animated waves. Early development, public beta." src="assets/readme/hero-light.svg" width="100%">
 </picture>
 
 <br>
 
 [![Status: early development](assets/readme/badge-status.svg)](docs/DEVELOPMENT_STATE.md)
-[![Phase 3: browser prototype](assets/readme/badge-phase.svg)](docs/ROADMAP.md)
+[![Phase: public beta](assets/readme/badge-phase.svg)](docs/ROADMAP.md)
 [![Licence: MPL-2.0](assets/readme/badge-licence.svg)](LICENSE)
-[![Targets: Windows, macOS, Linux (planned)](assets/readme/badge-targets.svg)](#platform-targets)
+[![Platforms: macOS arm64, Windows x64](assets/readme/badge-targets.svg)](#platforms)
 
-**A lightweight, privacy-first, open-source desktop web browser — in its earliest stage.**
+**A lightweight, privacy-first, open-source desktop web browser, built on Firefox's engine.**
 
-[Vision](docs/PROJECT_VISION.md) ·
+[Download](#download) ·
+[Features](#what-brizo-does) ·
+[Status](#development-status) ·
 [Roadmap](docs/ROADMAP.md) ·
-[Feature requirements](docs/FEATURE_REQUIREMENTS.md) ·
-[Development state](docs/DEVELOPMENT_STATE.md) ·
+[Vision](docs/PROJECT_VISION.md) ·
+[Support Brizo](#support-brizo) ·
 [Contributing](CONTRIBUTING.md)
 
 </div>
 
+## Download
+
+The first public Beta, [`0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1), came out on
+2026-12-25. The [Releases page](https://github.com/ish4ra/Brizo/releases) always has the newest version.
+
+| Your computer | The file to take |
+| --- | --- |
+| Mac with Apple silicon (M1 or newer) | The one that ends with `macos-arm64.dmg`. Open it and drag Brizo to Applications |
+| Windows 10 or 11, 64-bit | The one that ends with `windows-x64.zip`. Unpack it and start `brizo.exe` |
+
+macOS and Windows warn at the first start, because the project has no paid certificate from Apple or Microsoft:
+
+- **macOS:** click **Done**, then **System Settings › Privacy & Security › Open Anyway**.
+- **Windows:** click **More info › Run anyway**.
+
+After that, Brizo keeps itself up to date: it looks for new versions by itself, or when you choose
+**Help › Check for Updates**. [What is new in each version](CHANGELOG.md)
+
 > [!IMPORTANT]
-> **Brizo is not ready to use.** There is no release and no public download, and
-> no platform is supported yet. The first Brizo-branded build (v0.1 alpha) is
-> being prepared for the owner's own testing only. Everything listed below as a
-> feature is **planned** unless the [status table](#development-status) says otherwise.
+> **Early Development: this is a test version.** It has been tried on few computers, and no platform is officially
+> supported yet. It builds on Firefox 161.0.1, which lacks the security fixes of Firefox 162. Please don't use it for
+> banking or important accounts.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="assets/readme/static/divider-dark.png">
@@ -47,76 +66,83 @@ the machine it runs on.**
 | | Principle |
 | --- | --- |
 | 🧭 **Freedom** | Free and open source, no lock-in, your choice of extensions. |
-| 🛡️ **Privacy** | Strong content and tracker blocking built in and enabled by default. |
+| 🛡️ **Privacy** | Strong content and tracker blocking, enabled by default. |
 | 🪶 **Lightweight** | Measured resource efficiency, never at the expense of security. |
 | 🌊 **Open web** | Standards-based, independent, community-reviewable. |
 
 Read the full [project vision](docs/PROJECT_VISION.md).
 
-## Planned core capabilities
+## What Brizo does
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="assets/readme/static/pillars-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/static/pillars-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/pillars-dark.svg">
-  <img alt="Four planned capabilities: dual extension ecosystem, built-in privacy engine, integrated media grabber, lightweight by design." src="assets/readme/pillars-light.svg" width="100%">
+  <img alt="Four capabilities. Private from the first start: uBlock Origin and strict tracking protection are on, telemetry is off. Integrated Media Grabber, new in Beta 2. Two extension worlds: Firefox add-ons natively and a bridge for Chrome extensions, new in Beta 2. Lightweight by design: first steps." src="assets/readme/pillars-light.svg" width="100%">
 </picture>
 
 <details>
-<summary><b>Dual extension ecosystem</b> (Firefox add-ons native; Chrome bridge planned)</summary>
+<summary><b>Private from the first start</b></summary>
 
-- Firefox WebExtension add-ons (Manifest V2 and V3) run natively on the Gecko engine.
-- A best-effort **Chrome `.crx` Compatibility Bridge** for extensions that have no
-  Firefox edition: it converts what Gecko can run and says plainly what it can't.
-- Both kinds managed in one place, with a strict, transparent permission model.
-- Extension signature checks stay on.
-
-Universal Chrome compatibility is **not** promised. The boundaries are listed in
-[Feature requirements](docs/FEATURE_REQUIREMENTS.md#chrome-compatibility-boundaries).
+- **uBlock Origin** blocks ads, trackers and annoying parts of pages. It is the unmodified add-on with Mozilla's
+  signature, installed at the first start. You can switch it off or remove it like any other add-on.
+- Firefox's tracking protection is set to **Strict**, and websites are told not to sell or share your data (Global
+  Privacy Control).
+- **No telemetry.** Reports to Mozilla, studies and promotions are off.
+- All of these are Brizo's own default settings, not the rules of an administrator. From `0.1.0-beta.2` on, Settings
+  therefore no longer says that an organization manages your browser.
 </details>
 
 <details>
-<summary><b>Built-in privacy engine</b> (planned)</summary>
+<summary><b>Integrated Media Grabber</b> (from <code>0.1.0-beta.2</code> on)</summary>
 
-- Advertisement, tracker and popup blocking enabled by default.
-- Cosmetic filtering, EasyList / EasyPrivacy compatibility, custom filter lists.
-- Per-site controls, custom rules, an element picker and advanced-user modes.
+- A button in the toolbar counts the videos, sounds and files of the current tab. Its panel lists them and the images of
+  the page, offers qualities, languages and "sound only", and shows the downloads with pause and continue.
+- Ordinary files need nothing else. Streams (HLS and DASH) and the videos of some pages need free helper programs:
+  yt-dlp, FFmpeg, aria2 and Python. **Settings › Media Grabber** shows what is there, and one command that installs the
+  rest. Brizo doesn't bring them along ([licences](THIRD_PARTY_NOTICES.md)).
+- **Protected media (DRM) is recognised and refused.** Brizo will never work around it. Save only what you are allowed
+  to save.
 
-Goal: basic protection without installing a separate ad blocker.
+[What is not possible yet](features/media-grabber/README.md#not-possible-yet)
 </details>
 
 <details>
-<summary><b>Integrated Media Grabber</b> (planned)</summary>
+<summary><b>Two extension worlds</b> (Chrome bridge from <code>0.1.0-beta.2</code> on)</summary>
 
-- Detection of video, audio and images on a page; direct downloads.
-- HLS / DASH for **authorised, non-DRM** media; quality selection; audio-only.
-- Bulk image download, queue with pause / resume / retry, parallel transfers.
-- Audio/video merging and optional local conversion.
+- **Firefox add-ons** (Manifest V2 and V3) run natively.
+- **Chrome extensions** have a page of their own, `about:chrome-extensions`. It looks for the Firefox edition of an
+  extension first, and offers it with one button.
+- If there is none, the page checks the Chrome package (`.crx`), says plainly what works, what works differently and
+  what doesn't, and converts it to a Firefox package (`.xpi`).
+- **Every add-on needs Mozilla's signature, and that stays so.** A converted package has none. You can try it until you
+  close Brizo, or let Mozilla sign it. Brizo has no way around the check, because harmful software could use it too.
 
-Brizo will **not** implement DRM circumvention or unauthorised access:
-protected streams are detected and refused. The planned helper programs are
-yt-dlp, FFmpeg and aria2 ([licences](THIRD_PARTY_NOTICES.md)).
+Brizo does **not** promise that every Chrome extension works.
+[The boundaries](docs/FEATURE_REQUIREMENTS.md#chrome-compatibility-boundaries)
 </details>
 
 <details>
-<summary><b>Lightweight performance</b> (planned)</summary>
+<summary><b>Lightweight by design</b> (first steps)</summary>
 
-- Automatic tab sleeping, smart discarding, lazy session restore.
-- Memory-pressure handling, battery awareness, on-demand background services.
+- Already there: idle tabs make room when memory runs low, tabs of the last session load when you open them, and the
+  background services for telemetry, studies and promotions are off.
+- Planned: tabs that go to sleep by themselves, with exceptions, and more care for the battery.
 
-Sandboxing, site isolation and certificate validation will **never** be
-weakened to save memory. No performance numbers will be published until they
-are measured and reproducible.
+Sandboxing, site isolation and certificate validation will **never** be weakened to save memory. No performance
+numbers will be published until they are measured and reproducible.
 </details>
 
 <details>
-<summary><b>Modern desktop experience</b> (planned)</summary>
+<summary><b>A modern desktop browser</b></summary>
 
-Horizontal and vertical tabs, tab groups, workspaces, sessions, bookmarks,
-history, profiles, password management, light and dark themes,
-picture-in-picture, split view, an advanced download manager, optional
-userscripts and secure automatic updates. Each one is weighed against the
-lightweight philosophy.
+- **Brizo Dark** (default) and **Brizo Light**, both in ocean blue on calm slate.
+- Everything that Firefox has: horizontal and vertical tabs, tab groups, split view, profiles, bookmarks, history, a
+  password manager and picture-in-picture.
+- **Signed updates inside the browser.** Brizo's updater accepts only files with Brizo's signature. It refuses changed
+  and older ones, and never asks Mozilla's update server.
+- Planned: workspaces, more for sessions, and optional userscripts. Each idea is weighed against the lightweight
+  philosophy.
 </details>
 
 Full detail is in [docs/FEATURE_REQUIREMENTS.md](docs/FEATURE_REQUIREMENTS.md).
@@ -130,25 +156,23 @@ Full detail is in [docs/FEATURE_REQUIREMENTS.md](docs/FEATURE_REQUIREMENTS.md).
 
 ## Development status
 
-**Early Development: Core browsing prototype (Phase 3), first Beta in preparation.**
+**Early Development: public Beta. Phases 3 to 7 of the [roadmap](docs/ROADMAP.md) are in progress.**
 
 "CI-verified" means automated checks passed on a GitHub-hosted runner. It does
 not mean that anyone has used the build on a real computer.
 
 | Area | Status |
 | --- | --- |
-| Project documentation & rules | ✅ In place |
+| Releases | 🟡 [`0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1) for macOS arm64 and Windows x64, a pre-release. Next: `0.1.0-beta.2` |
+| Tests on real computers | 🟡 M1 Mac: `0.1.0-beta.1` installs, starts and runs. The [checklist](docs/OWNER_TEST_CHECKLIST.md) is not finished. Windows PC: not tested |
+| Browser engine | ✅ Gecko, tracking Firefox Release ([D-020](docs/DECISIONS.md)). Now Firefox 161.0.1; [162 waits for newer Macs at GitHub](docs/DEVELOPMENT_STATE.md#upstream-version) |
+| Signed updates inside the browser | 🟡 In the Beta, CI-verified ([D-026](docs/DECISIONS.md)). The first update on a real computer is the one to `0.1.0-beta.2` |
+| Dark and light ocean-blue themes | ✅ In the Beta ([D-025](docs/DECISIONS.md)) |
+| uBlock Origin and strict protection | ✅ In the Beta, CI-verified |
+| Media Grabber (Phase 6) | 🟡 Part of `0.1.0-beta.2` ([D-029](docs/DECISIONS.md)). Tried with [real streams](features/media-grabber/README.md#test-matrix) on GitHub's Linux, macOS and Windows. Not yet used by a person on a Mac or on Windows |
+| Bridge for Chrome extensions (Phase 5) | 🟡 Part of `0.1.0-beta.2` ([D-030](docs/DECISIONS.md)). Eight real extensions ran after the conversion. Packages from the Chrome Web Store itself are not tried yet |
 | Licence | ✅ [MPL-2.0](LICENSE) |
-| Brand palette & tagline | ✅ Fixed by the owner. The browser's colours are built on the palette ([D-025](docs/DECISIONS.md)) |
-| Logo & name | 🟡 Provisional mark; provenance & trademark **unresolved** |
-| Browser engine | ✅ Gecko, tracking Firefox Release ([D-020](docs/DECISIONS.md)) |
-| Unbranded engine builds | ✅ CI-verified on Linux x64, macOS arm64 and Windows x64 ([evidence](docs/research/GECKO_BUILD_EXPERIMENT.md)) |
-| Brizo-branded v0.1 build | 🟡 First builds CI-verified on macOS arm64 and Windows x64 ([evidence](docs/research/GECKO_BUILD_EXPERIMENT.md)). The sailboat icons and Brizo's own colours are written and wait for the next build ([development state](docs/DEVELOPMENT_STATE.md)) |
-| Signed updates inside the browser | 🟡 Written ([D-026](docs/DECISIONS.md)). The updater passed its tests with throwaway keys on macOS, Windows and Linux; no Beta exists yet |
-| Chrome `.crx` bridge | 🟡 [Standalone core](features/crx-bridge/) with tests; not connected to the browser |
-| Media Grabber | 🟡 [Standalone core](features/media-grabber/) with tests; not connected to the browser |
-| Tests on a physical device | 🟡 First start on an M1 Mac works; the [checklist](docs/OWNER_TEST_CHECKLIST.md) is not finished, and Windows is untested |
-| Releases | ⬜ None exist |
+| Logo & name | 🟡 The sailboat is Brizo's permanent icon. Provenance & trademark **unresolved** |
 
 ## Technical roadmap
 
@@ -156,39 +180,39 @@ not mean that anyone has used the build on a real computer.
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="assets/readme/static/roadmap-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/static/roadmap-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/roadmap-dark.svg">
-  <img alt="Roadmap phases 0 to 7: foundation, engine feasibility, free CI build pipeline, core browsing prototype, privacy engine, extension ecosystem, media grabber, public beta. Phases 0 to 2 are done; currently phase 3." src="assets/readme/roadmap-light.svg" width="100%">
+  <img alt="Roadmap phases 0 to 7. Done: foundation, engine feasibility, free CI build pipeline. In progress, side by side: core browsing prototype, privacy engine, extension ecosystem, media grabber, public beta." src="assets/readme/roadmap-light.svg" width="100%">
 </picture>
 
-Later phases are plans, not commitments. See [docs/ROADMAP.md](docs/ROADMAP.md).
+What each phase contains, and when it is done: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### How Brizo is built
 
-The project is designed to need **no local toolchain and no paid
-infrastructure**. Free GitHub-hosted runners have compiled, packaged and
-launched the unbranded engine for Linux, macOS and Windows
-([measured results](docs/research/GECKO_BUILD_EXPERIMENT.md)). The Brizo build
-adds a small overlay to the same official source: branding, defaults and
-policies ([build pipeline](engine/gecko/README.md)).
+The project needs **no local toolchain and no paid infrastructure**. Free GitHub-hosted runners fetch Mozilla's official
+source, check its signature, add Brizo's small overlay (branding, defaults and Brizo's own features), compile, test and
+sign it ([build pipeline](engine/gecko/README.md)). Every pull request that changes the browser gets a real, running
+Brizo on Linux, macOS and Windows, with the same checks as a release.
 
 ```mermaid
 flowchart LR
   A[Claude Code Cloud] --> B[Development branch]
-  B --> C[Pull request]
-  C --> D[GitHub Actions<br/>free runners]
-  D --> E[Downloadable<br/>test builds]
-  E --> F[Owner testing]
-  F --> G[Stable release]
+  B --> C[Pull request<br/>checked on 3 systems]
+  C --> D[Approval by<br/>the owner]
+  D --> E[GitHub Actions<br/>build, test, sign]
+  E --> F[Beta on the<br/>Releases page]
+  F --> G[Update inside<br/>the browser]
+  G --> H[Tests on<br/>real computers]
+  H --> I[Stable release]
 ```
 
-## Platform targets
+## Platforms
+
+Betas exist for **macOS** on Apple silicon and **Windows** x64. **Linux** x64 follows.
 
 Long-term targets: **Windows** x64 / ARM64 · **macOS** Apple Silicon / Intel ·
 **Linux** x64 / ARM64.
 
-Initial testing priority: **1.** macOS Apple Silicon → **2.** Windows x64 → **3.** Linux x64.
-
 > [!NOTE]
-> No platform is supported today. A platform will be listed as supported only
+> No platform counts as supported today. A platform will be listed as supported only
 > after a working build has been produced **and** tested on it.
 
 ## Privacy principles
@@ -214,12 +238,22 @@ Initial testing priority: **1.** macOS Apple Silicon → **2.** Windows x64 → 
   <img alt="" src="assets/readme/divider-light.svg" width="100%">
 </picture>
 
+## Support Brizo
+
+Brizo is free and open source. It has no ads, no paid features, and no pop-ups that ask for money. If you like it, you
+can support its development:
+
+[![Patreon](assets/readme/support-patreon.svg)](https://www.patreon.com/c/ish4ra)
+[![Ko-fi](assets/readme/support-kofi.svg)](https://ko-fi.com/ish4ra)
+[![GitHub Sponsors](assets/readme/support-github-sponsors.svg)](https://github.com/sponsors/ish4ra)
+
+The same three ways are in the browser, in **Settings › Support Brizo**. Testing a Beta and
+[reporting a problem](https://github.com/ish4ra/Brizo/issues) helps just as much.
+
 ## Contributing
 
-Brizo is at a very early stage, and design discussion is the most useful
-contribution right now. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[security policy](SECURITY.md) first. Project decisions are recorded in
-[docs/DECISIONS.md](docs/DECISIONS.md).
+Tests on real computers are the most useful contribution right now. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and
+the [security policy](SECURITY.md) first. Project decisions are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Licence
 

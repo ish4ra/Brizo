@@ -41,6 +41,7 @@ Construction rules:
 | Full-colour mark | Default, on light *or* dark backgrounds |
 | Small-size mark | ≤ 32 px only. The hull is lowered slightly so the sail/hull gap stays visible |
 | Monochrome (`#0F172A` / `#FFFFFF`) | Single-colour contexts. A knock-out gap separates the two sails |
+| One colour, `#1684D1` | Only the icon of private windows, which has to show on light *and* dark task bars (D-028) |
 | Wordmark | "Brizo" set in Inter SemiBold, −1.5 % tracking, outlined |
 | Horizontal lockup | Mark + wordmark; cap height ≈ 36 % of mark height, gap ≈ 20 % |
 | Vertical lockup | Mark above wordmark; cap height ≈ 20 % of mark height |
@@ -49,7 +50,8 @@ Construction rules:
 ### Clear space & minimum size
 
 - Clear space around the mark: at least **25 % of the mark height** on every side.
-- Square app icons use a consistent **1/16 (6.25 %)** margin.
+- App icons are the bare mark on a transparent background, with a margin of **1/16 (6.25 %)** at the top and the bottom.
+  No plate, box or shadow behind it (D-028).
 - Minimum size: 16 px (small-size geometry), 20 mm in print.
 
 ## 3. Colour system
@@ -135,7 +137,8 @@ Consequences:
 ## 6. Do not
 
 - Use proprietary assets or trade dress from Chrome, Firefox, Brave, Safari, Edge or others.
-- Add gradients or effects to the mark. The dark plate of the macOS icon is behind it, not part of it.
+- Add gradients or effects to the mark, or a plate behind it in an app icon (D-028).
+- Use four-pointed stars ("sparkles"), the usual sign for AI, anywhere in Brizo or its pages (D-028).
 - Publish the provisional logo outside the README hero files (D-015) and Brizo's app icons (D-024) while
   provenance is unresolved.
 - Write the tagline with full stops, or change its words or order (D-022).
@@ -146,7 +149,7 @@ Consequences:
 | --- | --- |
 | Generators | `scripts/brand/` (`build-brand-assets.mjs`, `build-readme-assets.mjs`) |
 | README artwork | `assets/readme/` (generated, public). Only the hero contains the provisional mark (D-015) |
-| Application icons and pictures inside the browser | The sailboat, drawn at build time by `engine/gecko/generate_icons.py` and `brizo_pictures.py` (D-024). Not committed |
+| Application icons and pictures inside the browser | The sailboat, drawn at build time by `engine/gecko/generate_icons.py` and `brizo_pictures.py` (D-024, D-028). Not committed |
 | Wordmark in the browser | `engine/gecko/branding/wordmark.json`, made by `npm run build:wordmark` |
 | Colours of the browser | `engine/gecko/theme/` (D-025) |
 | Logo master & exports | `branding-private/` (**git-ignored**) + the owner's private review page |

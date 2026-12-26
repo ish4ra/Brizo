@@ -9,7 +9,10 @@ completed on a real device.**
 > security fixes. Don't use them for banking or important accounts.
 
 There are two kinds of builds. A **test build** comes from GitHub Actions and never updates itself. A **Beta** comes
-from the project's Releases page and does. No Beta exists yet.
+from the project's Releases page and does.
+
+> **You have `0.1.0-beta.1`, and `0.1.0-beta.2` is out?** Don't download it. Start with [section 6](#6-updates-only-a-beta):
+> the update inside the browser is the most important test of this version. Then go on with sections 3 and 7.
 
 ## 1. Download
 
@@ -25,9 +28,8 @@ from the project's Releases page and does. No Beta exists yet.
    | M1 Mac | `brizo-<version>-gecko161.0.1-macos-arm64` |
    | Windows PC | `brizo-<version>-gecko161.0.1-windows-x64` |
 
-   The version is `0.1.0-alpha` in the builds of 2026-12-23, and `0.1.0-beta.1` in the next ones. If the name ends in
-   `-DIAGNOSTIC-security-unverified`, or says `gecko161.0-` without the last `.1`, don't use it. The builds of Firefox
-   161.0 were refused.
+   If the name ends in `-DIAGNOSTIC-security-unverified`, or says `gecko161.0-` without the last `.1`, don't use it:
+   GitHub's checks have refused that build.
 
 **Both:**
 
@@ -63,10 +65,15 @@ Leave the protections of macOS and Windows switched on.
 
 ## 3. It is Brizo, and it leaves Firefox alone
 
-- [ ] The Dock or taskbar, the menus and the About window say **Brizo**, not Firefox or Nightly. The icon is the
-      sailboat: on a dark plate on the Mac, on its own on Windows.
+- [ ] The Dock or taskbar, the menus and the About window say **Brizo**, not Firefox or Nightly. The icon is only the
+      sailboat, with nothing behind it.
+- [ ] Mac with macOS 26 or newer: that is true while Brizo runs, in the Dock and with Cmd+Tab. While it is closed, macOS
+      itself puts the boat on a light grey plate, and only an app with a paid Apple certificate can change that. (By
+      hand: open the app's **Get Info** window in the Finder and paste a picture onto the small icon at the top left.)
 - [ ] No fox and no Firefox logo on any page: New Tab, Settings, `about:addons`, a private window, a wrong
       address.
+- [ ] No four-pointed star anywhere. **Settings › AI controls** has a sign with three sliders, on the left and above the
+      page.
 - [ ] The About window shows the version of the download, and `161.0.1`. A test build says `(test build)` and offers no
       update. A Beta says that it is on the **beta** update channel.
 - [ ] The window is dark slate, also behind the tabs: no colour of the wallpaper shines through. Everything that is
@@ -78,15 +85,16 @@ Leave the protections of macOS and Windows switched on.
 
 ## 4. Protection
 
-- [ ] `about:support`: **Fission Windows** says *Enabled by default*. **Enterprise Policies** says *Active*.
+- [ ] `about:support`: **Fission Windows** says *Enabled by default*. **Enterprise Policies** says *Inactive*.
       Under **Sandbox**, both levels of the content process are 3 (Mac) or 9 (Windows).
-- [ ] `about:policies` lists `DisableTelemetry` as `true`, and in a test build also `DisableAppUpdate`.
-- [ ] `about:config`: `xpinstall.signatures.required` is `true`, and `toolkit.telemetry.enabled` is `false`.
-- [ ] **Settings › Privacy and security** shows **Strict**. (It also says that your organization manages the
-      browser. That is Firefox's text for any browser with built-in rules.)
+- [ ] `about:config`: `xpinstall.signatures.required` is `true`. `toolkit.telemetry.enabled` and
+      `datareporting.healthreport.uploadEnabled` are `false` and locked.
+- [ ] **Settings** no longer says "Your browser is being managed by your organization", on no page.
+      **Settings › Privacy and security** shows **Strict**.
 - [ ] `https://expired.badssl.com` shows a warning instead of the page. `https://example.com` opens normally.
 - [ ] After a minute, `about:addons` lists **uBlock Origin**, switched on. A page with many ads shows few or
-      none, and the number on uBlock Origin's button grows.
+      none, and the number on uBlock Origin's button grows. (After an update from `0.1.0-beta.1` it is the same
+      uBlock Origin as before, with your settings.)
 - [ ] Switch off the internet and start Brizo again: it starts normally.
 
 ## 5. Everyday use
@@ -109,6 +117,9 @@ Leave the protections of macOS and Windows switched on.
 - [ ] When the next Beta is out, start the older one and choose **Check for Updates**. It finds the new version, loads it
       and offers to restart. After the restart, the About window shows the new version. Bookmarks, settings, open tabs
       and uBlock Origin are still there.
+- [ ] After the update from `0.1.0-beta.1` to `0.1.0-beta.2`: the icon has lost its dark box, Settings has lost the notice
+      about an organization, and the toolbar has the button of the Media Grabber. (macOS keeps old icons for a while. If the
+      box is still there, restart the Mac before you report it.)
 - [ ] Mac: the updated app also starts from **Applications**, without a new warning. macOS may say that Brizo was
       prevented from changing apps, because the project has no Apple certificate. Then allow Brizo under **System
       Settings › Privacy & Security › App Management** and try again. Write down whether that happened, and whether
@@ -118,7 +129,42 @@ Leave the protections of macOS and Windows switched on.
 - [ ] Without internet, **Check for Updates** says that it failed, and Brizo goes on normally.
 - [ ] Left open for a day, an older Beta finds the update by itself.
 
-## 7. Remove it
+## 7. Brizo's own parts (from `0.1.0-beta.2` on)
+
+**Media Grabber**
+- [ ] The toolbar has its button. It shows a number after a video or a sound has started to play. A click opens the panel
+      **Media on this page**.
+- [ ] Save a video, on a page that offers one as an ordinary file (for example a news site or Wikimedia Commons). The file
+      is in **Downloads** and plays.
+- [ ] Without the helper programs, a stream says what is missing, and **Set up** leads to **Settings › Media Grabber**. The
+      command there installs them. After **Check again**, all four say **Installed**, and the page says how to update yt-dlp.
+- [ ] With them: choose a quality of a stream and save it. Picture and sound are both there. Then try **Sound only**.
+- [ ] A page whose video does not show up: **Something missing? › Look** finds it with yt-dlp.
+- [ ] Pause a large download, continue it, and cancel another one.
+- [ ] A streaming service that you pay for: the panel says that the video is protected, and offers nothing to save.
+- [ ] A private window has a list of its own. It is gone after the window is closed.
+- [ ] **Show the Media Grabber in the toolbar** in Settings switches it off and on again.
+
+Save only what you are allowed to save.
+
+**Chrome extensions**
+- [ ] **Add-ons and themes › Chrome extensions** opens the page. Paste the store's link of uBlock Origin: the page finds
+      the Firefox edition and says that it is installed.
+- [ ] Paste the link of an extension that you know. If there is a Firefox edition, **Add to Brizo** installs it, after the
+      browser's usual question.
+- [ ] **Show extensions of my other browsers** lists those of Chrome or Edge on this computer. Choose one without a Firefox
+      edition. Is the report right about what works? Please note the names: these are the first tests with extensions from
+      Google's store.
+- [ ] **Save as .xpi…**, then try the file with **Open the page for temporary add-ons**. It is gone after a restart.
+- [ ] On the page of an extension in the Chrome Web Store, the address bar shows the button **Check this extension for
+      Brizo**.
+
+**Support Brizo**
+- [ ] **Settings › Support Brizo** looks good in the dark and in the light theme. The three links open Patreon, Ko-fi and
+      GitHub Sponsors.
+- [ ] No pop-up and no page asks for money by itself.
+
+## 8. Remove it
 
 Delete the app or its folder. Brizo's data is in the folder named in section 3, and in
 `~/Library/Caches/Brizo` (Mac) or `%LOCALAPPDATA%\Brizo` (Windows).
@@ -135,6 +181,7 @@ Delete the app or its folder. Brizo's data is in the folder named in section 3, 
 | Section 4: protection | | |
 | Section 5: everyday use | | |
 | Section 6: updates | | |
+| Section 7: Brizo's own parts | | |
 | Memory with 10 pages, Brizo / Firefox | | |
 | Problems | | |
 

@@ -9,14 +9,14 @@ Everything that Brizo changes without a patch happens here:
   2. small, exact text replacements in Firefox's build files (edits() below);
   3. Brizo's pictures in place of Firefox's logo and mascot (brizo_pictures.py) and Brizo's colours
      (brizo_theme.py);
-  4. Brizo's default preferences, policies and distribution.ini;
+  4. Brizo's own parts of the browser (additions/), default preferences and distribution.ini;
   5. <source-dir>/mozconfig, if a platform is given (mozconfig.common + mozconfig.<platform>);
   6. with a channel (beta or stable), the updater: Firefox's own, with Brizo's keys, channel and
      address (updates.py). Without a channel the result is a test build that has no updater.
 
 All names come from brand.json. The result is the same for every run, and running it again on the
-same tree is safe. If Firefox changes a text that Brizo replaces, or drops a preference or policy
-that Brizo relies on, this script stops instead of building something half Brizo, half Firefox.
+same tree is safe. If Firefox changes a text that Brizo replaces, or drops a preference that Brizo
+relies on, this script stops instead of building something half Brizo, half Firefox.
 Python standard library only.
 """
 import json
@@ -32,10 +32,14 @@ import brizo_pictures  # noqa: E402
 import brizo_theme  # noqa: E402
 import generate_icons as icons  # noqa: E402
 import mar  # noqa: E402
+import own_files  # noqa: E402
 import updates  # noqa: E402
 
 UPSTREAM_BRANDING = "browser/branding/unofficial"
-POLICY_SCHEMA = "browser/components/enterprisepolicies/schemas/policies-schema.json"
+# Brizo's own code becomes a component of the browser, next to Firefox's. The name says what it is
+# and not whose it is, so that it can stay if the browser is ever renamed.
+ADDITIONS = "browser/components/additions/"
+TEXTS = "browser/locales/en-US/browser/"
 # Firefox 161 has no brand.dtd any more. The template is only used if upstream still has the file.
 ONLY_IF_UPSTREAM_HAS_IT = {"locales/en-US/brand.dtd"}
 PLATFORMS = ("linux-x64", "macos-arm64", "windows-x64")
@@ -44,6 +48,16 @@ UPDATER = "toolkit/mozapps/update/updater/"
 # The updater is a program of its own, with a small window. It gets the icons of the app.
 UPDATER_ICONS = {"updater.ico": "firefox.ico", "updater.png": "default48.png",
                  "macbuild/Contents/Resources/updater.icns": "firefox.icns"}
+
+STAR = "chrome://global/skin/icons/highlights.svg"
+CHAT = "chrome://browser/content/firefoxview/view-chats.svg"  # a speech bubble
+# Brizo's own pages in Settings: id, sign, groups, and the entry of the list that it comes after. The
+# file additions/content/<id>.mjs describes the page, and its texts are pane-<id>-title and <id>-header.
+CONTENT = "chrome://browser/content/additions/"
+BRIDGE = ('const { ChromeExtensions } = ChromeUtils.importESModule(\n'
+          '  "moz-src:///browser/components/additions/ChromeExtensions.sys.mjs"\n);\n')
+PAGES = (("grabber", "media", ("grabberMain", "grabberHelpers"), "downloads"),
+         ("support", "heart", ("donateIntro", "donateLinks"), "about-firefox"))
 
 
 class OverlayError(Exception):
@@ -75,16 +89,32 @@ def edits(v):
             ("#if defined(DESKTOP_LAUNCHER_ENABLED)\n"
              "@BINPATH@/desktop-launcher/desktop-launcher@BIN_SUFFIX@\n#endif\n", ""),
             ("#if defined(BUILT_BY_MOZILLA)\n@RESPATH@/distribution/*\n#endif\n",
-             "@RESPATH@/distribution/*\n")],
+             "@RESPATH@/distribution/*\n@RESPATH@/media-grabber/*\n"),
+            # Mozilla's installer lets Windows start this program once a day. It reports to Mozilla
+            # and asks for the place as default browser. The browser itself doesn't need it.
+            ("#if defined(XP_WIN) && defined(MOZ_DEFAULT_BROWSER_AGENT)\n"
+             "@BINPATH@/default-browser-agent@BIN_SUFFIX@\n#endif\n", ""),
+            # Firefox's mascot, for Windows only: a page that asks for the place as PDF reader (see
+            # ShellService.sys.mjs below), and a moving picture that Firefox itself has switched off.
+            ("@RESPATH@/browser/confused_fox.pdf\n", ""),
+            ("@RESPATH@/browser/components/shell/assets/kit.gif\n", "")],
+        # Windows asks "Which app should open this file?" with an example. Another PDF reader would show it.
+        "browser/components/shell/ShellService.sys.mjs": [
+            ('const openWithArg = this.getBundledPdfFile("confused_fox.pdf").path;\n',
+             'const openWithArg = this.getBundledPdfFile("blank.pdf").path;\n')],
         "browser/branding/branding-common.mozbuild": [
             (tile.format("firefox") + tile.format("private_browsing"),
              # The build system insists on sorted lists.
              "".join(tile.format(name) for name in sorted((v["BINARY_NAME"], "private_browsing"))))],
-        # Package policies.json and distribution.ini.
+        # Package distribution.ini, and never a policies.json next to it: Firefox takes that file for
+        # the rules of an administrator, and tells every user that "your organization" manages the
+        # browser. Brizo's rules are default preferences, patches and the additions.
         "browser/app/distribution/moz.build": [
             ('if CONFIG["BUILT_BY_MOZILLA"]:\n    FINAL_TARGET_FILES.distribution += [\n'
              '        "distribution.ini",\n    ]\n',
-             'FINAL_TARGET_FILES.distribution += [\n    "distribution.ini",\n    "policies.json",\n]\n')],
+             'FINAL_TARGET_FILES.distribution += [\n    "distribution.ini",\n]\n')],
+        "browser/components/moz.build": [
+            ('    "aboutwelcome",\n', '    "aboutwelcome",\n    "additions",\n')],
         # File properties of the Windows program.
         "browser/app/module.ver": [
             ("WIN32_MODULE_COMPANYNAME=Mozilla Corporation\n",
@@ -117,6 +147,9 @@ def edits(v):
         "browser/base/content/aboutDialog.js": [
             ('    let distroIdField = document.getElementById("distributionId");\n'
              '    distroIdField.value = distroId;\n    distroIdField.style.display = "block";\n', "")],
+        # Mozilla's words about itself are hidden there (aboutDialog.css). Screen readers read them all the same.
+        "browser/base/content/aboutDialog.xhtml": [
+            (' distributionId communityDesc contributeDesc trademark"\n', ' distributionId trademark"\n')],
         "browser/components/preferences/config/about-firefox.mjs": [
             ("      distributionId = distroString;\n", ""),
             ('              href: "https://connect.mozilla.org/",\n', f'              href: "{v["SUPPORT_URL"]}",\n')],
@@ -126,6 +159,73 @@ def edits(v):
             for term, feature in (("firefox-home", "Home"), ("firefoxview", "View"), ("firefox-suggest", "Suggest"),
                                   ("firefoxlabs", "Labs"), ("screenshots", "Screenshots"),
                                   ("translations", "Translations"))],
+        # The star that Firefox puts on everything about AI. brizo_pictures.py replaces the drawings;
+        # sliders fit most of these places. The others get a sign for what they really are.
+        "browser/components/firefoxview/firefoxview.html": [
+            (f'        iconSrc="{STAR}"\n', '        iconSrc="chrome://browser/skin/window-firefox.svg"\n')],
+        "browser/components/sidebar/browser-sidebar.js": [
+            (f'        iconUrl: "{STAR}",\n', f'        iconUrl: "{CHAT}",\n')],
+        "browser/components/genai/GenAI.sys.mjs": [
+            (f'      iconUrl: "{STAR}",\n', f'      iconUrl: "{CHAT}",\n'),
+            (f'    iconSrc = "{STAR}"\n', f'    iconSrc = "{CHAT}"\n'),
+            (f'    aiToggle.iconSrc = "{STAR}";\n', f'    aiToggle.iconSrc = "{CHAT}";\n')],
+        "browser/locales/en-US/browser/genai.ftl": [
+            ("Right-click the sparkles button in the sidebar", "Right-click the AI chatbot button in the sidebar")],
+        "browser/locales/en-US/browser/profiles.ftl": [
+            ("    .alt = Sparkle\n", "    .alt = Sailboat\n"),
+            ("sparkle-single-avatar = Sparkle\n", "sparkle-single-avatar = Sailboat\n"),
+            ("    .tooltiptext = Apply sparkle avatar\n", "    .tooltiptext = Apply sailboat avatar\n")],
+        # Small stars that fly up when the New Tab page counts many blocked trackers. Now they are bubbles.
+        "browser/extensions/newtab/content-src/components/Widgets/WidgetCelebration.jsx": [
+            ('            <path d="M7 0h2v5.2h5.2v1.6H9v5.2H7v-5.2H1.8V5.2H7V0z" />\n',
+             '            <circle cx="8" cy="6" r="4" />\n')],
+        # The same page shows a falling star for a round number of blocked trackers.
+        "browser/extensions/newtab/content-src/components/Widgets/Privacy/Privacy.jsx": [
+            ('  star: "widget-privacy-star.svg",\n', '  star: "widget-privacy-shield-check.svg",\n')],
+        # The button of the Media Grabber belongs to the toolbar, also after "Restore Defaults".
+        "browser/components/customizableui/CustomizableUI.sys.mjs": [
+            ('      "downloads-button",\n      AppConstants.MOZ_DEV_EDITION',
+             '      "media-grabber-button",\n      "downloads-button",\n      AppConstants.MOZ_DEV_EDITION')],
+        # Brizo's own pages in Settings.
+        "browser/components/preferences/preferences.js": [
+            ("});\n\nvar gLastCategory = ", "".join(
+                f'  {name}: {{\n    l10nId: "{name}-header",\n    iconSrc: "{CONTENT}icons/{sign}.svg",\n'
+                f'    groupIds: {json.dumps(groups)},\n    module: "{CONTENT}{name}.mjs",\n  }},\n'
+                for name, sign, groups, _ in PAGES) + "});\n\nvar gLastCategory = ")],
+        "browser/components/preferences/preferences.xhtml": [
+            ('  <link rel="localization" href="browser/aiFeatures.ftl"/>\n',
+             '  <link rel="localization" href="browser/aiFeatures.ftl"/>\n  <link rel="localization" href="browser/additions.ftl"/>\n'),
+            ('  <link rel="stylesheet" href="chrome://browser/content/ipprotection/vpn-site-rules-list.css" />\n',
+             '  <link rel="stylesheet" href="chrome://browser/content/ipprotection/vpn-site-rules-list.css" />\n'
+             f'  <link rel="stylesheet" href="{CONTENT}settings.css" />\n'),
+            *((f'        data-l10n-id="pane-{after}-title{"2" if after == "downloads" else ""}">\n      </html:moz-page-nav-button>\n',
+               f'        data-l10n-id="pane-{after}-title{"2" if after == "downloads" else ""}">\n      </html:moz-page-nav-button>\n'
+               f'      <html:moz-page-nav-button id="category-{name}"\n        view="pane{name[0].upper()}{name[1:]}"\n'
+               f'        iconsrc="{CONTENT}icons/{sign}.svg"\n        data-l10n-id="pane-{name}-title">\n'
+               '      </html:moz-page-nav-button>\n') for name, sign, _, after in PAGES)],
+        # The add-ons manager leads to about:chrome-extensions, and hands it every package for Chrome.
+        "toolkit/mozapps/extensions/content/aboutaddons.html": [
+            ('    <link rel="localization" href="toolkit/about/aboutAddons.ftl" />\n',
+             '    <link rel="localization" href="toolkit/about/aboutAddons.ftl" />\n'
+             '    <link rel="localization" href="browser/additions.ftl" />\n')],
+        "toolkit/mozapps/extensions/content/components/categories-box.mjs": [
+            ('        <moz-page-nav-button\n          slot="secondary-nav"\n          id="preferencesButton"\n',
+             '        <moz-page-nav-button\n          slot="secondary-nav"\n          id="chromeExtensionsButton"\n'
+             '          href="about:chrome-extensions"\n          iconsrc="chrome://browser/skin/import.svg"\n'
+             '          data-l10n-id="bridge-menu"\n        >\n          <span data-l10n-id="bridge-title"></span>\n'
+             '        </moz-page-nav-button>\n'
+             '        <moz-page-nav-button\n          slot="secondary-nav"\n          id="preferencesButton"\n')],
+        "toolkit/mozapps/extensions/content/aboutaddons-utils.mjs": [
+            ("const { AddonSettings } = ", BRIDGE + "const { AddonSettings } = "),
+            ('    fp.appendFilter(filterName.value, "*.xpi;*.jar;*.zip");\n',
+             '    fp.appendFilter(filterName.value, "*.xpi;*.jar;*.zip;*.crx");\n'),
+            ("      for (let file of fp.files) {\n",
+             "      for (let file of fp.files) {\n"
+             "        if (ChromeExtensions.take(window, Services.io.newFileURI(file).spec)) {\n          continue;\n        }\n")],
+        "toolkit/mozapps/extensions/content/components/drag-drop-addon-installer.mjs": [
+            ("const { XPCOMUtils } = ", BRIDGE + "const { XPCOMUtils } = "),
+            ("    for (let url of urls) {\n",
+             "    for (let url of urls) {\n      if (ChromeExtensions.take(window, url)) {\n        continue;\n      }\n")],
     }
 
 
@@ -367,21 +467,29 @@ def add_windows_manifest(tree):
     write(tree.path(f"browser/app/{tree.values['WINDOWS_EXE']}.manifest"), text)
 
 
-def add_distribution(tree, channel):
-    folder = "browser/app/distribution/"
-    tree.upstream(folder + "distribution.ini")
-    write(tree.path(folder + "distribution.ini"),
-          template(os.path.join(HERE, "policies", "distribution.ini"), tree.values))
-    policies = updates.policies(channel)
-    known = json.loads(read(tree.path(POLICY_SCHEMA)))["properties"]
-    for name, value in json.loads(policies)["policies"].items():
-        if name not in known:
-            raise OverlayError(f"policies.json: Firefox no longer has the policy {name}")
-        inner = known[name].get("properties")
-        if isinstance(value, dict) and inner and name != "ExtensionSettings":
-            if unknown := sorted(set(value) - set(inner)):
-                raise OverlayError(f"policies.json: {name} no longer has {', '.join(unknown)}")
-    write(tree.path(folder + "policies.json"), policies)
+def add_distribution(tree):
+    name = "browser/app/distribution/distribution.ini"
+    tree.upstream(name)
+    tree.write(name, template(os.path.join(HERE, "branding", "distribution.ini"), tree.values))
+
+
+def add_additions(tree):
+    """Brizo's own parts of the browser: the files in additions/ and their texts."""
+    source = os.path.join(HERE, "additions")
+    if os.path.exists(tree.path(ADDITIONS)):
+        if not os.path.exists(tree.path(ADDITIONS + "additions.manifest")):
+            raise OverlayError(f"{ADDITIONS}: Firefox now has a component with this name")
+        shutil.rmtree(tree.path(ADDITIONS))
+    names = list(files_below(source))
+    for name in names:
+        target = TEXTS + name.removeprefix("locales/") if name.startswith("locales/") else ADDITIONS + name
+        tree.write(target, template(os.path.join(source, *name.split("/")), tree.values))
+    others = {name: origin for name, origin in own_files.FILES.items() if name.startswith("media-grabber/")}
+    # What the bridge knows about both browsers' functions
+    others |= {f"content/crx/{name}": f"../../features/crx-bridge/{name}" for name in ("gecko_api.json", "rules.json")}
+    for name, origin in others.items():
+        tree.write(ADDITIONS + name, read(os.path.join(HERE, *origin.split("/"))))
+    return len(names) + len(others)
 
 
 PREF_FOLDERS = ("browser/app/profile", "browser/base/content", "browser/components", "browser/modules",
@@ -449,14 +557,15 @@ def apply(source, platform=None, channel=None, values=None):
     pictures = brizo_pictures.apply(tree)
     colours, themed = brizo_theme.apply(tree)
     add_windows_manifest(tree)
-    add_distribution(tree, channel)
+    add_distribution(tree)
+    added = add_additions(tree)
     if platform:
         write_mozconfig(tree, platform, channel)
     kind = f"updates from the channel {channel}" if channel else "a test build without updates"
     return (f"{tree.values['APP_NAME']} {tree.values['BRAND_VERSION']}, {kind}, on Firefox "
             f"{tree.values['FIREFOX_VERSION']}: {count} icon files, {pictures} pictures, "
             f"{len(changes)} edited files, {colours} colours in {themed} files, {len(pref_names())} default preferences, "
-            "policies and distribution.ini")
+            f"{added} files of Brizo's own")
 
 
 def main(argv):

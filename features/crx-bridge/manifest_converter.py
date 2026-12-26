@@ -4,8 +4,8 @@
 """Convert a Chrome extension for Gecko, and say honestly what won't work.
 
 `convert()` rewrites the manifest (V2 or V3) and reports every difference it finds. `write_xpi()`
-packs the result. The XPI is not signed: Brizo keeps Firefox's signature checks on, so it can only be
-installed by a part of Brizo that doesn't exist yet (see README.md).
+packs the result. The XPI is not signed. Brizo keeps Firefox's signature checks on, so it refuses to
+install it (see README.md).
 
 Gecko refuses a whole extension for some small mistakes, for example a shortcut that it doesn't
 allow. The rules here come from Firefox's own manifest checks.
@@ -20,7 +20,7 @@ import urllib.parse
 import zipfile
 
 import code_scan
-from compatibility import GECKO, KNOWN, Support, assess, exists_in_gecko
+from compatibility import GECKO, KNOWN, RULES, Assessment, Support, assess, exists_in_gecko, finds_out
 from crx3 import CrxError
 
 CAVEAT, SHIM, NONE = Support.CAVEAT, Support.SHIMMABLE, Support.UNSUPPORTED
@@ -49,6 +49,11 @@ class Finding:
     effect: str
     plan: str = ""
     files: list = dataclasses.field(default_factory=list)
+    is_checked: bool = False  # The extension looks for it itself, so the rest of it should still work.
+
+    @property
+    def factor(self):
+        return {CAVEAT: 0.95, SHIM: 0.7, NONE: 0.7 if self.is_checked else 0.5}[self.support]
 
 
 @dataclasses.dataclass
@@ -58,6 +63,7 @@ class Conversion:
     name: str
     manifest: dict
     findings: list
+    native: list  # the permissions and APIs that it uses and that Gecko has, without those that have a finding
     added_files: dict
     firefox_edition: str | None  # an ID that the developer uses for Firefox
 
@@ -67,8 +73,8 @@ class Conversion:
         worst = {}
         for finding in self.findings:
             topic = finding.name.split(".")[0]
-            worst[topic] = max(worst.get(topic, CAVEAT), finding.support)
-        return round(100 * math.prod({CAVEAT: 0.95, SHIM: 0.7, NONE: 0.5}[support] for support in worst.values()))
+            worst[topic] = min(worst.get(topic, 1), finding.factor)
+        return int(100 * math.prod(worst.values()) + 0.5)
 
     @property
     def verdict(self):
@@ -88,10 +94,12 @@ def gecko_id(extension_id):
 
 def parse_manifest(data):
     """Read manifest.json. Like Chrome, allow comments."""
+    def refuse(name):
+        raise ValueError(f"{name} is not JSON.")
     try:
-        text = re.sub(r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/', lambda match: match.group(1) or "",
+        text = re.sub(r'("[^"\\]*(?:\\.[^"\\]*)*")|//[^\n]*|/\*.*?\*/', lambda match: match.group(1) or "",
                       data.decode("utf-8-sig"), flags=re.S)
-        manifest = json.loads(text, strict=False)
+        manifest = json.loads(text, strict=False, parse_constant=refuse)
     except (ValueError, RecursionError) as error:
         raise ManifestError("The extension's manifest.json can't be read.") from error
     if not isinstance(manifest, dict):
@@ -124,27 +132,15 @@ def convert(manifest, extension_id, files):
 # --- Manifest ----------------------------------------------------------------------------------
 
 # Taken over as they are.
-SAME = {"default_locale", "description", "devtools_page", "homepage_url", "manifest_version", "name", "omnibox",
-        "options_page", "short_name", "version"}
+SAME = set(RULES["manifest"]["same"])
 
 # Nothing is lost without these. The keys that only Gecko knows had no effect in Chrome either.
-MEANINGLESS = {"converted_from_user_script", "current_locale", "differential_fingerprint", "key", "offline_enabled",
-               "platforms", "requirements", "update_url", "version_name", *GECKO["manifest_keys"]}
+MEANINGLESS = {*RULES["manifest"]["meaningless"], *GECKO["manifest_keys"]}
 
-LOST = {
-    "automation": (NONE, "The extension can't operate pages through accessibility functions."),
-    "event_rules": (SHIM, KNOWN["declarativeContent"].effect, KNOWN["declarativeContent"].plan),
-    "file_handlers": (NONE, "Files can't be opened with the extension."),
-    "import": (NONE, "The extension needs another package (a shared module), which Gecko can't load."),
-    "nacl_modules": (NONE, "Native Client programs don't run. Chrome has given them up as well."),
-    "storage": (CAVEAT, "Settings that a company sets for the extension aren't read."),
-    "trial_tokens": (CAVEAT, "Experimental web functions that the extension registered for in Chrome may be missing."),
-    "tts_engine": (NONE, KNOWN["ttsEngine"].effect),
-    **{key: (NONE, "It only exists on ChromeOS devices.") for key in (
-        "chromeos_system_extension", "file_browser_handlers", "file_system_provider_capabilities", "input_components")},
-}
+LOST = {name: KNOWN[rule["like"]] if "like" in rule else Assessment(Support[rule["support"].upper()], rule["effect"])
+        for rule in RULES["manifest"]["lost"] for name in rule["names"]}
 
-PATTERN = re.compile(r"(\*|https?|wss?|ftp)://(\*|(?:\*\.)?[^*/:\[\]]+|\[[0-9A-Fa-f:.]+\])(:(?:\*|\d+))?(/.*)")
+PATTERN = re.compile(r"(\*|https?|wss?|ftp)://(\*|(?:\*\.)?[^*/:\[\]]+|\[[0-9A-Fa-f:.]+\])(:(?:\*|[0-9]+))?(/.*)")
 SHORTCUT = re.compile(r"Media(NextTrack|PlayPause|PrevTrack|Stop)|"
                       r"((?:Alt|Command|Ctrl|MacCtrl|Shift)\s*\+\s*){0,2}(F[1-9]|F1[0-2]|[A-Z0-9]|Comma|Period|Home|End|"
                       r"PageUp|PageDown|Space|Insert|Delete|Up|Down|Left|Right)")
@@ -185,6 +181,8 @@ class _Converter:
         self.extension_id = extension_id
         self.files = files
         self.findings = {}
+        self.native = set()
+        self.checks = set()  # missing functions that the extension looks for itself
         self.added_files = {}
         self.lost_patterns = []
         self.wider_patterns = []
@@ -204,7 +202,7 @@ class _Converter:
             elif key in SAME:
                 result[key] = value
             elif key not in MEANINGLESS:
-                self.find(key, *LOST.get(key, (CAVEAT, f'Gecko ignores the setting "{key}".')))
+                self.judge(key, LOST.get(key) or Assessment(CAVEAT, f'The browser ignores the setting "{key}".'))
         self.scan_code()
         result.update(self.permissions())
         result.update(self.sidebar(result))
@@ -212,15 +210,36 @@ class _Converter:
         self.report_patterns()
         self.check_plain_http(result)
         findings = sorted(self.findings.values(), key=lambda finding: finding.support, reverse=True)
+        native = sorted(self.native - {finding.name.split(".")[0] for finding in findings})
         return Conversion(self.extension_id, gecko_id(self.extension_id), self.localize(self.manifest["name"]), result,
-                          findings, self.added_files, self.declared_firefox_id())
+                          findings, native, self.added_files, self.declared_firefox_id())
 
     # Helpers
 
-    def find(self, name, support, effect, plan="", file=None):
-        finding = self.findings.setdefault((name.split(".")[0], effect), Finding(name, support, effect, plan))
+    def find(self, name, support, effect, plan="", file=None, is_checked=False):
+        finding = self.findings.setdefault((name.split(".")[0], effect), Finding(name, support, effect, plan, [], is_checked))
         if file and file not in finding.files:
             finding.files.append(file)
+
+    def judge(self, name, assessment, file=None, is_checked=False):
+        """Write down what is known about a permission or an API."""
+        if assessment.support is Support.NATIVE:
+            self.native.add(name.split(".")[0])
+        else:
+            self.find(name, assessment.support, assessment.effect, assessment.plan, file, is_checked)
+
+    def judge_use(self, name, file=None):
+        """The same for something that the extension uses. Many extensions look whether the browser has it, so only a part
+        is missing, and the rest should still work."""
+        entry, assessment, parts = entry_name(name), assess(name, self.version), name.split(".")
+        is_checked = (assessment.support in (SHIM, NONE)
+                      and any(".".join(parts[:end]) in self.checks for end in range(1, len(parts) + 1)))
+        if is_checked and entry in KNOWN:
+            assessment = Assessment(CAVEAT if assessment.support is SHIM else NONE,
+                                    f"{assessment.effect} The extension checks for this itself, so the rest should still work.")
+        elif is_checked:
+            assessment = Assessment(CAVEAT, f"This browser has no {name}, but the extension checks that itself.")
+        self.judge(entry, assessment, file, is_checked)
 
     def expect(self, value, kind, key):
         if not isinstance(value, kind):
@@ -257,10 +276,11 @@ class _Converter:
         """Replace "__MSG_name__" with that entry of the default language."""
         try:
             messages = parse_manifest(self.files[f"_locales/{self.manifest.get('default_locale')}/messages.json"])
-            messages = {name.lower(): entry["message"] for name, entry in messages.items()}
-        except (ManifestError, KeyError, TypeError):
+        except (ManifestError, KeyError):
             return text
-        return re.sub(r"__MSG_(\w+?)__", lambda match: str(messages.get(match[1].lower(), match[0])), text)
+        messages = {name.lower(): entry["message"] for name, entry in messages.items()
+                    if isinstance(entry, dict) and isinstance(entry.get("message"), str)}
+        return re.sub(r"__MSG_([A-Za-z0-9_@]+?)__", lambda match: messages.get(match[1].lower(), match[0]), text)
 
     def declared_firefox_id(self):
         for key in ("browser_specific_settings", "applications"):
@@ -339,7 +359,7 @@ class _Converter:
     def icon(self, value):
         if isinstance(value, dict):
             return {size: path for size, path in value.items()
-                    if re.fullmatch(r"[1-9]\d*", size) and isinstance(path, str) and path.strip()}
+                    if re.fullmatch(r"[1-9][0-9]*", size) and isinstance(path, str) and path.strip()}
         return value if isinstance(value, str) else None
 
     def convert_options_ui(self, value):
@@ -359,10 +379,10 @@ class _Converter:
             if valid:
                 command["suggested_key"] = valid
             if len(valid) < len(set(keys) & {"default", "mac", "linux", "windows"}):
-                self.find("commands", CAVEAT, "Some of its keyboard shortcuts aren't allowed in Gecko. You can choose "
-                                              "others in the add-ons manager.")
+                self.find("commands", CAVEAT, "The browser doesn't allow some of its keyboard shortcuts. You can "
+                                              "choose others in the add-ons manager.")
             if entry.get("global"):
-                self.find("commands", CAVEAT, "Its keyboard shortcuts only work while Brizo is the active window.")
+                self.find("commands", CAVEAT, "Its keyboard shortcuts only work while the browser is the active window.")
             commands[name] = command
         return commands
 
@@ -401,8 +421,8 @@ class _Converter:
                 del provider["favicon_url"]
             overrides["search_provider"] = provider
         elif provider:
-            self.find("chrome_settings_overrides", NONE, "The extension's search engine can't be added. Gecko only "
-                                                         "accepts engines with a name and an https address.")
+            self.find("chrome_settings_overrides", NONE, "The extension's search engine can't be added. The browser "
+                                                         "only accepts engines with a name and an https address.")
         return overrides
 
     def convert_incognito(self, value):
@@ -420,7 +440,7 @@ class _Converter:
                                                         "extension. In Chrome it accepts them only from some.")
 
     def convert_oauth2(self, value):
-        self.find("identity", *dataclasses.astuple(KNOWN["identity"]))
+        self.judge("identity", KNOWN["identity"])
 
     def convert_author(self, value):
         return value if isinstance(value, str) else None
@@ -472,10 +492,11 @@ class _Converter:
             elif name in GECKO["permissions_without_prompt"]:
                 # Gecko can't grant it later, and wouldn't ask the user about it either.
                 result["permissions"].append(name)
-                self.find("permissions", CAVEAT, "The extension may fail when it asks for a permission that Gecko "
-                                                 "already gave it at installation.")
+                self.find("permissions", CAVEAT, "The extension may fail when it asks for a permission that the "
+                                                 "browser already gave it at installation.")
             elif name in GECKO["permissions"]:
-                self.find(name, NONE, "Gecko can't give the extension this permission later. The parts that need it fail.")
+                self.find(name, NONE, "The browser can't give the extension this permission later. The parts that need "
+                                      "it fail.")
             self.assess_permission(name)
         if self.version == 3:
             for key in ("host_permissions", "optional_host_permissions"):
@@ -490,20 +511,19 @@ class _Converter:
         if name == "sidePanel" and not is_judged and self.sidebar({}):
             self.find(name, CAVEAT, "The extension's side panel opens as a sidebar.")
             return
-        assessment = assess(name, self.version)
-        if entry_name(name) in KNOWN:
-            self.find(entry_name(name), *dataclasses.astuple(assessment))
-        elif assessment.support is not Support.NATIVE:
+        if entry_name(name) in KNOWN or assess(name, self.version).support is Support.NATIVE:
+            self.judge_use(name)
+        else:
             # Chrome ignores misspelled and outdated permissions. If it's a real one, the code shows its use.
-            self.find("permissions", CAVEAT, f'Gecko ignores the permission "{name}".')
+            self.find("permissions", CAVEAT, f'The browser ignores the permission "{name}".')
 
     def report_patterns(self):
         if self.lost_patterns:
-            self.find("host_permissions", CAVEAT, "Gecko doesn't know these addresses, so the extension can't work "
-                                                  f"there: {', '.join(dict.fromkeys(self.lost_patterns))}")
+            self.find("host_permissions", CAVEAT, "The browser doesn't know these addresses, so the extension can't "
+                                                  f"work there: {', '.join(dict.fromkeys(self.lost_patterns))}")
         if self.wider_patterns:
-            self.find("ports", CAVEAT, "Gecko can't limit access to one port. The extension may use every port at "
-                                       f"these addresses: {', '.join(dict.fromkeys(self.wider_patterns))}")
+            self.find("ports", CAVEAT, "The browser can't limit access to one port. The extension may use every port "
+                                       f"at these addresses: {', '.join(dict.fromkeys(self.wider_patterns))}")
 
     def check_plain_http(self, converted):
         policy = converted.get("content_security_policy")
@@ -511,25 +531,24 @@ class _Converter:
             hosts = [pattern for pattern in converted.get("host_permissions", [])
                      if re.match(r"(http|ws)://(?!localhost/|127\.|\[::1\])", pattern)]
             if hosts:
-                self.find("http", CAVEAT, "Gecko loads http:// addresses as https:// for this extension. It can't reach "
-                                          f"devices without https: {', '.join(hosts)}")
+                self.find("http", CAVEAT, "The browser loads http:// addresses as https:// for this extension. It can't "
+                                          f"reach devices without https: {', '.join(hosts)}")
 
     # Scripts
 
     def scan_code(self):
+        used = []
         for file in self.files:
             if not file.lower().endswith((".js", ".mjs")):
                 continue
             text = self.text(file)
-            for name in code_scan.api_calls(text):
-                if exists_in_gecko(name, 5 - self.version) and not exists_in_gecko(name, self.version):
-                    continue  # Only for the other manifest version. That's the same in Chrome.
-                assessment = assess(name, self.version)
-                if assessment.support is not Support.NATIVE:
-                    self.find(entry_name(name), *dataclasses.astuple(assessment), file=file)
-            if re.search(r"""["']extraHeaders["']""", text) and "webRequest" in text:
-                self.find("webRequest.extraHeaders", SHIM, "Changes to network headers may fail, because Gecko refuses "
-                                                           "an option that only Chrome knows.",
+            names, checks = code_scan.scan(text)
+            used += [(name, file) for name in names]
+            self.checks.update(check for check in checks if finds_out(check, self.version))
+            # EXTRA_HEADERS is how an extension asks whether the browser knows this option.
+            if re.search(r"""["']extraHeaders["']""", text) and "webRequest" in text and "EXTRA_HEADERS" not in text:
+                self.find("webRequest.extraHeaders", SHIM, "Changes to network headers may fail, because the browser "
+                                                           "refuses an option that only Chrome knows.",
                           'leave out "extraHeaders" in webRequest listeners', file)
             if "chrome-extension://" in text:
                 self.find("chrome-extension", CAVEAT, "The extension contains addresses of its own files that are only "
@@ -542,6 +561,10 @@ class _Converter:
                                               "extension's background.",
                           "clients.matchAll() -> runtime.getContexts(); clients.openWindow() -> tabs.create(); "
                           "registration.showNotification() -> notifications.create()", file)
+        for name, file in used:
+            # What exists only for the other manifest version is missing in Chrome, too.
+            if exists_in_gecko(name, self.version) or not exists_in_gecko(name, 5 - self.version):
+                self.judge_use(name, file)
 
     def scripts_of_worker(self, worker):
         """The scripts of a page that does the work of a service worker, in the right order.
@@ -582,7 +605,7 @@ class _Converter:
 
 
 IMPORT_SCRIPTS_SHIM = """\
-// Added by Brizo's CRX bridge. The extension's service worker runs as a page here, and pages have no
+// Added by the CRX bridge. The extension's service worker runs as a page here, and pages have no
 // importScripts(). These files are already loaded, before the worker itself.
 {{
   const loaded = new Set({files});
@@ -616,7 +639,7 @@ def write_xpi(archive, conversion, path):
     added = {"manifest.json": json.dumps(conversion.manifest, indent=2).encode(), **conversion.added_files}
     # _metadata is Chrome's own list of file hashes. META-INF would hold a Firefox signature, which
     # can't be valid for a converted extension.
-    skipped = re.compile(rf"(?i)(_metadata|META-INF|{BRIDGE_FOLDER})/|manifest\.json$")
+    skipped = re.compile(rf"(?ai)(_metadata|META-INF|{BRIDGE_FOLDER})/|manifest\.json$")
     try:
         file = open(path, "xb")
     except FileExistsError:

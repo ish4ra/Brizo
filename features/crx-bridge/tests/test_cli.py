@@ -15,8 +15,8 @@ from unittest import mock
 from crx_builder import crx3, make_crx
 import cli
 
-FILES = {"manifest.json": {"manifest_version": 3, "name": "My extension", "version": "1.2", "permissions": ["gcm", "proxy"],
-                           "background": {"service_worker": "sw.js"}},
+FILES = {"manifest.json": {"manifest_version": 3, "name": "My extension", "version": "1.2",
+                           "permissions": ["gcm", "proxy", "tabs"], "background": {"service_worker": "sw.js"}},
          "sw.js": "", "deep/a.js": "a()"}
 
 
@@ -43,7 +43,7 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(0, code)
         for text in ("My extension 1.2", "will only work in part. Compatibility: 33 of 100", "Won't work:", "[gcm]",
                      "Won't work yet (Brizo could add it):", "[proxy]", "Works differently:", "[background]",
-                     "Nobody has tried the extension."):
+                     "Works as in Chrome: tabs", "Nobody has tried the extension."):
             self.assertIn(text, out)
         self.assertIn("Not checked", err)
         self.assertEqual([self.crx], list(self.folder.iterdir()), "nothing is written")
@@ -53,6 +53,7 @@ class CommandLineTest(unittest.TestCase):
         report = json.loads(out)
         self.assertEqual((0, 33, "1.2", 3), (code, report["score"], report["version"], report["manifest_version"]))
         self.assertEqual(["unsupported", "shimmable", "caveat"], [finding["support"] for finding in report["findings"]])
+        self.assertEqual(["tabs"], report["native"])
         self.assertTrue(report["addon_id"].endswith("@crx-bridge"))
 
     def test_convert(self):

@@ -1,0 +1,18 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# The program that media/MediaHost.sys.mjs starts. It becomes a folder next to
+# the browser, because Python has to find it there.
+DIST_SUBDIR = ""
+
+FINAL_TARGET_FILES["media-grabber"] += [
+    "__init__.py",
+    "__main__.py",
+    "drm.py",
+    "manifests.py",
+    "native_host.py",
+    "orchestrator.py",
+    "queue.py",
+    "stream_classifier.py",
+]

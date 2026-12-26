@@ -193,9 +193,9 @@ Replaces the last point of D-023 (placeholder icons) and the icon rule of CLAUDE
 the first accepted build on an M1 Mac and rejected the neutral diamond icons.
 - The approved three-shape sailboat (D-002) becomes the application icon on macOS, Windows and Linux, and
   the logo and favicon inside the browser.
-- **macOS:** the boat on a dark ocean plate, on Apple's icon grid (824 of 1024, rounded corners, soft
-  shadow). **Windows and Linux:** the bare boat, which stays clear at 16 px. **Private windows:** the
-  one-colour boat on the same plate.
+- ~~**macOS:** the boat on a dark ocean plate, on Apple's icon grid (824 of 1024, rounded corners, soft
+  shadow).~~ **Windows and Linux:** the bare boat, which stays clear at 16 px. ~~**Private windows:** the
+  one-colour boat on the same plate.~~ The plates are gone since D-028.
 - Its geometry and colours stay as approved. An icon may only add what a platform expects around it. On
   sizes up to 32 px the hull sits a little lower, as BRAND_GUIDELINES describes.
 - **Inside the browser** the sailboat also takes the place of Firefox's logo and fox: empty lists, error
@@ -256,4 +256,118 @@ browser, automatic updates for the beta channel, and strictly separate `beta` an
   and macOS may ask again for permissions such as the camera after an update, or want a permission before Brizo can
   replace itself (App Management). A copy in a folder that the user cannot change has to be updated by hand.
 - **Not decided here:** a Beta on a public repository is a public release. D-023 (check of the name, and an owner
-  and legal decision) still has to happen before the first one.
+  and legal decision) still has to happen before the first one. *(Note of 2026-12-26: the owner published the first Beta on
+  2026-12-25. No result of the name check is recorded, so it stays open.)*
+
+## D-027 · 2026-12-25 · Accepted (owner request): Brizo's rules are defaults, not an administrator's policies
+On the first Mac, every page of Settings said "Your browser is being managed by your organization". Firefox says that as
+soon as it finds a file `policies.json`, and that is how `0.1.0-beta.1` switched telemetry off and installed uBlock Origin.
+- **Not chosen:** hiding the sentence. Then a computer that an organization really manages would not say so either.
+- **How:** Brizo has no `policies.json` any more. What it did is now done where Firefox has its own defaults:
+  default preferences (`prefs/brizo-defaults.js`; the ones against telemetry, studies and changes from outside are
+  locked), two small patches (0007, 0008), and a small component that installs uBlock Origin once
+  (`additions/DefaultExtensions.sys.mjs`). It checks for Mozilla's signature and respects an administrator's veto.
+- **What people gain:** they can now remove uBlock Origin as well, and it stays removed. Before, they could only switch
+  it off. Every rule of Brizo stands in one readable file.
+- **What is different, too:** `about:telemetry` opens again (it shows that nothing is collected). Firefox's short
+  introduction in the translation panel appears once. The program `default-browser-agent.exe`, which belongs to
+  Mozilla's installer and reports to Mozilla, is no longer in the Windows package.
+- **The update from `0.1.0-beta.1`** needs help: Firefox leaves the folder `distribution/` out of the list of files that an
+  update removes, so the old file would stay, and the notice with it. The update file names it explicitly now, and
+  `prove_update.py` compares every single file with the new version before anything is published.
+- The smoke test reads Settings in the running browser and fails if the sentence is there. A package with a
+  `policies.json` is refused.
+
+## D-028 · 2026-12-25 · Accepted (owner decision): Only the sailboat in the icon, and no stars for AI
+Both come from the owner's test of `0.1.0-beta.1` on an M1 Mac. The dark box around the icon was rejected, and so were
+Firefox's four-pointed stars.
+
+**The icon** is the approved boat on a transparent background and nothing else, the same on macOS, Windows and Linux: no
+plate, no box, no shadow. It fills the canvas up to the margin of 1/16 that BRAND_GUIDELINES describes. This replaces the
+plates of D-024.
+- **Private windows** have the same boat in one colour, `#1684D1`. White alone would vanish on a light task bar. This blue
+  shows on both (contrast above 3:1).
+- **Windows' start menu** gets transparent tiles as well.
+- **macOS 26 and newer** put every icon that isn't a full square on a light grey plate of their own. The ways around it
+  were tried with small apps on GitHub's Macs (macOS 26.7.3 and 27.0.1, 2026-12-25). While an app runs, the Dock and
+  Cmd+Tab show the image that it sets itself, without a plate. Patch 0009 does that, also under badges and download
+  progress. An icon that the user has chosen in the Finder stays.
+  While Brizo is **closed**, macOS still draws its plate. To change that, an app needs a paid Apple certificate. Not
+  chosen: setting an icon on the app's file. The strict check of the app's signature then fails, and when the app did it
+  itself, the Dock showed the plate all the same.
+
+**Stars:** Firefox marks everything about AI with a star. In Brizo, "AI controls" has three sliders, the chatbot a plain
+speech bubble, and other places have a sign for what they are. `brizo_pictures.py` replaces the drawings, and stops the
+build if a later Firefox brings a new picture with "sparkle" in its name. Google's own logo for Gemini stays: it is
+another company's trademark, and it tells people which service they choose.
+
+## D-029 · 2026-12-25 · Accepted (owner request): The Media Grabber is a part of the browser
+A button in the toolbar counts the videos, sounds and files of the current tab. Its panel lists them, offers qualities and
+languages, and shows the downloads. The button is one of the toolbar's default buttons, next to the downloads, and can be
+moved or removed like the others.
+- **Two halves.** The browser itself, in JavaScript, finds the media, reads the playlists, recognises DRM and saves
+  ordinary files. The tested program in `features/media-grabber/` saves streams, and the videos that only yt-dlp finds.
+  So the everyday part works at once on every computer, although most Macs have no Python 3.12.
+- **Rules that exist twice** can drift apart. A test therefore asks both sides about 1,700 questions, taken from the
+  Python tests, and compares every answer. Nothing is saved before both halves have found no DRM.
+- **Helper programs** (yt-dlp, FFmpeg, aria2, Python) are not in the package. They would make it much bigger and bring
+  other licences (aria2: GPL), and yt-dlp would need updates of its own, because it has to follow the websites. Settings ›
+  Media Grabber shows what is there, gives one command for the rest, and later one that updates yt-dlp. Brizo installs
+  nothing by itself, but finds new programs without a restart.
+- **Files that play everywhere:** of several versions with the same height, the one in H.264 and AAC comes first, not the
+  one with the highest bit rate. That would often be HEVC or AC-3, which many players can't play.
+- **Downloads are ordinary downloads of the browser**, with its list, its progress button, and the marks that make macOS
+  and Windows careful with files from the internet.
+- **Limits on purpose:** no cookies for the helper programs, so nothing that needs a signed-in user. They are not started
+  behind a proxy, because they would go around it. A private window has its own list, which disappears with it.
+- Not an extension: it would need Mozilla's signature for every version and a manifest for native messaging in the system.
+- **Startup:** the part that watches loads after the first window is there, the panel and everything behind it when
+  somebody opens it. Measured on 2026-12-25 with a composed Brizo on Linux, two series of six starts each: the first
+  picture appeared after 738 and 755 ms with the Media Grabber, and after 742 and 749 ms without it (medians). A switch
+  in Settings turns it off completely.
+
+## D-030 · 2026-12-25 · Accepted (owner request): The Chrome extension bridge is a page of the browser, and the signature rule stays
+`about:chrome-extensions` finds the Firefox edition of an extension, or shows what the Chrome version would do in Brizo and
+converts it. Ways to it: the add-ons manager, a button on the pages of the Chrome Web Store, and `.crx` files that somebody
+opens or drops in the add-ons manager.
+- **The Firefox edition comes first.** It is signed, gets updates and works, so it stands above the report with one button.
+  The answer comes from Mozilla's own list for people who change from Chrome. The browser loads the whole list and searches
+  it on the computer. Mozilla only learns of an extension that it has, when the browser asks for the details.
+- **No way to install converted packages.** They have no signature of Mozilla. An installer of Brizo's own for unsigned
+  packages would be exactly the hole that the signature rule closes: malware could use it as well, and nobody would check
+  or update what comes through it. The page says this openly, and leads to what is possible: Firefox's page for temporary
+  add-ons, Mozilla's free signing, and a request to the developer.
+- **No downloads from the Chrome Web Store.** Google's terms allow access only through its own interface ([sources](../features/crx-bridge/README.md#no-downloads-from-the-chrome-web-store)).
+  Instead the page reads `.crx` files, and extensions that other browsers on the same computer have installed. For many
+  people that is easier than finding a `.crx` file. If the owner wants downloads from the store, the terms have to be
+  cleared first.
+- **A fair report.** Many extensions look whether the browser has a function before they use it. Then they lose only this
+  part, so the report says that and takes fewer points off. Real extensions showed the need: uBlock Origin's edition for
+  Chromium runs in Brizo, but the first version of the report gave it 45 of 100 points. Now it gets 90.
+- **JavaScript in the browser instead of the Python program**, for the same reason as in D-029: most Macs have no Python
+  3.12. The Python version stays as the command line tool and the reference. Both share their tables, and a test compares
+  their answers.
+- **RSA by hand.** Firefox's cryptography refuses keys with 1,024 bits, and many extensions from Chrome's early years have
+  one. The check needs no secret, only a power and a comparison with the complete expected block, so the page does this
+  itself. The hash and the check of elliptic-curve signatures come from the browser.
+- **Startup:** one small module registers the address and looks at the address of each new page. Everything else loads
+  with the page.
+
+## D-031 · 2026-12-26 · Accepted (within the owner's Task 005): A running Brizo without a compile, for every pull request
+A real build takes hours. Until now, a mistake in the interface could show up only after a release, on the owner's
+computer. That is how the dark box around the icon, the stars and the notice about an organization got into a Beta.
+- **`engine/gecko/compose.sh`** lets Firefox's own build system make Brizo's whole interface, and Firefox's own packager
+  put it together, but without a compiler. The compiled programs come from Mozilla's Firefox of the same version, after a
+  check of the signature and the hash. The result starts as Brizo, with its own name and profile.
+- **The workflow "Browser check"** does that on Linux, macOS and Windows for every pull request that changes the browser,
+  and runs the same smoke test and the same gate as a release. It needs no secret, and it publishes nothing.
+- **What it can't show** is everything that needs a compiler: the changes in C++ (the icon without a plate on macOS, the
+  dark first window), the names and the icon in Windows' program file, the user agent, and Brizo's updater. The updater
+  has the rehearsals, and all of it has the real build.
+- **The rehearsals now also update the published Beta.** A rehearsal signs with a key that it has just made, and a
+  published updater refuses that key, as it should. So the older app gets the new updater first. The release itself
+  tries the real updater with the real key over the last Beta, before it publishes anything. That step would have failed
+  for `0.1.0-beta.2`: the script that unpacks a Mac app asked the older version for the files of the new one. A
+  rehearsal over the published Beta finds such mistakes in half an hour instead of three.
+- **Firefox's mascot** was still in two places on Windows: an animation that never plays, and the empty PDF file behind
+  the question "Open with". Both are gone from the package.
