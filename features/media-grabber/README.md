@@ -5,8 +5,9 @@ network responses of a tab, refuses everything with DRM, and saves the rest with
 [aria2](https://github.com/aria2/aria2), [FFmpeg](https://ffmpeg.org/) and
 [yt-dlp](https://github.com/yt-dlp/yt-dlp). It needs Python 3.12 or newer and no Python packages.
 
-**Status: part of the browser from `0.1.0-beta.2` on** ([how](#in-the-browser)). Tried with real programs on Linux, and
-in a short automatic check on GitHub's Macs and Windows computers. No person has used it on a Mac or on Windows yet.
+**Status: part of the browser from `0.1.0-beta.2` on** ([how](#in-the-browser)). Tried with real programs and real streams
+on GitHub's Linux, macOS and Windows computers ([test matrix](#test-matrix)). No person has used it on a Mac or on Windows
+yet.
 
 ## Use
 
@@ -112,8 +113,11 @@ This folder's Python files are packaged as `media-grabber/`, next to the browser
 Python, aria2, FFmpeg and yt-dlp in the `PATH` and where Homebrew, MacPorts, python.org, winget, Scoop and Chocolatey
 put them. On Windows, it also reads the current `PATH` from the registry. winget notes FFmpeg only there, and a
 running program doesn't learn of it. **Settings › Media Grabber** shows what the browser has found, and a command that
-installs the rest. It works without a restart of the browser. Without these programs, single files still work. For
-YouTube, yt-dlp also needs a JavaScript runtime (winget's package brings one along).
+installs the rest. It works without a restart of the browser. Without these programs, single files still work.
+
+yt-dlp has to follow the websites, so it needs updates: `brew upgrade yt-dlp` or `winget upgrade yt-dlp.yt-dlp`. The
+packages of Linux distributions are often older. For YouTube, yt-dlp also needs a JavaScript runtime (winget's package
+brings one along).
 
 ## Tests
 
@@ -126,10 +130,35 @@ place. Their DRM samples, playlists and media files are made in memory. `test_br
 the rules once more, and puts each of their questions to the browser's JavaScript as well (with Node.js). Both sides have
 to give the same answer.
 
-The real programs were tried on Linux with a server on the same computer: aria2 1.37.0, FFmpeg 6.1.1 and 9.0.2,
-yt-dlp 2026.12.12 (2026-12-22), and on 2026-12-25 from a composed Brizo: a video, a sound, an HLS and a DASH stream, a
-page through yt-dlp, pause, cancel and a second try, a private window, a proxy, missing programs, and DRM.
+GitHub's browser check opens a small test page on Linux, macOS and Windows, for every pull request that changes the
+browser. The Media Grabber counts its media, offers the right qualities and languages, saves a sound, refuses a
+protected stream, and starts the Python program. That check does not install the other programs.
 
-GitHub's browser check opens a small test page on Linux, macOS and Windows. The Media Grabber counts its media, saves a
-sound, refuses a protected stream, and starts the Python program. **Not tried yet:** real websites, and saving streams on
-macOS and Windows.
+## Test matrix
+
+On 2026-12-26 a running Brizo, put together with [`compose.sh`](../../engine/gecko/compose.sh), was tried on GitHub's
+computers. It started without the programs. Then the command from **Settings › Media Grabber** installed them, and
+**Check again** found them without a restart ([results](https://github.com/ish4ra/Brizo/actions/runs/51884427725)).
+
+| | Ubuntu 26.04 | macOS 26, Apple silicon | Windows Server 2025 |
+| --- | --- | --- | --- |
+| FFmpeg | 8.0.1 | 9.1 | N-129398, a daily build |
+| yt-dlp | the one of Ubuntu | 2026.12.12 | 2026.12.12 |
+| HLS: two qualities, "sound only" | ✅ | ✅ | ✅ |
+| HLS with sound in files without a container: AAC, MP3, AC-3, E-AC-3 | ✅ | ✅ | ✅ |
+| DASH | ✅ | ✅ | ✅ |
+| The video of a page, through yt-dlp | ✅ | ✅ | ✅ |
+| Pause, continue, cancel. No program and no file is left behind | ✅ | ✅ | ✅ |
+| The demo pages of hls.js and dash.js, a video on a page of MDN | ✅ | ✅ | ✅ |
+| A video of Wikimedia Commons, through yt-dlp | ❌ Ubuntu's yt-dlp doesn't find it | ✅ | ✅ |
+
+On Linux also 26 public test streams, each opened by a page of another website, and saved in the lowest quality:
+
+| Result | Streams |
+| --- | --- |
+| Saved in full length, with picture and sound (17) | Apple: fMP4, TS, 4×3, 16×9, HEVC · Shaka Player: Angel One, HLS and DASH · Unified Streaming: Tears of Steel, HLS and DASH · THEOplayer: Elephants Dream · Akamai's DASH samples: Big Buck Bunny, Envivio, Netflix, Qualcomm · Axinom: without DRM · ITEC: Big Buck Bunny (it has no sound) · BBC: test card, 1 hour |
+| Not offered, and the panel says why (4) | Shaka Player: Angel One with Widevine · Axinom: with PlayReady · a live stream · a manifest with several periods |
+| Not there any more (4) | Three addresses of Bitmovin, and the playlists of a live stream of Akamai |
+| Blocked by Brizo's strict tracking protection, so the page can't play it either (1) | JW Player: Oceans |
+
+**Not tried yet:** large video websites such as YouTube, and subtitles.

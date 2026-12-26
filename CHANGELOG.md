@@ -13,7 +13,7 @@ Firefox 161.0.1.
 - **Media Grabber** (D-029): a button in the toolbar counts the videos, sounds and files of the current tab. Its panel
   offers qualities, languages and "sound only", and shows the downloads with pause and continue. Ordinary files need
   nothing else; HLS and DASH streams and the videos of some pages need yt-dlp, FFmpeg, aria2 and Python, and Settings >
-  Media Grabber says how to get them. Protected media (DRM) is refused.
+  Media Grabber says how to get them, and how to update yt-dlp. Protected media (DRM) is refused.
 - **Chrome extensions** (D-030): the page `about:chrome-extensions` finds the Firefox edition of an extension. If there
   is none, it shows what would work in Brizo, and converts the package. Ways to it: the add-ons manager, a button on the
   pages of the Chrome Web Store, and `.crx` files. Converted packages have no signature, so Brizo does not install them;

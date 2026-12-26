@@ -73,8 +73,8 @@ Later building block to evaluate: Brave `adblock-rust` (MPL-2.0) as an optional 
 ## C. Integrated Media Grabber, "Download Anything" (Phase 6)
 
 The [Media Grabber](../features/media-grabber/) is a part of the browser from `0.1.0-beta.2` on ([D-029](DECISIONS.md)).
-It was tried with real programs on Linux. On macOS and Windows only an automatic check has used it so far, without streams.
-Real websites are not tried yet.
+It was tried on GitHub's Linux, macOS and Windows computers, with real programs, websites and public test streams
+([test matrix](../features/media-grabber/README.md#test-matrix)). Large video websites are not tried yet.
 
 | ID | Requirement | Priority | Status | Notes |
 | --- | --- | --- | --- | --- |

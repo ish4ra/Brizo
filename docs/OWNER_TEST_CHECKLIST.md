@@ -137,7 +137,7 @@ Leave the protections of macOS and Windows switched on.
 - [ ] Save a video, on a page that offers one as an ordinary file (for example a news site or Wikimedia Commons). The file
       is in **Downloads** and plays.
 - [ ] Without the helper programs, a stream says what is missing, and **Set up** leads to **Settings › Media Grabber**. The
-      command there installs them. After **Check again**, all four say **Installed**.
+      command there installs them. After **Check again**, all four say **Installed**, and the page says how to update yt-dlp.
 - [ ] With them: choose a quality of a stream and save it. Picture and sound are both there. Then try **Sound only**.
 - [ ] A page whose video does not show up: **Something missing? › Look** finds it with yt-dlp.
 - [ ] Pause a large download, continue it, and cancel another one.
