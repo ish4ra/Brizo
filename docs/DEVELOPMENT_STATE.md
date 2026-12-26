@@ -5,14 +5,14 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-26 · Task 006 (Brizo 0.1.0-beta.3)_
+_Last updated: 2026-12-26 · Task 006 (Brizo 0.1.0-beta.3) is done and waits for the owner's review: [pull request 9](https://github.com/ish4ra/Brizo/pull/9)_
 
 ## Active state
 
 ### Task
 **Task 006: Brizo `0.1.0-beta.3`**, asked for by the owner on 2026-12-26 after the first update inside the browser
 (`0.1.0-beta.1` to `0.1.0-beta.2`) on the owner's M1 Mac. The update worked. The notice about an organization and the
-stars are gone, and the Media Grabber and Support Brizo are there. Two faults were left:
+stars are gone, and the Media Grabber and Support Brizo are there. Two faults were left.
 
 Rules for this task: work only on `claude/peaceful-brahmagupta-o508l6` (from `main` `b2d8f4c`); never push `main`; open a
 PR that is ready for review and do not merge it; no release, no tag, and do not start **Brizo Beta release**; never touch
@@ -22,7 +22,7 @@ the signing key; owner authorship with no AI co-author trailer (CLAUDE.md §5a).
 | --- | --- | --- |
 | 1 | `0.1.0-beta.2` wants itself again after every restart (macOS) | **Repaired** (D-032). The programs and `application.ini` had different build numbers. Seen with the published files: on GitHub's Mac the published `0.1.0-beta.2` wants its own manifest, on Windows it doesn't (run [51933428018](https://github.com/ish4ra/Brizo/actions/runs/51933428018)). Open: a real build of `0.1.0-beta.3` |
 | 2 | The Dock keeps the dark box of `0.1.0-beta.1` after the update | **Repaired** (D-033), and tried with the published Betas on GitHub's Macs with macOS 26.7.3 and 15.8.3 (runs [51934143306](https://github.com/ish4ra/Brizo/actions/runs/51934143306), [51934552982](https://github.com/ish4ra/Brizo/actions/runs/51934552982), [51935675667](https://github.com/ish4ra/Brizo/actions/runs/51935675667) and [51936321279](https://github.com/ish4ra/Brizo/actions/runs/51936321279); the scripts were temporary and are in the history of the branch, `engine/gecko/mac-icon/`). They show the same fault, and it is gone when the new code of patch 0009 runs inside the published `0.1.0-beta.2`. `dock_check.py` now looks at the Dock before a Beta is published. Open: the patch compiled into a real build. While Brizo is closed, macOS 26 still draws its light plate |
-| 3 | Version `0.1.0-beta.3`, documents, all checks, PR, report. Then stop | All local checks passed |
+| 3 | Version `0.1.0-beta.3`, documents, all checks, PR, report. Then stop | **Done.** [Pull request 9](https://github.com/ish4ra/Brizo/pull/9) is open and ready for review. The owner merges it |
 
 ### Verification levels
 **CI-verified** = automated checks passed on a GitHub-hosted runner.
