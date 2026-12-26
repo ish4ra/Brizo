@@ -59,6 +59,12 @@ class BrandJson(unittest.TestCase):
         for value in ("https://example.com/ish4ra", "http://ko-fi.com/ish4ra", 'https://ko-fi.com/a"b'):
             self.assertIn("kofi_url", self.rejected(kofi_url=value))
 
+    def test_the_changelog_says_what_is_new(self):
+        """The About window ("What's new") and the release page lead to it."""
+        with open(os.path.join(mock.REPO, "CHANGELOG.md"), encoding="utf-8") as f:
+            newest = re.findall(r"^## \[?(\d[^\] \n]*)", f.read(), re.M)[0]
+        self.assertEqual(newest, self.good["version"], "describe the version of brand.json at the top of CHANGELOG.md")
+
     def test_missing_and_unknown_fields_are_refused(self):
         self.assertIn("vendor", self.rejected(vendor=None))
         self.assertIn("app_nme", self.rejected(app_nme="Brizo"))

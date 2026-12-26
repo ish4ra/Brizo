@@ -233,8 +233,8 @@ not at the end of a build that takes hours. If GitHub had no free Mac, use **Re-
 ## Making a Beta
 
 Actions → **Brizo Beta release** → Run workflow, on `main` only. The project owner has to make a
-[key](update/README.md) once before the first one. For every further Beta, raise `version` in `brand.json`,
-merge, and start it again.
+[key](update/README.md) once before the first one. For every further Beta, raise `version` in `brand.json`, describe
+it at the top of [`CHANGELOG.md`](../../CHANGELOG.md), merge, and start it again.
 
 The switch `rehearsal` is on by default: it checks version, certificate and key, runs the rehearsals of
 both platforms, and publishes nothing. Without it, the workflow
