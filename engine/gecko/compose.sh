@@ -70,10 +70,12 @@ add_programs() {
 }
 
 cd "$SRC"
-# The options of a real build, without those that only make sense with a compiler.
+# The options of a real build, without those that only make sense with a compiler. The one tool that Windows
+# lacks is Firefox's own version of make: as in a real build, Firefox fetches it itself.
 { grep -v "ccache\|enable-bootstrap\|with-macos-sdk\|debug-symbols" mozconfig
   echo "ac_add_options --disable-compile-environment"
-  echo "ac_add_options --disable-bootstrap"; } > mozconfig.compose
+  if [ "$PLATFORM" = windows-x64 ]; then echo "ac_add_options --enable-bootstrap=mozmake"
+  else echo "ac_add_options --disable-bootstrap"; fi; } > mozconfig.compose
 export MOZCONFIG="$PWD/mozconfig.compose" MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=none
 OBJ="$(sed -n 's/^mk_add_options MOZ_OBJDIR=//p' mozconfig)"; OBJ="${OBJ//@TOPSRCDIR@/$SRC}"
 logged ./mach --no-interactive configure

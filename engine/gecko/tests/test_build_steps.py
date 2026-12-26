@@ -260,7 +260,8 @@ esac
     def setUp(self):
         super().setUp()
         mock.write(self.root, "source/mozconfig", "mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj\nac_add_options --with-ccache=sccache\n"
-                   "ac_add_options --enable-bootstrap\nac_add_options --with-macos-sdk=/sdk\nac_add_options --with-app-name=brizo\n")
+                   "ac_add_options --enable-bootstrap\nac_add_options --with-macos-sdk=/sdk\nac_add_options --disable-debug-symbols\n"
+                   "ac_add_options --with-app-name=brizo\n")
         self.program("source/mach", self.MACH)
         os.makedirs(self.path("obj"))
         for name in ("libxul.so", "libmozwayland.so", "libxul.so.sig", "dependentlibs.list", "gfxtest", "pingsender", "gmp-clearkey/x"):
@@ -277,7 +278,8 @@ esac
         self.assertIn("for tests only", text)
         log = self.read("log")
         self.assertEqual(log.count("--disable-compile-environment"), 4)  # in every step
-        for option in ("ccache", "--enable-bootstrap", "--with-macos-sdk"):
+        self.assertIn("--with-app-name=brizo", log)
+        for option in ("ccache", "--enable-bootstrap", "--with-macos-sdk", "debug-symbols"):
             self.assertNotIn(option, log)
         app = self.path("out/brizo")
         self.assertEqual(self.read(app, "libmozwayland.so"), "Mozilla's libmozwayland.so")
@@ -311,6 +313,7 @@ esac
         code, text = self.compose("windows-x64")
         self.assertEqual(code, 0, text)
         self.assertIn(f"{self.path('out/brizo')}/brizo.exe: Brizo", text)
+        self.assertEqual(re.findall(r"--\w+-bootstrap\S*", self.read("log")), ["--enable-bootstrap=mozmake"] * 4)
         self.assertEqual(self.read("out/brizo/omni.ja"), "pages\n")
         self.assertEqual(self.read("out/brizo/browser/application.ini"), "Name=Brizo\n")
         self.assertEqual(sorted(os.listdir(self.path("out"))), ["brizo", "compose.log"])
