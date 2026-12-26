@@ -244,7 +244,7 @@ class Inspecting(WithKeys):
         for platform, program, library in (("macos-arm64", "Contents/MacOS/brizo", "Contents/MacOS/XUL"),
                                            ("windows-x64", "brizo.exe", "xul.dll")):
             self.refused(f"{program} is build 20181001000000 or 20261226075707, but application.ini says 20261226081554",
-                         f"{library} is build", "the same update again and again", platform=platform, **real)
+                         f"{library} is build 20181001000000 or 20261226075707", platform=platform, **real)
 
     def test_the_numbers_in_a_program(self):
         for content, numbers in ((b"a\x0020261226075707\x00b", ["20261226075707"]), (b"20261226075707", []),

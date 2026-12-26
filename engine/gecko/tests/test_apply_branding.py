@@ -266,6 +266,7 @@ class Overlay(unittest.TestCase):
         self.assertIn('pref("app.update.url.manual", "https://github.com/ish4ra/Brizo/releases");', prefs)
         self.assertIn('pref("app.feedback.baseURL", "https://github.com/ish4ra/Brizo/issues");', prefs)
 
+    @unittest.mock.patch.dict(os.environ, {"MOZ_BUILD_DATE": "20261226075707"})
     def test_same_result_every_time(self):
         ab.apply(self.tree, "linux-x64")
         first = mock.contents(self.tree)
@@ -316,6 +317,14 @@ class Overlay(unittest.TestCase):
             for option in options:
                 self.assertNotRegex(option, r"sandbox|unsigned|sideload|unverified|official-branding|signing|hardening")
         self.fails("unknown platform", platform="solaris")
+
+    def test_a_given_build_number(self):
+        with unittest.mock.patch.dict(os.environ, {"MOZ_BUILD_DATE": "20261226075707"}):
+            ab.apply(self.tree, "macos-arm64")
+            self.assertIn('\nmk_add_options "export MOZ_BUILD_DATE=20261226075707"\n', self.text("mozconfig"))
+        for wrong in ("2026122607570", "20261226 75707", "20261226075707\n"):
+            with unittest.mock.patch.dict(os.environ, {"MOZ_BUILD_DATE": wrong}):
+                self.fails("not a time like", platform="macos-arm64")
 
     def test_a_test_build_has_no_updater(self):
         before = mock.contents(self.tree)

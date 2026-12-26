@@ -522,7 +522,10 @@ def check_prefs(tree):
 
 def write_mozconfig(tree, platform, channel):
     names = ("common", platform, "updates" if channel else "no-updates")
-    values = {**tree.values, "BUILD_DATE": time.strftime("%Y%m%d%H%M%S", time.gmtime())}
+    number = os.environ.get("MOZ_BUILD_DATE") or time.strftime("%Y%m%d%H%M%S", time.gmtime())
+    if not re.fullmatch(r"20\d{12}", number):
+        raise OverlayError(f"MOZ_BUILD_DATE is {number!r}, not a time like 20261226075707")
+    values = {**tree.values, "BUILD_DATE": number}
     write(tree.path("mozconfig"),
           "\n".join(template(os.path.join(HERE, "mozconfig." + name), values) for name in names))
 

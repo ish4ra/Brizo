@@ -2,6 +2,7 @@ name: Icon in the Dock
 on:
   push:
     branches: [claude/peaceful-brahmagupta-o508l6]
+    paths: ["engine/gecko/mac-icon/**", ".github/workflows/mac-icon.yml"]
 permissions:
   contents: read
 concurrency:
