@@ -7,8 +7,10 @@ sw_vers
 R=https://github.com/ish4ra/Brizo/releases/download
 for f in v0.1.0-beta.1/brizo-0.1.0-beta.1-gecko161.0.1-macos-arm64.dmg v0.1.0-beta.2/brizo-0.1.0-beta.2-gecko161.0.1-macos-arm64.mar; do
   curl -sSfL -O "$R/$f" & done; wait
-for t in probe nudge; do clang -fobjc-arc -framework Cocoa -o $t "$HERE/$t.m" || exit 1; done
-clang -fobjc-arc -framework Cocoa -dynamiclib -o inside.dylib "$HERE/inside.m" || exit 1
+clang -fobjc-arc -framework Cocoa -o probe "$HERE/probe.m" || exit 1
+curl -sSfL -O https://raw.githubusercontent.com/mozilla-firefox/firefox/FIREFOX_161_0_1_RELEASE/widget/cocoa/nsMacDockSupport.mm
+python3 "$HERE/patched.py" patched.mm "$HERE"/../patches/0009-*.patch nsMacDockSupport.mm || exit 1
+clang -std=c++20 -Wall -fno-objc-arc -I. -framework Cocoa -dynamiclib -o inside.dylib "$HERE/inside.mm" || exit 1
 APP=/Applications/Brizo.app; CACHE="$(getconf DARWIN_USER_CACHE_DIR)"
 picture() {
   screencapture -x "out/$1.png"; sips -c 170 1024 --cropOffset 600 0 "out/$1.png" >/dev/null 2>&1
@@ -28,26 +30,23 @@ U="$APP/Contents/MacOS/updater.app/Contents/MacOS/org.mozilla.updater"; P="$W/pa
 "$U" 3 "$P" "$APP" "$P/Updated.app" first -1; "$U" 3 "$P" "$APP" "$P/Updated.app" first 0/replace; cat patch/0/update.status
 rmdir keep/2.app; ditto "$APP" keep/2.app
 put() { rm -rf new.app; ditto "keep/$1.app" new.app; mv "$APP" old.app; mv new.app "$APP"; rm -rf old.app; }
-LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-D=/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock
-strings -a $D | grep -i "iconcache\|icon.*cache\|iconchang\|updateicon\|refresh.*icon\|LaunchServices\.\|applicationRegistered" | sort -u | head -40
-
-echo "--- the moment to set the image in the running app"
-codesign --force --deep --sign - keep/2.app 2>&1 | tail -1; put 2; pin "$TILE"; dock
-for at in NSApplicationDidFinishLaunching NSApplicationDidFinishLaunching+display NSApplicationDidBecomeActive NSWindowDidBecomeMain; do
-  echo "$at"; rm -f in.*; open --env "INSIDE=$W/in" --env "INSIDE_AT=$at" --env "DYLD_INSERT_LIBRARIES=$W/inside.dylib" "$APP"; sleep 8
-  picture "1-${at#NS}"; cat in.log; end
-done
-
-echo "--- ways to a fresh tile, each after the same old picture"
-for how in moved unregister guid tile store; do
-  put 1; pin; dock; pin "$TILE"; dock; put 2; sleep 2; picture "2-$how-a-before"
-  case $how in
-    moved) mv "$APP" away.app; sleep 4; mv away.app "$APP";;
-    unregister) $LSR -u "$APP"; sleep 3; $LSR -f "$APP";;
-    store) rm -f "$CACHE"/com.apple.dock.iconcache*; killall Dock;;
-    *) ./nudge $how "$APP";;
-  esac
-  sleep 6; picture "2-$how-b-after"; defaults read com.apple.dock persistent-apps | grep "GUID\|URLString\""
-done
+codesign --force --deep --sign - keep/2.app 2>&1 | tail -1
+run() { rm -f in.log; open --env "INSIDE=$W/in.log" --env "DYLD_INSERT_LIBRARIES=$W/inside.dylib" --env MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1 "$APP" --args --marionette --remote-allow-system-access; }
+others() { defaults export com.apple.dock - | python3 -c "
+import plistlib,sys
+d=plistlib.load(sys.stdin.buffer)
+for l in ('persistent-apps','recent-apps'):
+  for t in d.get(l,[]): t.pop('GUID',None)
+print(plistlib.dumps(d).decode())"; }
+story() {
+  picture "$1-1-old-box"; others > before; echo "Dock $(pgrep -x Dock)"
+  run; sleep 4; picture "$1-2-running"; sleep 8; echo "Dock $(pgrep -x Dock)"; picture "$1-3-running-new-dock"; others > after; diff before after
+  python3 -B "$HERE/progress.py" 50 100; sleep 1; picture "$1-4-download"; python3 -B "$HERE/progress.py" 0 0; sleep 1; picture "$1-5-after-download"
+  cat in.log; end; picture "$1-6-closed"; defaults read io.github.ish4ra.brizo BrizoIconInDock
+  run; sleep 11; echo "Dock $(pgrep -x Dock)"; picture "$1-7-second-start"; end; picture "$1-8-closed"
+}
+put 1; pin; dock; pin "$TILE"; dock; put 2; sleep 2; story pinned
+echo "--- not pinned, only among the recent apps"
+defaults delete io.github.ish4ra.brizo BrizoIconInDock
+put 1; pin; defaults delete com.apple.dock recent-apps; defaults write com.apple.dock show-recents -bool true; dock; open "$APP"; sleep 7; end; put 2; sleep 1; story recent
 for f in out/*.png; do case "$f" in *-file.png) continue;; esac; echo "BEGIN-PNG $(basename "$f")"; base64 -i "$f" -b 200; echo "END-PNG"; done
