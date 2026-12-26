@@ -231,13 +231,15 @@ CONVERT_PACKAGE = """
 """
 
 FIND_EDITION = """
-  const [id] = arguments;
-  openTab(`about:chrome-extensions?link=https://chromewebstore.google.com/detail/${id}`);
+  const [chromeId] = arguments;
+  openTab(`about:chrome-extensions?link=https://chromewebstore.google.com/detail/${chromeId}`);
   const edition = await until(() => {
     const {edition} = page()?.querySelector("extension-bridge") ?? {};
     return (edition === null || typeof edition == "object") && {found: edition};
   }, 40);
-  return {id: edition?.found?.id ?? null, name: edition?.found?.name ?? null, error: !edition || !!edition.found?.error};
+  const {id = null, name = null, error = !edition} = edition?.found ?? {};
+  const icon = id && await until(() => page().querySelector(".edition img")?.naturalWidth, 15);
+  return {id, name, error: !!error, icon: !!icon};
 """
 
 READ_ERRORS = """
@@ -452,7 +454,8 @@ def firefox_edition(m, shoot):
     found = m.chrome_js(script(FIND_EDITION), [chrome])
     shoot("firefox-edition")
     if found["id"] == firefox:
-        return "pass", f"{chrome} is {found['name']} ({firefox}) for Firefox"
+        icon = "its icon is shown" if found["icon"] else "its icon did not arrive in time"
+        return "pass", f"{chrome} is {found['name']} ({firefox}) for Firefox; {icon}"
     return "not-verified", "addons.mozilla.org gave no answer" if found["error"] else f"addons.mozilla.org says {found['id']}"
 
 
