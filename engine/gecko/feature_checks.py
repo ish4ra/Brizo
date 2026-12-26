@@ -26,6 +26,7 @@ import io
 import json
 import os
 import shutil
+import socketserver
 import sys
 import tempfile
 import threading
@@ -231,13 +232,15 @@ CONVERT_PACKAGE = """
 """
 
 FIND_EDITION = """
-  const [id] = arguments;
-  openTab(`about:chrome-extensions?link=https://chromewebstore.google.com/detail/${id}`);
+  const [chromeId] = arguments;
+  openTab(`about:chrome-extensions?link=https://chromewebstore.google.com/detail/${chromeId}`);
   const edition = await until(() => {
     const {edition} = page()?.querySelector("extension-bridge") ?? {};
     return (edition === null || typeof edition == "object") && {found: edition};
   }, 40);
-  return {id: edition?.found?.id ?? null, name: edition?.found?.name ?? null, error: !edition || !!edition.found?.error};
+  const {id = null, name = null, error = !edition} = edition?.found ?? {};
+  const icon = id && await until(() => page().querySelector(".edition img")?.naturalWidth, 15);
+  return {id, name, error: !!error, icon: !!icon};
 """
 
 READ_ERRORS = """
@@ -300,8 +303,13 @@ class Website(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class Server(socketserver.ThreadingTCPServer):
+    """Python's own HTTPServer also asks the network for its name. On a Mac, the answer can take half a minute."""
+    daemon_threads = True
+
+
 def start_website():
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Website)
+    server = Server(("127.0.0.1", 0), Website)
     threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
     return server
 
@@ -385,7 +393,7 @@ def support_page(m, shoot, names):
 def media_grabber(m, shoot, folder):
     website = start_website()
     try:
-        address = f"http://127.0.0.1:{website.server_port}/"
+        address = f"http://127.0.0.1:{website.server_address[1]}/"
         found = m.chrome_js(script(READ_MEDIA), [address])
         shoot("media-page")
         rows = {row["address"].removeprefix(address): row for row in found["rows"]}
@@ -452,7 +460,8 @@ def firefox_edition(m, shoot):
     found = m.chrome_js(script(FIND_EDITION), [chrome])
     shoot("firefox-edition")
     if found["id"] == firefox:
-        return "pass", f"{chrome} is {found['name']} ({firefox}) for Firefox"
+        icon = "its icon is shown" if found["icon"] else "its icon did not arrive in time"
+        return "pass", f"{chrome} is {found['name']} ({firefox}) for Firefox; {icon}"
     return "not-verified", "addons.mozilla.org gave no answer" if found["error"] else f"addons.mozilla.org says {found['id']}"
 
 

@@ -256,7 +256,8 @@ browser, automatic updates for the beta channel, and strictly separate `beta` an
   and macOS may ask again for permissions such as the camera after an update, or want a permission before Brizo can
   replace itself (App Management). A copy in a folder that the user cannot change has to be updated by hand.
 - **Not decided here:** a Beta on a public repository is a public release. D-023 (check of the name, and an owner
-  and legal decision) still has to happen before the first one.
+  and legal decision) still has to happen before the first one. *(Note of 2026-12-26: the owner published the first Beta on
+  2026-12-25. No result of the name check is recorded, so it stays open.)*
 
 ## D-027 · 2026-12-25 · Accepted (owner request): Brizo's rules are defaults, not an administrator's policies
 On the first Mac, every page of Settings said "Your browser is being managed by your organization". Firefox says that as
@@ -302,7 +303,8 @@ another company's trademark, and it tells people which service they choose.
 
 ## D-029 · 2026-12-25 · Accepted (owner request): The Media Grabber is a part of the browser
 A button in the toolbar counts the videos, sounds and files of the current tab. Its panel lists them, offers qualities and
-languages, and shows the downloads.
+languages, and shows the downloads. The button is one of the toolbar's default buttons, next to the downloads, and can be
+moved or removed like the others.
 - **Two halves.** The browser itself, in JavaScript, finds the media, reads the playlists, recognises DRM and saves
   ordinary files. The tested program in `features/media-grabber/` saves streams, and the videos that only yt-dlp finds.
   So the everyday part works at once on every computer, although most Macs have no Python 3.12.
@@ -336,6 +338,9 @@ opens or drops in the add-ons manager.
   Instead the page reads `.crx` files, and extensions that other browsers on the same computer have installed. For many
   people that is easier than finding a `.crx` file. If the owner wants downloads from the store, the terms have to be
   cleared first.
+- **A fair report.** Many extensions look whether the browser has a function before they use it. Then they lose only this
+  part, so the report says that and takes fewer points off. Real extensions showed the need: uBlock Origin's edition for
+  Chromium runs in Brizo, but the first version of the report gave it 45 of 100 points. Now it gets 90.
 - **JavaScript in the browser instead of the Python program**, for the same reason as in D-029: most Macs have no Python
   3.12. The Python version stays as the command line tool and the reference. Both share their tables, and a test compares
   their answers.
@@ -344,3 +349,22 @@ opens or drops in the add-ons manager.
   itself. The hash and the check of elliptic-curve signatures come from the browser.
 - **Startup:** one small module registers the address and looks at the address of each new page. Everything else loads
   with the page.
+
+## D-031 · 2026-12-26 · Accepted (within the owner's Task 005): A running Brizo without a compile, for every pull request
+A real build takes hours. Until now, a mistake in the interface could show up only after a release, on the owner's
+computer. That is how the dark box around the icon, the stars and the notice about an organization got into a Beta.
+- **`engine/gecko/compose.sh`** lets Firefox's own build system make Brizo's whole interface, and Firefox's own packager
+  put it together, but without a compiler. The compiled programs come from Mozilla's Firefox of the same version, after a
+  check of the signature and the hash. The result starts as Brizo, with its own name and profile.
+- **The workflow "Browser check"** does that on Linux, macOS and Windows for every pull request that changes the browser,
+  and runs the same smoke test and the same gate as a release. It needs no secret, and it publishes nothing.
+- **What it can't show** is everything that needs a compiler: the changes in C++ (the icon without a plate on macOS, the
+  dark first window), the names and the icon in Windows' program file, the user agent, and Brizo's updater. The updater
+  has the rehearsals, and all of it has the real build.
+- **The rehearsals now also update the published Beta.** A rehearsal signs with a key that it has just made, and a
+  published updater refuses that key, as it should. So the older app gets the new updater first. The release itself
+  tries the real updater with the real key over the last Beta, before it publishes anything. That step would have failed
+  for `0.1.0-beta.2`: the script that unpacks a Mac app asked the older version for the files of the new one. A
+  rehearsal over the published Beta finds such mistakes in half an hour instead of three.
+- **Firefox's mascot** was still in two places on Windows: an animation that never plays, and the empty PDF file behind
+  the question "Open with". Both are gone from the package.

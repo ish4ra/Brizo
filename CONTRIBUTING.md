@@ -1,9 +1,11 @@
 # Contributing to Brizo
 
-Thank you for your interest. Brizo is in **Phase 3 (core browsing prototype)**:
-a Gecko-based build pipeline exists, and there is no public release. The most
-valuable contributions right now are:
+Thank you for your interest. Brizo is a **public Beta in early development**, built
+on Firefox's engine. The most valuable contributions right now are:
 
+- Tests of the [newest Beta](https://github.com/ish4ra/Brizo/releases) on a real Mac or Windows PC, with the
+  [checklist](docs/OWNER_TEST_CHECKLIST.md). Please report what goes wrong as an
+  [issue](https://github.com/ish4ra/Brizo/issues).
 - Feedback on the [vision](docs/PROJECT_VISION.md), [requirements](docs/FEATURE_REQUIREMENTS.md) and [roadmap](docs/ROADMAP.md).
 - Reviews of the [build pipeline](engine/gecko/README.md): correctness, security, free-runner limits.
 - Documentation fixes.
@@ -25,6 +27,8 @@ valuable contributions right now are:
   ([BRAND_PROVENANCE.md](docs/BRAND_PROVENANCE.md)). Builds draw their icons from the published hero.
 - Generated assets in `assets/readme/` must come from `scripts/brand/`; run
   `npm run build:readme && npm run validate` in `scripts/brand/`.
+- A change to the browser gets the **Browser check**: a running Brizo on Linux, macOS and Windows. The same works on
+  your own computer ([how](engine/gecko/README.md#browser-check)).
 - Pull requests are merged only with owner approval.
 
 ## Licence of contributions

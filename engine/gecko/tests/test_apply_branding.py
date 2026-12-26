@@ -326,6 +326,7 @@ class Overlay(unittest.TestCase):
         ab.apply(self.tree)
         self.assertEqual(self.text("browser/base/content/aboutDialog.js"),
                          '    distroField.style.display = "block";\n  }\n    let channel = UpdateUtils.UpdateChannel;\n')
+        self.assertIn('="version distribution distributionId trademark"\n', self.text("browser/base/content/aboutDialog.xhtml"))
         settings = self.text("browser/components/preferences/config/about-firefox.mjs")
         self.assertIn("      distribution = distroAbout;\n", settings)
         self.assertNotIn("distributionId", settings)

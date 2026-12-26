@@ -20,7 +20,7 @@ import urllib.parse
 import zipfile
 
 import code_scan
-from compatibility import GECKO, KNOWN, RULES, Assessment, Support, assess, exists_in_gecko
+from compatibility import GECKO, KNOWN, RULES, Assessment, Support, assess, exists_in_gecko, finds_out
 from crx3 import CrxError
 
 CAVEAT, SHIM, NONE = Support.CAVEAT, Support.SHIMMABLE, Support.UNSUPPORTED
@@ -49,6 +49,11 @@ class Finding:
     effect: str
     plan: str = ""
     files: list = dataclasses.field(default_factory=list)
+    is_checked: bool = False  # The extension looks for it itself, so the rest of it should still work.
+
+    @property
+    def factor(self):
+        return {CAVEAT: 0.95, SHIM: 0.7, NONE: 0.7 if self.is_checked else 0.5}[self.support]
 
 
 @dataclasses.dataclass
@@ -68,8 +73,8 @@ class Conversion:
         worst = {}
         for finding in self.findings:
             topic = finding.name.split(".")[0]
-            worst[topic] = max(worst.get(topic, CAVEAT), finding.support)
-        return int(100 * math.prod({CAVEAT: 0.95, SHIM: 0.7, NONE: 0.5}[support] for support in worst.values()) + 0.5)
+            worst[topic] = min(worst.get(topic, 1), finding.factor)
+        return int(100 * math.prod(worst.values()) + 0.5)
 
     @property
     def verdict(self):
@@ -177,6 +182,7 @@ class _Converter:
         self.files = files
         self.findings = {}
         self.native = set()
+        self.checks = set()  # missing functions that the extension looks for itself
         self.added_files = {}
         self.lost_patterns = []
         self.wider_patterns = []
@@ -210,17 +216,30 @@ class _Converter:
 
     # Helpers
 
-    def find(self, name, support, effect, plan="", file=None):
-        finding = self.findings.setdefault((name.split(".")[0], effect), Finding(name, support, effect, plan))
+    def find(self, name, support, effect, plan="", file=None, is_checked=False):
+        finding = self.findings.setdefault((name.split(".")[0], effect), Finding(name, support, effect, plan, [], is_checked))
         if file and file not in finding.files:
             finding.files.append(file)
 
-    def judge(self, name, assessment, file=None):
+    def judge(self, name, assessment, file=None, is_checked=False):
         """Write down what is known about a permission or an API."""
         if assessment.support is Support.NATIVE:
             self.native.add(name.split(".")[0])
         else:
-            self.find(name, assessment.support, assessment.effect, assessment.plan, file)
+            self.find(name, assessment.support, assessment.effect, assessment.plan, file, is_checked)
+
+    def judge_use(self, name, file=None):
+        """The same for something that the extension uses. Many extensions look whether the browser has it, so only a part
+        is missing, and the rest should still work."""
+        entry, assessment, parts = entry_name(name), assess(name, self.version), name.split(".")
+        is_checked = (assessment.support in (SHIM, NONE)
+                      and any(".".join(parts[:end]) in self.checks for end in range(1, len(parts) + 1)))
+        if is_checked and entry in KNOWN:
+            assessment = Assessment(CAVEAT if assessment.support is SHIM else NONE,
+                                    f"{assessment.effect} The extension checks for this itself, so the rest should still work.")
+        elif is_checked:
+            assessment = Assessment(CAVEAT, f"This browser has no {name}, but the extension checks that itself.")
+        self.judge(entry, assessment, file, is_checked)
 
     def expect(self, value, kind, key):
         if not isinstance(value, kind):
@@ -492,9 +511,8 @@ class _Converter:
         if name == "sidePanel" and not is_judged and self.sidebar({}):
             self.find(name, CAVEAT, "The extension's side panel opens as a sidebar.")
             return
-        assessment = assess(name, self.version)
-        if entry_name(name) in KNOWN or assessment.support is Support.NATIVE:
-            self.judge(entry_name(name), assessment)
+        if entry_name(name) in KNOWN or assess(name, self.version).support is Support.NATIVE:
+            self.judge_use(name)
         else:
             # Chrome ignores misspelled and outdated permissions. If it's a real one, the code shows its use.
             self.find("permissions", CAVEAT, f'The browser ignores the permission "{name}".')
@@ -519,15 +537,16 @@ class _Converter:
     # Scripts
 
     def scan_code(self):
+        used = []
         for file in self.files:
             if not file.lower().endswith((".js", ".mjs")):
                 continue
             text = self.text(file)
-            for name in code_scan.api_calls(text):
-                if exists_in_gecko(name, 5 - self.version) and not exists_in_gecko(name, self.version):
-                    continue  # Only for the other manifest version. That's the same in Chrome.
-                self.judge(entry_name(name), assess(name, self.version), file)
-            if re.search(r"""["']extraHeaders["']""", text) and "webRequest" in text:
+            names, checks = code_scan.scan(text)
+            used += [(name, file) for name in names]
+            self.checks.update(check for check in checks if finds_out(check, self.version))
+            # EXTRA_HEADERS is how an extension asks whether the browser knows this option.
+            if re.search(r"""["']extraHeaders["']""", text) and "webRequest" in text and "EXTRA_HEADERS" not in text:
                 self.find("webRequest.extraHeaders", SHIM, "Changes to network headers may fail, because the browser "
                                                            "refuses an option that only Chrome knows.",
                           'leave out "extraHeaders" in webRequest listeners', file)
@@ -542,6 +561,10 @@ class _Converter:
                                               "extension's background.",
                           "clients.matchAll() -> runtime.getContexts(); clients.openWindow() -> tabs.create(); "
                           "registration.showNotification() -> notifications.create()", file)
+        for name, file in used:
+            # What exists only for the other manifest version is missing in Chrome, too.
+            if exists_in_gecko(name, self.version) or not exists_in_gecko(name, 5 - self.version):
+                self.judge_use(name, file)
 
     def scripts_of_worker(self, worker):
         """The scripts of a page that does the work of a service worker, in the right order.

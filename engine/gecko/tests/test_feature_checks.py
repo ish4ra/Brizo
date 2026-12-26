@@ -1,5 +1,5 @@
-"""The decisions of feature_checks.py, and what it gives the browser to read. The scripts themselves run in a
-real browser only (smoke_test.py)."""
+"""The decisions of feature_checks.py, and what it gives the browser to read. Here, the scripts are only checked
+for mistakes in their grammar. They run in a real browser (smoke_test.py)."""
 import contextlib
 import copy
 import hashlib
@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 import unittest.mock
@@ -53,7 +54,7 @@ class Browser:
             "CHECK_PACKAGE": {"isTaken": True, "address": "about:chrome-extensions?file=1", "error": None, "name": "Test notes",
                               "verdict": {"type": "warning", "heading": "In part"}, "findings": ["chrome.sidePanel"]},
             "CONVERT_PACKAGE": REFUSED,
-            "FIND_EDITION": {"id": features.UBLOCK[1], "name": "uBlock Origin", "error": False},
+            "FIND_EDITION": {"id": features.UBLOCK[1], "name": "uBlock Origin", "error": False, "icon": True},
             "READ_ERRORS": [], **answers}
         self.manifest = {"browser_specific_settings": {"gecko": {"id": "a@b"}}}
 
@@ -164,9 +165,22 @@ class Checks(unittest.TestCase):
 
     def test_firefox_edition_never_fails(self):
         for answer in ({"id": None, "name": None, "error": True}, {"id": "other@example", "name": "Other", "error": False}):
-            statuses, _ = self.run_checks(FIND_EDITION=answer)
+            statuses, _ = self.run_checks(FIND_EDITION={**answer, "icon": False})
             self.assertEqual(statuses["firefox_edition"], "not-verified")
             self.assertNotIn("fail", statuses.values())
+        statuses, _ = self.run_checks(FIND_EDITION={**Browser().answers["FIND_EDITION"], "icon": False})
+        self.assertEqual(statuses["firefox_edition"], "pass")
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node.js")
+class Scripts(unittest.TestCase):
+    def test_grammar(self):
+        """A script that the browser can't read would turn a check that may be left open into "not-verified"."""
+        names = [name for name in Browser().answers if name.isupper()]
+        self.assertGreater(len(names), 8)
+        code = "".join(f"async function {name}() {{ {features.script(getattr(features, name))} }}\n" for name in names)
+        run = subprocess.run(["node", "--check", "-"], input=code, capture_output=True, encoding="utf-8")
+        self.assertEqual(run.returncode, 0, run.stderr)
 
 
 class PackagedIcon(unittest.TestCase):
@@ -206,7 +220,7 @@ class Material(unittest.TestCase):
         website = features.start_website()
         self.addCleanup(website.server_close)
         self.addCleanup(website.shutdown)
-        base = f"http://127.0.0.1:{website.server_port}"
+        base = f"http://127.0.0.1:{website.server_address[1]}"
         for path, (kind, content) in features.SITE.items():
             with urllib.request.urlopen(base + path, timeout=10) as answer:
                 self.assertEqual((answer.headers["Content-Type"], answer.read()), (kind, content), path)

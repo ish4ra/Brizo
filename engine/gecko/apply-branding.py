@@ -147,6 +147,9 @@ def edits(v):
         "browser/base/content/aboutDialog.js": [
             ('    let distroIdField = document.getElementById("distributionId");\n'
              '    distroIdField.value = distroId;\n    distroIdField.style.display = "block";\n', "")],
+        # Mozilla's words about itself are hidden there (aboutDialog.css). Screen readers read them all the same.
+        "browser/base/content/aboutDialog.xhtml": [
+            (' distributionId communityDesc contributeDesc trademark"\n', ' distributionId trademark"\n')],
         "browser/components/preferences/config/about-firefox.mjs": [
             ("      distributionId = distroString;\n", ""),
             ('              href: "https://connect.mozilla.org/",\n', f'              href: "{v["SUPPORT_URL"]}",\n')],
@@ -179,6 +182,10 @@ def edits(v):
         # The same page shows a falling star for a round number of blocked trackers.
         "browser/extensions/newtab/content-src/components/Widgets/Privacy/Privacy.jsx": [
             ('  star: "widget-privacy-star.svg",\n', '  star: "widget-privacy-shield-check.svg",\n')],
+        # The button of the Media Grabber belongs to the toolbar, also after "Restore Defaults".
+        "browser/components/customizableui/CustomizableUI.sys.mjs": [
+            ('      "downloads-button",\n      AppConstants.MOZ_DEV_EDITION',
+             '      "media-grabber-button",\n      "downloads-button",\n      AppConstants.MOZ_DEV_EDITION')],
         # Brizo's own pages in Settings.
         "browser/components/preferences/preferences.js": [
             ("});\n\nvar gLastCategory = ", "".join(

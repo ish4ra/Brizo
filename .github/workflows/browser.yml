@@ -23,6 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { platform: linux-x64, runner: ubuntu-latest }
           - { platform: macos-arm64, runner: macos-latest }
           - { platform: windows-x64, runner: windows-latest }
     name: ${{ matrix.platform }}
@@ -91,11 +92,19 @@ jobs:
         env:
           PYTHONIOENCODING: utf-8  # it prints titles of websites
 
-      - name: Show the results
+      - name: Streams with the real tools
         if: ${{ !cancelled() }}
+        timeout-minutes: 30
         run: |
-          tail -n 30 "$WORK/composed/compose.log" || true
-          python -B src/show.py "$METRICS/smoke"
+          APP="$WORK/composed/$BRIZO_PACKAGE_DIR"
+          case "$RUNNER_OS" in
+            Linux) PROGRAM="$APP/$BRIZO_BINARY_NAME" ;;
+            macOS) PROGRAM="$APP/$BRIZO_MACOS_APP/Contents/MacOS/$BRIZO_BINARY_NAME" ;;
+            Windows) PROGRAM="$APP/$BRIZO_WINDOWS_EXE" ;;
+          esac
+          python -B src/streams.py "$PROGRAM"
+        env:
+          PYTHONIOENCODING: utf-8
 
       - name: Every required check has to pass
         if: ${{ !cancelled() }}

@@ -54,6 +54,36 @@ async function pythonFolders(parent) {
 }
 
 /**
+ * The folders for programs that Windows has noted, for this user and for all.
+ * Installers such as winget add theirs there. The browser only knows the list
+ * from its own start.
+ */
+function registeredFolders() {
+  const { nsIWindowsRegKey } = Ci;
+  const places = [
+    [nsIWindowsRegKey.ROOT_KEY_CURRENT_USER, "Environment"],
+    [
+      nsIWindowsRegKey.ROOT_KEY_LOCAL_MACHINE,
+      "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+    ],
+  ];
+  return places.flatMap(([root, path]) => {
+    const key =
+      Cc["@mozilla.org/windows-registry-key;1"].createInstance(
+        nsIWindowsRegKey
+      );
+    try {
+      key.open(root, path, nsIWindowsRegKey.ACCESS_READ);
+      return key.readStringValue("Path").split(SEPARATOR);
+    } catch {
+      return []; // there is none for this user
+    } finally {
+      key.close();
+    }
+  });
+}
+
+/**
  * The folders in which programs can be. A browser that starts with a click
  * doesn't know the folders that the user has added for the terminal.
  */
@@ -66,6 +96,7 @@ async function programFolders() {
     const local = Services.env.get("LOCALAPPDATA");
     const programs = Services.env.get("ProgramFiles");
     folders.push(
+      ...registeredFolders(),
       ...inside(local, "Microsoft", "WinGet", "Links"),
       ...inside(local, "Python", "bin"),
       ...(local

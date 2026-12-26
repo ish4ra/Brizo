@@ -270,6 +270,7 @@ class Publish(Publishing):
             digest = hashlib.sha256(data).hexdigest()
             self.assertIn(f"{digest}  {file}\n", sums)
             self.assertIn(f"| `{file}` | `{digest}` |", release["body"])
+        self.assertIn("(https://github.com/ish4ra/Brizo/blob/v0.1.0-beta.1/CHANGELOG.md)", release["body"])
         commit, = self.github.history()
         self.assertEqual((commit["parents"], commit["message"]), ([], "Offer Brizo 0.1.0-beta.1 to the beta channel"))
         self.assertEqual(commit["author"], {"name": "Octo Person", "email": "7+octo@users.noreply.github.com"})

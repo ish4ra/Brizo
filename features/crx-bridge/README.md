@@ -48,7 +48,7 @@ Exit codes: 0 done, 1 the package can't be used, 2 wrong arguments, 3 a Firefox 
 | Check the package | [`crx3.py`](crx3.py) | Reads the CRX3 format and verifies every signature (RSA and ECDSA P-256). One of the keys must belong to the extension's ID. Refuses file names that lead out of the folder ("Zip Slip"), links, duplicate names, encrypted files, and archives with more than 50,000 files or 1 GiB |
 | Look for a Firefox edition | [`amo_lookup.py`](amo_lookup.py) | A real Firefox edition always wins. The lookup is a small interface, so Brizo can supply its own. The reader for Mozilla's list loads the whole list: Mozilla doesn't learn which extension somebody has |
 | Convert the manifest | [`manifest_converter.py`](manifest_converter.py) | See below. Writes the `.xpi` as well; the same input gives the same file |
-| Search the code | [`code_scan.py`](code_scan.py) | Finds the browser functions that the scripts mention |
+| Search the code | [`code_scan.py`](code_scan.py) | Finds the browser functions that the scripts mention, and those that they look for before they use them |
 | Judge | [`compatibility.py`](compatibility.py), [`gecko_api.json`](gecko_api.json), [`rules.json`](rules.json) | The names that Gecko knows come from Firefox's own schemas. A table adds what the user loses. The browser uses the same two JSON files |
 
 There is no switch to skip the signature or file name checks.
@@ -73,11 +73,17 @@ There is no switch to skip the signature or file name checks.
 | Shimmable | Missing, but another Gecko function does the same job. The JSON report describes the mapping, for example `sidePanel.open()` → `sidebarAction.open()`. **No shim exists yet** | × 0.7 |
 | Unsupported | Missing in Gecko or tied to Google, such as `debugger`, `offscreen`, `gcm`, `enterprise.*` and Google sign-in with `identity` | × 0.5 |
 
-The score starts at 100 and is multiplied once for each affected topic. It is an estimate, not a test
-result, and every report says that nobody has tried the extension. The search has limits:
+The score starts at 100 and is multiplied once for each affected topic.
+
+Many extensions look for a function before they use it, for example with `if (chrome.offscreen)` or
+`chrome.sidePanel?.open()`. If it is missing, they lose only this part, and the rest should still work. The report says
+so, and such a function counts less: × 0.7 if it is unsupported, and × 0.95 otherwise.
+
+The score is an estimate, not a test result, and every report says that nobody has tried the extension. The search has
+limits:
 
 - It searches text. It misses functions whose names are put together at run time, and it can't tell whether
-  code ever runs.
+  code ever runs, or what an extension does instead of a missing function.
 - It compares names. Options that differ, such as buttons in notifications, and features of Chrome's web
   platform aren't noticed.
 
@@ -134,10 +140,22 @@ has, and with extensions that another browser on the same computer has already i
   a link, an ID, `.crx` files with RSA keys of 1,024 and 2,048 bits and with ECDSA, damaged files, a made-up Chrome
   profile, adding a signed add-on, saving, copying, dragging, dark and light. The converted package ran as a temporary
   add-on, and a normal installation was refused for its missing signature.
+- **The live list on addons.mozilla.org**, by the [browser check](../../engine/gecko/README.md) on GitHub's Linux, macOS and
+  Windows computers: it knows the Firefox edition of uBlock Origin.
+- **Real extensions** on 2026-12-26: 308 packages from npm and Ubuntu, of which 62 are Firefox editions.
+  - 304 were converted. The others are two Chrome Apps and two without a name or a version. Both sides gave the same
+    answers for all of them.
+  - Gecko accepted 300 of the converted manifests. The other four are templates that nobody has filled in.
+  - Eight ran in a composed Brizo as temporary add-ons: the Chromium edition of uBlock Origin, Privacy Badger,
+    KeePassXC-Browser, Browserpass, FoxyProxy, Proxy Switcher, Bulk Media Downloader, and DuckDuckGo's Autoconsent, which
+    has a service worker. All of them started. Proxy Switcher then failed at the proxy settings, as its report says.
+    Nobody has used them for longer.
+  - They also corrected the report. Until then, names in comments counted as missing functions, and it made no difference
+    whether an extension looks for a function first.
 - **By hand on 2026-12-22** with Firefox 161.0 on Linux, as temporary add-ons: 146 variations of manifests. Gecko
   accepted 145 of them. The other one names a rule set with a leading `_`, which Gecko doesn't allow. A worker
   with `importScripts()` ran, and the names in `gecko_api.json` matched the running browser.
-- **Not tested:** any package from the Chrome Web Store, a real Chrome profile, and the live list on addons.mozilla.org.
+- **Not tested:** any package from the Chrome Web Store itself, and a real Chrome profile.
 - A valid signature proves that the package belongs to its ID. It doesn't prove that it came from the
   store. `crx3.load(…, required_signers=…)` can demand the store's key, but its fingerprint still has to be
   checked against Chromium's source, so it isn't included.

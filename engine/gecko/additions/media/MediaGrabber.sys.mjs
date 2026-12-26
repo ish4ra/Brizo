@@ -24,7 +24,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 const FOLDER = "chrome://browser/content/additions/";
 const ENABLED = "browser.mediagrabber.enabled";
-const PLACED = "browser.mediagrabber.placed"; // The button has got its place.
+const PLACED = "browser.mediagrabber.placed"; // The button has had its place.
 const BUTTON = "media-grabber-button";
 const VIEW = "media-grabber-panel";
 const ACTOR = "MediaKeys";
@@ -47,6 +47,7 @@ export const MediaGrabber = {
     Services.prefs.addObserver(ENABLED, () => this._onPreference());
     if (isEnabled()) {
       this._addButton();
+      this._placeOnce();
     }
   },
 
@@ -84,6 +85,7 @@ export const MediaGrabber = {
   _onPreference() {
     if (isEnabled()) {
       this._addButton();
+      this._place();
       this.start();
     } else {
       this._stop();
@@ -92,8 +94,7 @@ export const MediaGrabber = {
   },
 
   _addButton() {
-    const { CustomizableUI } = lazy;
-    CustomizableUI.createWidget({
+    lazy.CustomizableUI.createWidget({
       id: BUTTON,
       l10nId: BUTTON,
       type: "view",
@@ -108,16 +109,41 @@ export const MediaGrabber = {
       onViewShowing: ({ target }) => lazy.MediaPanel.show(target),
       onViewHiding: ({ target }) => lazy.MediaPanel.hide(target),
     });
-    // Next to the downloads, but only once: the user may move or remove it.
-    if (!Services.prefs.getBoolPref(PLACED, false)) {
-      Services.prefs.setBoolPref(PLACED, true);
-      const next = CustomizableUI.getPlacementOfWidget("downloads-button");
-      if (next?.area == CustomizableUI.AREA_NAVBAR) {
-        CustomizableUI.addWidgetToArea(BUTTON, next.area, next.position);
-      } else {
-        CustomizableUI.addWidgetToArea(BUTTON, CustomizableUI.AREA_NAVBAR);
-      }
+  },
+
+  /**
+   * The button belongs to the toolbar of a new profile (see the defaults in
+   * CustomizableUI.sys.mjs). A profile of an earlier version has a toolbar
+   * without it, and gets it once: the user may move or remove it. The browser
+   * knows the places in that toolbar as soon as the first window has one.
+   */
+  _placeOnce() {
+    if (Services.prefs.getBoolPref(PLACED, false)) {
+      return;
     }
+    const { CustomizableUI } = lazy;
+    const listener = {
+      onAreaNodeRegistered: area => {
+        if (area == CustomizableUI.AREA_NAVBAR) {
+          CustomizableUI.removeListener(listener);
+          this._place();
+        }
+      },
+    };
+    CustomizableUI.addListener(listener);
+  },
+
+  /** Next to the downloads, or else to the extensions. */
+  _place() {
+    const { CustomizableUI } = lazy;
+    if (!CustomizableUI.getPlacementOfWidget(BUTTON)) {
+      const area = CustomizableUI.AREA_NAVBAR;
+      const next = ["downloads-button", "unified-extensions-button"]
+        .map(id => CustomizableUI.getPlacementOfWidget(id))
+        .find(place => place?.area == area);
+      CustomizableUI.addWidgetToArea(BUTTON, area, next?.position);
+    }
+    Services.prefs.setBoolPref(PLACED, true);
   },
 
   /** An empty panel. MediaPanel.sys.mjs fills it. */

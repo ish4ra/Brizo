@@ -66,6 +66,35 @@ export class Compatibility {
     );
   }
 
+  /**
+   * The same for everything that contains an API as well: "privacy" for
+   * "privacy.services".
+   */
+  #isThere(name, manifestVersion) {
+    const [, member] = this.split(name);
+    if (this.known.has(name) && member.includes(".")) {
+      // rules.json goes deeper than Firefox's list only to name what is
+      // missing.
+      return false;
+    }
+    return (
+      this.exists(name, manifestVersion) ||
+      [...this.apis.keys()].some(api => api.startsWith(`${name}.`))
+    );
+  }
+
+  /**
+   * Whether a script that looks for this function finds out that the browser
+   * doesn't have it. Without the object around it, the look itself fails.
+   */
+  findsOut(check, manifestVersion) {
+    const parent = check.split(".").slice(0, -1).join(".");
+    return (
+      !this.#isThere(check, manifestVersion) &&
+      (!parent || this.#isThere(parent, manifestVersion))
+    );
+  }
+
   /** The rule for a name, or for the longest part of it that has one. */
   #rule(name) {
     const parts = name.split(".");

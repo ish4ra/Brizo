@@ -113,9 +113,13 @@ FILES = {
         '    distroField.style.display = "block";\n    let distroIdField = document.getElementById("distributionId");\n'
         '    distroIdField.value = distroId;\n    distroIdField.style.display = "block";\n  }\n'
         "    let channel = UpdateUtils.UpdateChannel;\n"),
+    "browser/base/content/aboutDialog.xhtml": (
+        '        aria-describedby="version distribution distributionId communityDesc contributeDesc trademark"\n'),
     "browser/components/preferences/config/about-firefox.mjs": (
         "      distributionId = distroString;\n      distribution = distroAbout;\n"
         '            controlAttrs: {\n              href: "https://connect.mozilla.org/",\n            },\n'),
+    "browser/components/customizableui/CustomizableUI.sys.mjs": (
+        '      "spring",\n      "downloads-button",\n      AppConstants.MOZ_DEV_EDITION ? "developer-button" : null,\n'),
     "browser/components/preferences/preferences.js": (
         'const CONFIG_PANES = Object.freeze({\n  containers: {\n    l10nId: "containers-section-header2",\n  },\n'
         '});\n\nvar gLastCategory = { category: undefined, subcategory: undefined };\n'),

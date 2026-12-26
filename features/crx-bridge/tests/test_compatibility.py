@@ -4,7 +4,7 @@
 import unittest
 
 import crx_builder  # noqa: F401  (makes the modules of the bridge available)
-from compatibility import GECKO, KNOWN, RULES, Support, assess, exists_in_gecko, namespace_of
+from compatibility import GECKO, KNOWN, RULES, Support, assess, exists_in_gecko, finds_out, namespace_of
 
 
 class AssessmentTest(unittest.TestCase):
@@ -41,6 +41,19 @@ class AssessmentTest(unittest.TestCase):
         self.assertIs(Support.UNSUPPORTED, assess("action.setTitle", 2).support)
         self.assertTrue(exists_in_gecko("storage.local.get", 3))
         self.assertFalse(exists_in_gecko("nothing.at.all", 3))
+
+    def test_whether_a_script_finds_out_that_something_is_missing(self):
+        for name in ("offscreen", "sidePanel", "gcm", "devtools.recorder", "downloads.onDeterminingFilename", "identity.getAuthToken",
+                     "privacy.services.alternateErrorPagesEnabled", "storage.session.setAccessLevel", "somethingNew"):
+            with self.subTest(name):
+                self.assertTrue(finds_out(name, 3))
+        for name in ("tabs", "tabs.query", "storage.session", "devtools", "privacy", "privacy.services",  # Gecko has these
+                     "offscreen.createDocument", "a.b.c",  # An error, because Gecko has not even the object around it
+                     "proxy", "proxy.settings"):  # Gecko has it, but not Chrome's
+            with self.subTest(name):
+                self.assertFalse(finds_out(name, 3))
+        self.assertTrue(finds_out("tabs.executeScript", 3))
+        self.assertFalse(finds_out("tabs.executeScript", 2))
 
     def test_names_are_split_at_the_api(self):
         self.assertEqual(("devtools.panels", "create"), namespace_of("devtools.panels.create"))
