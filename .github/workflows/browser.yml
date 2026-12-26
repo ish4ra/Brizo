@@ -24,6 +24,8 @@ jobs:
       matrix:
         include:
           - { platform: linux-x64, runner: ubuntu-latest }
+          - { platform: macos-arm64, runner: macos-latest }
+          - { platform: windows-x64, runner: windows-latest }
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
