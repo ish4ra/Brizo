@@ -33,6 +33,7 @@ Firefox 161.0.1.
   removed like any other add-on, and does not come back. If a real organization manages the computer, its rules still
   work, and Settings still says so.
 - Windows: two pictures of Firefox's fox and mascot are gone from places where hardly anybody would have seen them.
+- Linux: a window in the background keeps Brizo's colours. It turned grey where the system draws the title bar.
 
 ### Development
 - `engine/gecko/compose.sh` puts a running Brizo together in minutes, without a compile. The new workflow "Browser check"

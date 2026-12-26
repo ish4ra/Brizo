@@ -118,6 +118,8 @@ class Colours(unittest.TestCase):
             for name, front, back, least in (
                     ("text in a panel", p["--text-color"], box, 12),
                     ("text on the window frame", p["--text-color"], frame, 12),
+                    ("text on the frame of a window in the background", p["--text-color"],
+                     p["--toolbox-background-color-inactive"], 12),
                     ("text in the address bar", p["--text-color"], field, 12),
                     ("text in the sidebar", p["--sidebar-text-color"], p["--sidebar-background-color"], 12),
                     ("secondary text of a suggestion", p["--urlbarview-text-color-secondary"], box, 4.5),

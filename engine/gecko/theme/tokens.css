@@ -83,6 +83,8 @@
       --toolbox-background-gradient-leading: transparent;
       --toolbox-background-gradient-trailing: transparent;
       --toolbox-background-color: light-dark(#e4ecf6, var(--color-gray-80));
+      /* A window in the background. Firefox leaves it see-through where the system draws the title bar. */
+      --toolbox-background-color-inactive: light-dark(var(--color-gray-10), #0d1524);
       --toolbar-background-color: light-dark(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.02));
 
       --toolbar-field-background-color: light-dark(rgba(255, 255, 255, 0.8), var(--color-gray-70));
