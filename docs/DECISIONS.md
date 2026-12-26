@@ -256,7 +256,8 @@ browser, automatic updates for the beta channel, and strictly separate `beta` an
   and macOS may ask again for permissions such as the camera after an update, or want a permission before Brizo can
   replace itself (App Management). A copy in a folder that the user cannot change has to be updated by hand.
 - **Not decided here:** a Beta on a public repository is a public release. D-023 (check of the name, and an owner
-  and legal decision) still has to happen before the first one.
+  and legal decision) still has to happen before the first one. *(Note of 2026-12-26: the owner published the first Beta on
+  2026-12-25. No result of the name check is recorded, so it stays open.)*
 
 ## D-027 · 2026-12-25 · Accepted (owner request): Brizo's rules are defaults, not an administrator's policies
 On the first Mac, every page of Settings said "Your browser is being managed by your organization". Firefox says that as
@@ -302,7 +303,8 @@ another company's trademark, and it tells people which service they choose.
 
 ## D-029 · 2026-12-25 · Accepted (owner request): The Media Grabber is a part of the browser
 A button in the toolbar counts the videos, sounds and files of the current tab. Its panel lists them, offers qualities and
-languages, and shows the downloads.
+languages, and shows the downloads. The button is one of the toolbar's default buttons, next to the downloads, and can be
+moved or removed like the others.
 - **Two halves.** The browser itself, in JavaScript, finds the media, reads the playlists, recognises DRM and saves
   ordinary files. The tested program in `features/media-grabber/` saves streams, and the videos that only yt-dlp finds.
   So the everyday part works at once on every computer, although most Macs have no Python 3.12.

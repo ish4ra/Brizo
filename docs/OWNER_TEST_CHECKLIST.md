@@ -153,7 +153,8 @@ Save only what you are allowed to save.
 - [ ] Paste the link of an extension that you know. If there is a Firefox edition, **Add to Brizo** installs it, after the
       browser's usual question.
 - [ ] **Show extensions of my other browsers** lists those of Chrome or Edge on this computer. Choose one without a Firefox
-      edition. Is the report right about what works? Please note the names: these are the first tests with real extensions.
+      edition. Is the report right about what works? Please note the names: these are the first tests with extensions from
+      Google's store.
 - [ ] **Save as .xpi…**, then try the file with **Open the page for temporary add-ons**. It is gone after a restart.
 - [ ] On the page of an extension in the Chrome Web Store, the address bar shows the button **Check this extension for
       Brizo**.

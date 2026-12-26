@@ -183,7 +183,7 @@ not mean that anyone has used the build on a real computer.
   <img alt="Roadmap phases 0 to 7. Done: foundation, engine feasibility, free CI build pipeline. In progress, side by side: core browsing prototype, privacy engine, extension ecosystem, media grabber, public beta." src="assets/readme/roadmap-light.svg" width="100%">
 </picture>
 
-What is not there yet is a plan, not a commitment. See [docs/ROADMAP.md](docs/ROADMAP.md).
+What each phase contains, and when it is done: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ### How Brizo is built
 
