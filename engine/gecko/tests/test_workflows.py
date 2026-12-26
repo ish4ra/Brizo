@@ -141,8 +141,13 @@ class Workflows(unittest.TestCase):
             update = next(step for step in found if "id: update\n" in step)
             self.assertIn("if: steps.pkg.outcome == 'success' && env.CHANNEL != ''\n", update, name)
             self.assertIn("OUTCOME_UPDATE: ${{ steps.update.outcome }}", text, name)
-            for word in ("pack", "sign", "manifest", "prove_update.py"):
+            for word in ("pack", "sign", "manifest", "publish_update.py previous", "prove_update.py --rehearsal"):
                 self.assertIn(word, update, name)
+            # The key of a rehearsal is not the one that published releases trust. So the proof with their own
+            # updater is only possible in the release itself.
+            release = jobs(workflows()[RELEASE])["prove"]
+            self.assertIn("publish_update.py previous", release)
+            self.assertNotIn("--rehearsal", release)
             upload = next(step for step in found if step.startswith("name: Upload the update file"))
             self.assertIn("steps.update.outcome == 'success' && !inputs.rehearsal", upload, name)
             self.assertIn("name: update-unsigned-" + ("macos-arm64" if "macos" in name else "windows-x64"), upload)

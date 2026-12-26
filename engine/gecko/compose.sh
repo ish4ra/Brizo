@@ -71,7 +71,7 @@ add_programs() {
 
 cd "$SRC"
 # The options of a real build, without those that only make sense with a compiler.
-{ grep -v "ccache\|enable-bootstrap\|with-macos-sdk" mozconfig
+{ grep -v "ccache\|enable-bootstrap\|with-macos-sdk\|debug-symbols" mozconfig
   echo "ac_add_options --disable-compile-environment"
   echo "ac_add_options --disable-bootstrap"; } > mozconfig.compose
 export MOZCONFIG="$PWD/mozconfig.compose" MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=none

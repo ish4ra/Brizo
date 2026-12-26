@@ -66,7 +66,7 @@ class WindowsPackage(unittest.TestCase):
         code, text = self.collect()
         self.assertEqual(code, 0, text)
         final = NAMES["ARTIFACT_NAME"] + "-windows-x64.zip"
-        self.assertEqual(final, f"brizo-0.1.0-beta.1-gecko{NAMES['FIREFOX_VERSION']}-windows-x64.zip")
+        self.assertEqual(final, f"brizo-{NAMES['BRAND_VERSION']}-gecko{NAMES['FIREFOX_VERSION']}-windows-x64.zip")
         with open(self.output, encoding="utf-8") as f:
             package = f.read().strip().removeprefix("pkg=")
         self.assertEqual(os.path.basename(package), final)

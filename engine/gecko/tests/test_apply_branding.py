@@ -13,7 +13,8 @@ import brand
 import own_files
 
 ab = mock.load_script("apply-branding")
-VERSION = brand.load()["FIREFOX_VERSION"]
+NAMES = brand.load()
+VERSION, BRIZO = NAMES["FIREFOX_VERSION"], NAMES["BRAND_VERSION"]
 UNOFFICIAL = "browser/branding/unofficial/"
 UPDATER = "toolkit/mozapps/update/updater/"
 
@@ -63,7 +64,7 @@ class Overlay(unittest.TestCase):
         for feature in ("Home", "View", "Suggest", "Labs", "Screenshots", "Translations"):
             self.assertIn(f" = Brizo {feature}\n", features)
         self.assertIn(" = Firefox Relay\n", features)  # Mozilla's own service keeps its name
-        self.assertIn("\nabout=Brizo 0.1.0-beta.1 (test build)\n",
+        self.assertIn(f"\nabout=Brizo {BRIZO} (test build)\n",
                       self.text("browser/app/distribution/distribution.ini"))
 
     def test_firefox_build_files(self):
@@ -351,7 +352,7 @@ class Overlay(unittest.TestCase):
         defines = {}
         exec(code, {"DEFINES": defines, "CONFIG": dict.fromkeys(("MAR_CHANNEL_ID", "MOZ_APP_VERSION", "ACCEPTED_MAR_CHANNEL_IDS"), "x")})
         self.assertEqual(defines, {"MAR_CHANNEL_ID": '"x"', "ACCEPTED_MAR_CHANNEL_IDS": '"x"',
-                                   "MOZ_APP_VERSION": f'"{VERSION}.0.1.0.1"'})
+                                   "MOZ_APP_VERSION": f'"{ab.updates.update_version(VERSION, BRIZO)}"'})
         self.assertIn("update.buildID <= buildID", self.text("toolkit/mozapps/update/UpdateService.sys.mjs"))
         self.assertEqual(self.text("browser/base/content/aboutDialog.js"),
                          '    distroField.style.display = "block";\n  }\n    let channel = "beta";\n')
@@ -360,7 +361,7 @@ class Overlay(unittest.TestCase):
             self.assertRegex(ftl, r"menu-about =\n.*\n.*\n(app)?menu-check-for-updates =\n    \.label = Check for Updates…\n")
         self.assertIn('<menuitem id="menu_checkForUpdates"', self.text("browser/base/content/browser-menubar.inc.xhtml"))
         self.assertIn('"menu_checkForUpdates", "aboutName"', self.text("browser/components/customizableui/content/panelUI.js"))
-        self.assertIn("\nabout=Brizo 0.1.0-beta.1\n", self.text("browser/app/distribution/distribution.ini"))
+        self.assertIn(f"\nabout=Brizo {BRIZO}\n", self.text("browser/app/distribution/distribution.ini"))
 
         # The same tree again, this time for a test build: nothing of the updater may be left.
         ab.apply(self.tree, "macos-arm64")
@@ -381,7 +382,7 @@ class Overlay(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty, unittest.mock.patch.object(ab.updates, "CERTIFICATES", empty):
             with self.assertRaisesRegex(ab.updates.UpdateError, r"beta\.der is missing.*README"):
                 ab.apply(self.tree, "macos-arm64", "beta")
-        for platform, channel, problem in (("macos-arm64", "stable", "0.1.0-beta.1 does not belong to the channel stable"),
+        for platform, channel, problem in (("macos-arm64", "stable", f"{BRIZO} does not belong to the channel stable"),
                                            ("macos-arm64", "nightly", "unknown channel"), ("linux-x64", "beta", "no updates for")):
             with self.assertRaisesRegex(ab.updates.UpdateError, problem):
                 ab.apply(self.tree, platform, channel)

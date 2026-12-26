@@ -97,7 +97,7 @@ class DerivedNames(unittest.TestCase):
                 "MACH_PACKAGE_WINDOWS": "brizo-200.1.en-US.win64.zip",
                 "MACH_PACKAGE_MACOS": "brizo-200.1.en-US.mac.dmg",
                 "MACH_PACKAGE_LINUX": "brizo-200.1.en-US.linux-x86_64.tar.xz",
-                "ARTIFACT_NAME": "brizo-0.1.0-beta.1-gecko200.1",
+                "ARTIFACT_NAME": f"brizo-{brand.load_brand()['version']}-gecko200.1",
                 "PROFILE_ROOT_MACOS": "Library/Application Support/Brizo",
                 "PROFILE_ROOT_WINDOWS": "Brizo\\Brizo", "PROFILE_ROOT_LINUX": "brizo/brizo",
                 "DISTRIBUTION_ID": "io.github.ish4ra", "MACOS_BUNDLE_LEAF": "brizo"}.items():

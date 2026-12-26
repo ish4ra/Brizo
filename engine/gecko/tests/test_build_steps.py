@@ -102,7 +102,7 @@ class MacPackage(Steps):
     def test_build_then_extract(self):
         code, text = self.build()
         self.assertEqual(code, 0, text)
-        image = f"brizo-0.1.0-beta.1-gecko{VERSION}-macos-arm64.dmg"
+        image = f"brizo-{NAMES['BRAND_VERSION']}-gecko{VERSION}-macos-arm64.dmg"
         self.assertEqual(self.read("output"), f"pkg={self.path('out', image)}\n")
         with open(self.path("out", image), "rb") as f:
             self.assertEqual(self.read("out", "SHA256SUMS.txt").split(), [hashlib.sha256(f.read()).hexdigest(), image])
@@ -134,6 +134,23 @@ class MacPackage(Steps):
         os.remove(self.path("log"))
         self.refused("the disk image could not be made", BUSY="5", RETRY_SECONDS="0")
         self.assertEqual(self.read("log").count("create"), 5)
+
+    def test_the_image_of_an_older_version(self):
+        """0.1.0-beta.1 had an administrator's policies.json, and no Media Grabber. The release takes it apart
+        to update it, and must not expect today's files in it."""
+        self.assertEqual(self.build()[0], 0)
+        resources = "Brizo.app/Contents/Resources/"
+        [image] = [name for name in os.listdir(self.path("out")) if name.endswith(".dmg")]
+        content = self.read("out", image).strip()  # a "disk image" here is the name of a folder
+        shutil.rmtree(os.path.join(content, resources, "media-grabber"))
+        mock.write(content, resources + "distribution/policies.json", "{}")
+        self.refused("media-grabber/__init__.py is missing", self.extract)
+        shutil.rmtree(self.path("app"))
+        os.rename(self.path("out", image), self.path("out", "brizo-0.0.1-gecko1.0-macos-arm64.dmg"))
+        code, text = self.run_script("mac_package.sh", "extract", self.path("out", "brizo-0.0.1-gecko1.0-macos-arm64.dmg"),
+                                     self.path("app"), self.path("metrics"))
+        self.assertEqual(code, 0, text)
+        self.assertTrue(os.path.isfile(self.path("app", resources, "distribution/policies.json")))
 
     def test_the_reason_for_a_refused_signature_is_in_the_log(self):
         self.assertEqual(self.build()[0], 0)
