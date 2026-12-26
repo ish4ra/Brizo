@@ -167,10 +167,14 @@ export async function loadText(url, source) {
   const { promise, resolve, reject } = Promise.withResolvers();
   channel.asyncOpen(
     new TextCollector(text => {
-      if (text !== null && channel.requestSucceeded) {
+      // Without an answer there is no status to ask for.
+      const status = attempt(() => channel.responseStatus);
+      if (text === null || !status) {
+        reject(new MediaError("media-error-load"));
+      } else if (channel.requestSucceeded) {
         resolve(text);
       } else {
-        reject(new MediaError("media-error-load"));
+        reject(new MediaError("media-error-refused", { status }));
       }
     })
   );
