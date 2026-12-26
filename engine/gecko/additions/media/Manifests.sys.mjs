@@ -68,15 +68,21 @@ function* unclear(names) {
 
 const number = text => (/^\d{1,15}$/.test(text ?? "") ? Number(text) : null);
 
-export function best(tracks) {
+/** Whether every player can play it, because it contains only H.264 and AAC. */
+const isPlain = ({ codecs }) =>
+  codecs.split(",").every(codec => /^ *(?:avc|mp4a\.40)/.test(codec));
+
+export function isBetter(track, other) {
+  const difference =
+    (track.height ?? 0) - (other.height ?? 0) ||
+    isPlain(track) - isPlain(other) ||
+    (track.bandwidth ?? 0) - (other.bandwidth ?? 0);
+  return difference > 0;
+}
+
+function best(tracks) {
   return tracks.reduce(
-    (winner, track) =>
-      !winner ||
-      (track.height ?? 0) > (winner.height ?? 0) ||
-      ((track.height ?? 0) == (winner.height ?? 0) &&
-        (track.bandwidth ?? 0) > (winner.bandwidth ?? 0))
-        ? track
-        : winner,
+    (winner, track) => (!winner || isBetter(track, winner) ? track : winner),
     null
   );
 }

@@ -73,6 +73,9 @@ media-choice-best =
     .label = Best quality
 media-choice-sound =
     .label = Sound only
+# In a list of languages: what plays without a choice, if its language is unknown
+media-choice-default-sound =
+    .label = Default sound
 
 media-search-title = Something missing?
 media-search-details = yt-dlp can look for the video of this page.

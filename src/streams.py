@@ -63,13 +63,14 @@ OPEN = """openTab(arguments[0]); await sleep(arguments[1]); const panel = docume
   if (!panel?.checkVisibility()) document.getElementById("media-grabber-button").click(); await sleep(2500); return document.getElementById("media-grabber-button").getAttribute("badge");"""
 ROWS = """return shown(document.getElementById("media-grabber-panel"), ".media-row").map(r => [words(r.querySelector(".media-name")), words(r.querySelector(".media-details")),
   [...r.querySelectorAll("menulist")].map(l => l.label + " of " + [...l.querySelectorAll("menuitem")].map(i => i.label)).join(" / "), words(r.querySelector(".media-note")), shown(r, "moz-button").map(b => b.label || b.tooltipText || b.title || "").join(",")].filter(t => t).join(" | "));"""
-FIND = """const [name, button, quality] = arguments; const r = await until(() => shown(document.getElementById("media-grabber-panel"), ".media-row").find(r => (r.title || "").includes(name) || words(r.querySelector(".media-name")).includes(name)), 15); if (!r) return "no row for " + name;
+FIND = """const [name, button, quality, language] = arguments; const r = await until(() => shown(document.getElementById("media-grabber-panel"), ".media-row").find(r => (r.title || "").includes(name) || words(r.querySelector(".media-name")).includes(name)), 15); if (!r) return "no row for " + name;
   if (quality) { const list = r.querySelector("menulist"); const items = [...(list?.querySelectorAll("menuitem") ?? [])]; const item = quality == "lowest" ? items.findLast(i => /^\\d+p/.test(i.label)) ?? items[0] ?? {label: ""} : items.find(i => i.label.includes(quality)); if (!item) return "no quality " + quality; if (item.label) list.selectedItem = item; await sleep(300); }
-  const b = await until(() => shown(r, "moz-button").find(b => (b.label || b.tooltipText || b.title || "").includes(button)), 15); if (!b) return "no button " + button; b.click(); await sleep(400); return "clicked " + button + (quality ? ", " + (r.querySelector("menulist")?.label ?? "the only quality") : "");"""
+  if (language) { const list = r.querySelectorAll("menulist")[1]; const item = [...(list?.querySelectorAll("menuitem") ?? [])].find(i => i.label == language); if (!item) return "no language " + language; list.selectedItem = item; await sleep(300); }
+  const b = await until(() => shown(r, "moz-button").find(b => (b.label || b.tooltipText || b.title || "").includes(button)), 15); if (!b) return "no button " + button; b.click(); await sleep(400); return "clicked " + button + (quality || language ? ", " + ([...r.querySelectorAll("menulist")].map(l => l.label).join(", ") || "the only quality") : "");"""
 LIST = """const {MediaDownloads} = load(`${OWN}media/MediaDownloads.sys.mjs`); return MediaDownloads.list(false).map(d => ({name: PathUtils.filename(d.target.path), stopped: d.stopped, ok: d.succeeded, error: d.error ? String(d.error.message || d.error) : "", problem: d.problem?.id || "", bytes: d.currentBytes, progress: d.progress}));"""
 def rows():
     for r in js(ROWS): say("      ", r[:230])
-def click(name, button, quality=""): a = js(FIND, name, button, quality); say("  ", name, "->", a); return a.startswith("clicked")
+def click(name, button, quality="", language=""): a = js(FIND, name, button, quality, language); say("  ", name, "->", a); return a.startswith("clicked")
 def finished(seconds, known=0):
     end = time.time() + seconds
     while time.time() < end:
@@ -120,15 +121,36 @@ try:
     ffmpeg = after["tools"]["ffmpeg"]
     if not ffmpeg: raise SystemExit("there is no FFmpeg")
 
-    def make(*args): subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *args], cwd=SITE, check=True)
+    def make(*args): subprocess.run([os.environ.get("MAKE_FFMPEG") or ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *args], cwd=SITE, check=True)
     for folder in ("hls", "dash"): os.makedirs(os.path.join(SITE, folder))
     make("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=12", "-f", "lavfi", "-i", "sine=frequency=440:duration=12", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "50", "-c:a", "aac", "-shortest", "film.mp4")
     for height, name in ((720, "v720"), (360, "v360")):
         make("-i", "film.mp4", "-an", "-vf", f"scale=-2:{height}", "-c:v", "libx264", "-preset", "ultrafast", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-f", "hls", "-hls_time", "2", "-hls_playlist_type", "vod", "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", f"{name}-init.mp4", "-hls_segment_filename", f"hls/{name}-%d.m4s", f"hls/{name}.m3u8")
     make("-i", "film.mp4", "-vn", "-c:a", "copy", "-f", "hls", "-hls_time", "2", "-hls_playlist_type", "vod", "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "a-init.mp4", "-hls_segment_filename", "hls/a-%d.m4s", "hls/a.m3u8")
     make("-i", "film.mp4", "-c", "copy", "-f", "dash", "-seg_duration", "2", "dash/film.mpd")
+    import struct
+    def tag(seconds):
+        frame = b"com.apple.streaming.transportStreamTimestamp\0" + struct.pack(">Q", int(seconds * 90000)); body = b"PRIV" + bytes([0, 0, 0, len(frame)]) + b"\0\0" + frame
+        return b"ID3\x04\0\0" + bytes([0, 0, 0, len(body)]) + body
+    os.makedirs(os.path.join(SITE, "packed"))
+    PACKED = (("ac3", "ac3", "ac3", "ac3", 1536 / 48000, "English"), ("eac3", "eac3", "eac3", "ec3", 1536 / 48000, "German"), ("mp3", "libmp3lame", "mp3", "mp3", 1152 / 48000, "French"), ("aac", "aac", "adts", "aac", 1024 / 48000, "Spanish"))
+    for kind, codec, form, ending, length, _ in PACKED:
+        make("-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=12", "-c:a", codec, "-b:a", "128k", *(("-id3v2_version", "0", "-write_xing", "0") if kind == "mp3" else ()), "-f", form, "whole")
+        with open(os.path.join(SITE, "whole"), "rb") as f: data = f.read()
+        frames, at = [], 0
+        while at < len(data):
+            size = (((data[at + 3] & 3) << 11) | (data[at + 4] << 3) | (data[at + 5] >> 5)) if kind == "aac" else 384 if kind == "mp3" else 512
+            frames.append(data[at:at + size]); at += size
+        assert all(f[:1] == frames[0][:1] for f in frames), kind
+        per = round(2 / length); lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:3", "#EXT-X-PLAYLIST-TYPE:VOD"]
+        for i in range(0, len(frames), per):
+            with open(os.path.join(SITE, "packed", f"{kind}-{i // per}.{ending}"), "wb") as f: f.write(tag(i * length) + b"".join(frames[i:i + per]))
+            lines += [f"#EXTINF:{len(frames[i:i + per]) * length:.3f},", f"{kind}-{i // per}.{ending}"]
+        with open(os.path.join(SITE, "packed", f"{kind}.m3u8"), "w", newline="\n") as f: f.write("\n".join([*lines, "#EXT-X-ENDLIST"]) + "\n")
     page = lambda title, body: f"<!doctype html><meta charset=utf-8><title>{title}</title><h1>{title}</h1>{body}"
     for name, text in {"hls/master.m3u8": '#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="a.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1900000,RESOLUTION=1280x720,CODECS="avc1.42c01f,mp4a.40.2",AUDIO="a"\nv720.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=700000,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",AUDIO="a"\nv360.m3u8\n',
+                       "packed/master.m3u8": "#EXTM3U\n#EXT-X-VERSION:7\n" + "".join(f'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="{kind}",LANGUAGE="{language}",{"DEFAULT=YES," if kind == "ac3" else ""}URI="{kind}.m3u8"\n' for (kind, *_), language in zip(PACKED, ("en", "de", "fr", "es"))) + '#EXT-X-STREAM-INF:BANDWIDTH=700000,RESOLUTION=640x360,CODECS="avc1.42c01e,ac-3",AUDIO="a"\n../hls/v360.m3u8\n',
+                       "packed.html": page("Packed sound", '<script>fetch("/packed/master.m3u8")</script>'),
                        "index.html": page("Sea: a \"film\" <3", '<script>for (const u of ["hls/master.m3u8", "dash/film.mpd"]) fetch(u)</script>'.replace("<3", "")), "slow.html": page("Slow boats", '<script>fetch("/slow/hls/master.m3u8")</script>'),
                        "video.html": page("One boat film", '<video controls><source src="/film.mp4" type="video/mp4"></video>')}.items():
         with open(os.path.join(SITE, *name.split("/")), "w", encoding="utf-8", newline="\n") as f: f.write(text)
@@ -141,6 +163,10 @@ try:
         click("master.m3u8", "Save", "360p"); newest(60, "HLS, 360p", ffmpeg, ("0:00:12", "640x360", "Audio"))
         click("master.m3u8", "Save", "Sound"); newest(60, "HLS, only the sound", ffmpeg, ("0:00:12", "Audio"))
         click("film.mpd", "Save"); newest(60, "DASH", ffmpeg, ("0:00:12", "1280x720", "Audio"))
+        say("== sound without a container; badge", js(OPEN, base + "packed.html", 2500)); rows()
+        for kind, *_, language in PACKED:
+            click("master.m3u8", "Save", "360p", language); newest(60, f"HLS with {kind} pieces", ffmpeg, ("0:00:12", "640x360", f"Audio: {kind}"))
+        click("master.m3u8", "Save", "Sound", "German"); newest(60, "HLS, only the sound, E-AC-3", ffmpeg, ("0:00:12", "Audio: eac3"))
         say("== a page through yt-dlp", js(OPEN, base + "video.html", 1500)); click("Something", "Look"); time.sleep(12); rows()
         click("One boat film", "Save"); newest(60, "a page's video through yt-dlp", ffmpeg, ("0:00:12", "1280x720", "Audio")); say("files", files())
     if "pause" in WANT:
@@ -175,8 +201,8 @@ try:
                     "https://ftp.itec.aau.at/datasets/DASHDataset2014/BigBuckBunny/4sec/BigBuckBunny_4s_simple_2014_05_09.mpd"):
             try:
                 badge = js(OPEN, base + "real.html?" + url, 3500); found = [r for r in js(ROWS) if "Real stream" in r]; say("==", url.split("/")[2], "/".join(url.split("/")[-2:]), "; badge", badge); [say("      ", r[:300]) for r in found]
-                if not found or not found[0].endswith("Save"): say("   not offered"); continue
-                if click(url, "Save", "lowest"): newest(200, "/".join(url.split("/")[-2:]), ffmpeg, ("Duration",))
+                if not found or not found[0].endswith("Save"): say("   not offered; the server says", js("""const r = await Promise.race([fetch(arguments[0]).catch(String), sleep(15000).then(() => "no answer in 15 seconds")]); return typeof r == "string" ? r : [r.status, r.statusText, r.headers.get("content-type"), r.redirected ? r.url : ""]""", url)); continue
+                if click(url.split("/")[-1], "Save", "lowest"): newest(200, "/".join(url.split("/")[-2:]), ffmpeg, ("Duration",))
                 if js(LIST) and not js(LIST)[0]["stopped"]: say("   too slow, cancelled:", js(LIST)[0]); js("""const {MediaDownloads} = load(`${OWN}media/MediaDownloads.sys.mjs`); await MediaDownloads.remove(MediaDownloads.list(false)[0]); await sleep(1500)"""); known = len(js(LIST))
                 last = (js(LIST) or [{}])[0]
                 if last.get("problem"): say("   what the panel says:", [r[:260] for r in js(ROWS)][2:3], js("""return Services.console.getMessageArray().map(String).filter(t => /additions\\/|Media Grabber|media-grabber/.test(t)).slice(-2).map(t => t.slice(0, 400))"""))

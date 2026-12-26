@@ -102,16 +102,18 @@ The browser's half is in [`engine/gecko/additions/media/`](../../engine/gecko/ad
 | Step | File | |
 | --- | --- | --- |
 | Button in the toolbar | `MediaGrabber.sys.mjs` | The number of videos, sounds and files of the tab. Images and protected media don't count |
-| Notice media | `MediaDetector.sys.mjs`, `MediaKeysChild.sys.mjs`, `MediaKeysParent.sys.mjs` | Looks at the responses that a page gets anyway, copies playlists, and learns from the browser when a page uses DRM |
+| Notice media | `MediaDetector.sys.mjs`, `MediaKeysChild.sys.mjs`, `MediaKeysParent.sys.mjs` | Looks at the responses that a page gets anyway, copies playlists (many servers compress them), and learns from the browser when a page uses DRM |
 | The rules | `Streams.sys.mjs`, `Manifests.sys.mjs`, `Drm.sys.mjs` | The same as in the three Python files, in JavaScript. Most computers have no Python |
 | Panel | `MediaPanel.sys.mjs` | Qualities, languages, downloads, and the notice that people may only save what they are allowed to |
 | Save | `MediaDownloads.sys.mjs` | Every file is an ordinary download of the browser. Single files come from the browser itself, and are checked for DRM when they have arrived |
 | Run this program | `MediaHost.sys.mjs` | Starts it when a stream or the video of a page is saved, and ends it after a minute without work |
 
-This folder's Python files are packaged as `media-grabber/`, next to the browser's program. The browser looks for Python,
-aria2, FFmpeg and yt-dlp in the `PATH` and where Homebrew, MacPorts, python.org, winget, Scoop and Chocolatey put them.
-**Settings › Media Grabber** shows what it has found, and a command that installs the rest. Without these programs,
-single files still work. For YouTube, yt-dlp also needs a JavaScript runtime (winget's package brings one along).
+This folder's Python files are packaged as `media-grabber/`, next to the browser's program. The browser looks for
+Python, aria2, FFmpeg and yt-dlp in the `PATH` and where Homebrew, MacPorts, python.org, winget, Scoop and Chocolatey
+put them. On Windows, it also reads the current `PATH` from the registry. winget notes FFmpeg only there, and a
+running program doesn't learn of it. **Settings › Media Grabber** shows what the browser has found, and a command that
+installs the rest. It works without a restart of the browser. Without these programs, single files still work. For
+YouTube, yt-dlp also needs a JavaScript runtime (winget's package brings one along).
 
 ## Tests
 
