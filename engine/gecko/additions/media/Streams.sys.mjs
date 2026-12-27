@@ -156,7 +156,8 @@ export function classify(response) {
 }
 
 // Players add these to ask for a piece of the same file.
-const PIECE_PARAMETER = /^(range|bytestart|byteend|rn|rbuf)(=|$)/i;
+const PIECE_PARAMETER =
+  /^(?:(?:range|bytestart|byteend|rn|rbuf)(?:=|$)|bytes=\d{1,15}-\d{0,15}$)/i;
 
 const parametersOf = url =>
   (url.split("?").slice(1).join("?") || "").split("&");

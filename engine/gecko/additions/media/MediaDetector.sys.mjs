@@ -136,11 +136,11 @@ function describe(channel) {
   };
 }
 
+const MIDDLE = /[?&](?:(?:bytestart|range)=(?!0(?:\D|$))|bytes=(?!0-)\d+-)/i;
+
 /** Whether a response has the beginning of a file, and not only the middle. */
 const isBeginning = ({ url, contentRange }) =>
-  contentRange
-    ? /^\s*bytes\s+0-/.test(contentRange)
-    : !/[?&](?:bytestart|range)=(?!0(?:\D|$))/i.test(url);
+  contentRange ? /^\s*bytes\s+0-/.test(contentRange) : !MIDDLE.test(url);
 
 /** The type of a file that a <video> plays, whatever the server calls it. */
 function typeOf(start) {

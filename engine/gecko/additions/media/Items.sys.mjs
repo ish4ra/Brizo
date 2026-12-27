@@ -556,7 +556,9 @@ function isNoise({ kind, duration, element, streams }) {
     streams.every(
       stream =>
         (isShort && hasOnly(stream, "video")) ||
-        (stream.kind == "video" && !stream.info && stream.size < TINY_FILE)
+        (stream.kind == "video" &&
+          !stream.info?.duration &&
+          stream.size < TINY_FILE)
     )
   );
 }

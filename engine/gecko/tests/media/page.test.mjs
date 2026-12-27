@@ -322,6 +322,22 @@ test("tiny files that only look like videos", () => {
   assert.deepEqual(page.items().map(({ streams }) => streams[0].size), [72490]);
 });
 
+test("an address that asks for a part of a file", () => {
+  const page = new Page();
+  for (const range of ["0-1813", "1814-70000", "70001-500000"]) {
+    page.file(`https://a.example/?id=7&bytes=${range}`, range[0] == "0" ? info(["video"], 60, 1280, 720) : undefined, 1814);
+  }
+  const [item, ...others] = page.items();
+  assert.equal(others.length, 0);
+  assert.deepEqual([item.streams[0].url, item.streams[0].size], ["https://a.example/?id=7", null]);
+});
+
+test("only the header of a video", () => {
+  const page = new Page();
+  page.file("https://a.example/header.mp4", info(["video"], null, 1280, 720), 1814);
+  assert.equal(page.items().length, 0);
+});
+
 test("clicks and beeps", () => {
   const page = new Page();
   page.file("https://a.example/open.mp3", info(["audio"], 0.4), 6000, { contentType: "audio/mpeg" });

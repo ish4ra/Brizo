@@ -187,7 +187,7 @@ def classify(response):
 
 
 # Players add these to ask for a piece of the same file.
-PIECE_PARAMETER = re.compile(r"(range|bytestart|byteend|rn|rbuf)(=|$)", re.I)
+PIECE_PARAMETER = re.compile(r"(?:range|bytestart|byteend|rn|rbuf)(?:=|$)|bytes=[0-9]{1,15}-[0-9]{0,15}$", re.I)
 
 
 def address(url):

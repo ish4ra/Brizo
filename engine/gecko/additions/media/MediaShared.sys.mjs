@@ -123,7 +123,7 @@ function unpack(storage, packings, listener) {
 /**
  * Copies up to `limit` bytes of a response that a page gets. The page notices
  * nothing. `onStop(isComplete)` is called at the end. Returns the storage
- * stream that they go to.
+ * stream that they go to, or null if it is too late to look at this response.
  */
 function copy(channel, limit, onStop) {
   const storage = Cc["@mozilla.org/storagestream;1"].createInstance(
@@ -134,9 +134,14 @@ function copy(channel, limit, onStop) {
   const tee = Cc["@mozilla.org/network/stream-listener-tee;1"].createInstance(
     Ci.nsIStreamListenerTee
   );
-  const listener = channel
-    .QueryInterface(Ci.nsITraceableChannel)
-    .setNewListener(tee, /* aMustApplyContentConversion */ true);
+  let listener;
+  try {
+    listener = channel
+      .QueryInterface(Ci.nsITraceableChannel)
+      .setNewListener(tee, /* aMustApplyContentConversion */ true);
+  } catch {
+    return null;
+  }
   // The tee stops copying when the storage is full.
   tee.init(listener, sink, {
     onStartRequest() {},
@@ -163,9 +168,6 @@ export function copyText(channel, callback) {
  * and again with more of them until `callback(bytes, isLast)` returns true.
  */
 export function copyStart(channel, callback) {
-  if (packingsOf(channel).length) {
-    return;
-  }
   let looks = 0;
   const look = isLast => {
     isLast ||= ++looks >= MAX_LOOKS || storage.length >= MAX_START;
@@ -178,6 +180,13 @@ export function copyStart(channel, callback) {
       timer = null;
     }
   };
-  const storage = copy(channel, MAX_START, () => timer && look(true));
-  let timer = lazy.setInterval(() => look(false), LOOK_EVERY);
+  let timer = null;
+  const storage =
+    !packingsOf(channel).length &&
+    copy(channel, MAX_START, () => timer && look(true));
+  if (!storage) {
+    callback(new Uint8Array(0), true);
+    return;
+  }
+  timer = lazy.setInterval(() => look(false), LOOK_EVERY);
 }

@@ -64,9 +64,12 @@ class Classify(unittest.TestCase):
         self.assertIsNone(total_size(response("a", size=100, status=206)))
         self.assertIsNone(total_size(response("a", size=100, status=206, content_range="bytes 0-99/*")))
         self.assertIsNone(total_size(response("a?id=1&bytestart=0&byteend=99", size=100)))
+        self.assertIsNone(total_size(response("a?id=1&bytes=0-1813", size=1814)))
+        self.assertEqual(100, total_size(response("a?id=1&bytes=1814", size=100)), "a parameter with another meaning")
 
     def test_requests_for_pieces_of_a_file_belong_together(self):
         self.assertEqual("https://a.example/v?id=1", address("HTTPS://A.example/v?id=1&range=0-99&rn=1&rbuf=0#t=5"))
+        self.assertEqual("https://a.example/v?id=1", address("https://a.example/v?id=1&bytes=1814-90000"))
         self.assertNotEqual(address(SITE + "v?id=1"), address(SITE + "v?id=2"))
         self.assertNotEqual(address(SITE + "x.m3u8?range=1"), address(SITE + "x.m3u8?range=2"), "two parts of a programme")
 
