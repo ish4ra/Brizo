@@ -16,6 +16,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import time
 
 import check_tools
@@ -182,7 +183,8 @@ WRONG = """
   }
   const isOff = field.disabled;
   const isRight = await ProfileLock.unlock(right);
-  return {answers, isOff, isRight, isLocked: ProfileLock.isLocked, says: words(doc.getElementById("message"))};
+  const says = await until(() => words(doc.getElementById("message")));
+  return {answers, isOff, isRight, isLocked: ProfileLock.isLocked, says};
 """
 
 UNLOCK = """
@@ -307,6 +309,8 @@ def pin_lock(m, shoot):
                [["lock-wrong", tries] for tries in range(FREE_TRIES, 0, -1)] + [["lock-wait", 0]])
         if not FIRST_WAIT - 3 <= wrong["answers"][-1][2] <= FIRST_WAIT or any(answer[2] for answer in wrong["answers"][:-1]):
             problems.append(f"the time to wait: {wrong['answers']}")
+        if not re.search(r"\b0:\d\d\b", wrong["says"]):
+            problems.append(f"the lock window doesn't say how long somebody has to wait: {wrong['says']!r}")
         expect("the right PIN while somebody has to wait", (wrong["isRight"], wrong["isLocked"], wrong["isOff"]), (False, True, True))
         if not wrong["isLocked"]:
             return problems, ""

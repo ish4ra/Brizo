@@ -46,7 +46,7 @@ class Browser:
 
     def wrong(self, pins, _right):
         answers = [["lock-wrong", 4 - i, 0] for i in range(len(pins) - 1)] + [["lock-wait", 0, 30]]
-        return {"answers": answers, "isOff": True, "isRight": False, "isLocked": True, "says": "Too many wrong PINs."}
+        return {"answers": answers, "isOff": True, "isRight": False, "isLocked": True, "says": "Too many wrong PINs: 0:29."}
 
     def unlock(self, _pin):
         return {"isLocked": False, "titles": ["Settings", "Holiday plans", "A link", "New Tab"], "opacity": ["1", "1"],
@@ -82,7 +82,7 @@ class PinLock(unittest.TestCase):
             "lock": [{"isLocked": False}, {"windows": 2}, {"focus": ""}, {"title": "Holiday plans — Brizo"}, {"texts": "Holiday plans"}],
             "try": [{"after": "3, 4 closed"}, {"opacity": ["0", "1", "0"]}, {"front": False}, {"tools": 1}],
             "wrong": [{"answers": wrong[:-1]}, {"answers": [*wrong[:-1], ["lock-wait", 0, 5]]}, {"isRight": True}, {"isLocked": False},
-                      {"isOff": False}],
+                      {"isOff": False}, {"says": ""}, {"says": "Too many wrong PINs."}],
             "unlock": [{"isLocked": True}, {"opacity": ["1", "0"]}, {"keysWork": False}, {"titles": ["Holiday plans"]}, {"titles": ["A link"]}],
             "change_and_remove": [{"answers": [None, None, None, None]}, {"isStillSet": False}, {"isSet": True}, {"isLocked": True},
                                   {"commands": COMMANDS}, {"file": True}, {"settings": SETTINGS}],
