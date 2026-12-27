@@ -1,0 +1,188 @@
+Subject: Show only the boat in the Dock, also after an update
+
+macOS shows an app's icon in the Dock in two ways, and both went wrong in Brizo 0.1.0-beta.2 (D-033).
+
+While an app runs, the Dock and the app switcher show the image that the app has set itself, as it is. From
+macOS 26 on that is the only way to an icon without a plate: the system draws one behind every icon that
+isn't a full square, and Brizo's approved icon is only the sailboat (D-028). So Brizo sets its own icon as
+that image when it starts. macOS keeps it in a view of the Dock tile, and Firefox removes every view from
+the tile when it has no badge and no download to show: soon after the start, and after every download. Now
+it only removes its own view, and Brizo's image comes back. An icon that the user has chosen in the Finder
+stays.
+
+While an app is closed, the Dock draws a stored picture. It belongs to the number of the tile, and the Dock
+does not notice that an update has brought another icon: it would show the old one for ever. A tile with a
+new number gets a new picture. Brizo gives its own tile one, once for each new icon.
+
+While Brizo is closed, macOS 26 still draws its plate. Only an app with a paid Apple certificate could
+change that.
+
+diff --git a/toolkit/xre/MacApplicationDelegate.mm b/toolkit/xre/MacApplicationDelegate.mm
+--- a/toolkit/xre/MacApplicationDelegate.mm
++++ b/toolkit/xre/MacApplicationDelegate.mm
+@@ -139,6 +139,10 @@
+   return *sStartupURLs;
+ }
+ 
++// Brizo: see widget/cocoa/nsMacDockSupport.mm.
++void BrizoShowIcon();
++void BrizoRefreshDockTile();
++
+ // Methods that can be called from non-Objective-C code.
+ 
+ // This is needed, on relaunch, to force the OS to use the "Cocoa Dock API"
+@@ -413,10 +417,18 @@
+ - (void)applicationDidFinishLaunching:(NSNotification*)notification {
+   sHasFinishedLaunching = true;
+   LOG_STARTUP_RUN_LOOP_EVENT("didfinish");
++  if (!gfxPlatform::IsHeadless()) {
++    // Not during the start: the Dock is still busy with it.
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC),
++                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
++                     BrizoRefreshDockTile();
++                   });
++  }
+ }
+ 
+ - (void)applicationWillFinishLaunching:(NSNotification*)notification {
+   LOG_STARTUP_RUN_LOOP_EVENT("willfinish");
++  BrizoShowIcon();
+   // We provide our own full screen menu item, so we don't want the OS providing
+   // one as well.
+   [[NSUserDefaults standardUserDefaults]
+diff --git a/widget/cocoa/nsMacDockSupport.mm b/widget/cocoa/nsMacDockSupport.mm
+--- a/widget/cocoa/nsMacDockSupport.mm
++++ b/widget/cocoa/nsMacDockSupport.mm
+@@ -3,8 +3,10 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #import <Cocoa/Cocoa.h>
++#include <CommonCrypto/CommonDigest.h>
+ #include <CoreFoundation/CoreFoundation.h>
+ #include <signal.h>
++#include <sys/xattr.h>
+ 
+ #include "MOZIconHelper.h"
+ #include "imgLoader.h"
+@@ -21,6 +23,32 @@
+ 
+ NS_IMPL_ISUPPORTS(nsMacDockSupport, nsIMacDockSupport, nsITaskbarProgress)
+ 
++// Brizo: while an app runs, the Dock and the app switcher show the image that it
++// has set itself, as it is: without the plate that macOS 26 puts behind every
++// icon that isn't a full square, and without the Dock's stored picture, which
++// can be the one of an older version (see BrizoRefreshDockTile).
++void BrizoShowIcon() {
++  // An icon that the user has chosen in the Finder stays. It sets the flag
++  // kHasCustomIcon (0x0400) of the app's folder.
++  uint8_t info[32] = {};
++  getxattr(NSBundle.mainBundle.bundlePath.fileSystemRepresentation,
++           XATTR_FINDERINFO_NAME, info, sizeof(info), 0, 0);
++  if (info[8] & 0x04) {
++    return;
++  }
++  NSString* file = [NSBundle.mainBundle
++      pathForImageResource:[NSBundle.mainBundle
++                               objectForInfoDictionaryKey:@"CFBundleIconFile"]];
++  if (!file) {
++    return;
++  }
++  // Always a new object: macOS does nothing for the one that it already has.
++  if (NSImage* icon =
++          [[[NSImage alloc] initWithContentsOfFile:file] autorelease]) {
++    NSApp.applicationIconImage = icon;
++  }
++}
++
+ @interface MOZDockTileView : NSImageView
+ @end
+ 
+@@ -30,8 +58,8 @@
+   self = [super initWithFrame:aFrame];
+   if (self) {
+     self.imageScaling = NSImageScaleAxesIndependently;
+-    self.image = [NSWorkspace.sharedWorkspace
+-        iconForFile:NSBundle.mainBundle.bundlePath];
++    // Brizo: the file's icon has a plate from macOS 26 on.
++    self.image = NSApp.applicationIconImage;
+   }
+   return self;
+ }
+@@ -295,8 +323,13 @@
+       mProgressDockOverlayView.hidden = true;
+     }
+     [NSApp.dockTile display];
+-  } else if (NSApp.dockTile.contentView) {
++  } else if (mDockTileWrapperView &&
++             NSApp.dockTile.contentView == mDockTileWrapperView) {
++    // Brizo: only Firefox's own view. macOS keeps the image of BrizoShowIcon in
++    // a view of the same tile. Firefox removed that one as well, soon after the
++    // start and after every download.
+     NSApp.dockTile.contentView = nil;
++    BrizoShowIcon();
+     [NSApp.dockTile display];
+   }
+ 
+@@ -378,6 +411,62 @@
+ 
+ }  // namespace
+ 
++// Brizo: the Dock stores a drawn picture of every tile under the number of the
++// tile ("GUID"), and does not notice that an update has brought another icon.
++// It then shows the old one for ever, also after `touch` and `killall Dock`.
++// Only a tile with a new number gets a new picture. So Brizo gives its own tile
++// one, and starts the Dock again: once for each new icon, and only if Brizo has
++// a tile. Nothing else in the Dock's settings changes.
++void BrizoRefreshDockTile() {
++  @autoreleasepool {
++    NSBundle* app = NSBundle.mainBundle;
++    NSString* file = [app
++        pathForImageResource:[app
++                                 objectForInfoDictionaryKey:@"CFBundleIconFile"]];
++    NSData* icon = file ? [NSData dataWithContentsOfFile:file] : nil;
++    if (!icon) {
++      return;
++    }
++    uint8_t hash[CC_SHA256_DIGEST_LENGTH];
++    CC_SHA256(icon.bytes, static_cast<CC_LONG>(icon.length), hash);
++    NSString* current = [[NSData dataWithBytes:hash length:sizeof(hash)]
++        base64EncodedStringWithOptions:0];
++    NSUserDefaults* settings = NSUserDefaults.standardUserDefaults;
++    NSString* const key = @"BrizoIconInDock";
++    if ([current isEqual:[settings objectForKey:key]]) {
++      return;
++    }
++    // First of all, so that the Dock can never be started again and again.
++    [settings setObject:current forKey:key];
++    if (![settings synchronize]) {
++      return;
++    }
++
++    NSMutableDictionary* dock =
++        [[[settings persistentDomainForName:kDockDomainName] mutableCopy]
++            autorelease];
++    BOOL changed = NO;
++    for (NSString* list in @[ kDockPersistentAppsKey, @"recent-apps" ]) {
++      if (![dock[list] isKindOfClass:[NSArray class]]) {
++        continue;
++      }
++      NSMutableArray* tiles = [[dock[list] mutableCopy] autorelease];
++      for (NSUInteger i = 0; i < tiles.count; i++) {
++        if ([GetPathForApp(tiles[i]) isEqual:app.bundlePath]) {
++          NSMutableDictionary* tile = [[tiles[i] mutableCopy] autorelease];
++          tile[@"GUID"] = @(arc4random());
++          tiles[i] = tile;
++          changed = YES;
++        }
++      }
++      dock[list] = tiles;
++    }
++    if (changed) {
++      RefreshDock(dock);
++    }
++  }
++}
++
+ nsresult nsMacDockSupport::GetIsAppInDock(bool* aIsInDock) {
+   NS_OBJC_BEGIN_TRY_BLOCK_RETURN;
+ 

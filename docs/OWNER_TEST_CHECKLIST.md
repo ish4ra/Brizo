@@ -11,7 +11,7 @@ completed on a real device.**
 There are two kinds of builds. A **test build** comes from GitHub Actions and never updates itself. A **Beta** comes
 from the project's Releases page and does.
 
-> **You have `0.1.0-beta.1`, and `0.1.0-beta.2` is out?** Don't download it. Start with [section 6](#6-updates-only-a-beta):
+> **You have `0.1.0-beta.2`, and `0.1.0-beta.3` is out?** Don't download it. Start with [section 6](#6-updates-only-a-beta):
 > the update inside the browser is the most important test of this version. Then go on with sections 3 and 7.
 
 ## 1. Download
@@ -117,9 +117,12 @@ Leave the protections of macOS and Windows switched on.
 - [ ] When the next Beta is out, start the older one and choose **Check for Updates**. It finds the new version, loads it
       and offers to restart. After the restart, the About window shows the new version. Bookmarks, settings, open tabs
       and uBlock Origin are still there.
-- [ ] After the update from `0.1.0-beta.1` to `0.1.0-beta.2`: the icon has lost its dark box, Settings has lost the notice
-      about an organization, and the toolbar has the button of the Media Grabber. (macOS keeps old icons for a while. If the
-      box is still there, restart the Mac before you report it.)
+- [ ] After the update to `0.1.0-beta.3`: restart Brizo once more, wait a minute, and choose **Check for Updates** again. It
+      says that Brizo is up to date, and loads nothing. (`0.1.0-beta.2` found itself again after every restart on a Mac.)
+- [ ] Mac: about five seconds after the first start of `0.1.0-beta.3`, the Dock disappears and comes back, once. The dark
+      box is gone from then on, also after Brizo was closed, and the rest of the Dock is as before. It does not happen again
+      at the next start.
+- [ ] Mac: the icon has nothing behind the boat while Brizo runs, also after a download has finished.
 - [ ] Mac: the updated app also starts from **Applications**, without a new warning. macOS may say that Brizo was
       prevented from changing apps, because the project has no Apple certificate. Then allow Brizo under **System
       Settings › Privacy & Security › App Management** and try again. Write down whether that happened, and whether

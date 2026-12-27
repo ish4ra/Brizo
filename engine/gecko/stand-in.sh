@@ -17,9 +17,13 @@ mkdir -p "$STAGED"
 
 # The files that every package of Brizo must have, and the file in which a build of Brizo says what it is
 # and where it looks for updates.
+# The build number has to be the one in the programs, which are Mozilla's here.
 add_brizo() {
+  local number
+  number="$(sed -n 's/^BuildID=\([0-9]*\).*/\1/p' "$1/application.ini")"
+  [ "${#number}" -eq 14 ] || { echo "::error::Mozilla's application.ini has no build number"; exit 1; }
   "$PY" -B "$HERE/own_files.py" copy "$1"
-  cp "$DIST/../build/application.ini" "$1/"
+  sed "s/^BuildID=.*/BuildID=$number/" "$DIST/../build/application.ini" > "$1/application.ini"
 }
 
 case "$PLATFORM" in

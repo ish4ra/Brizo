@@ -186,6 +186,20 @@ def check_updates(info, program, address):
     return problems
 
 
+def check_build(running, program, composed=False):
+    """The number that the running browser has for itself, and the numbers in its files. The update information
+    gets the one in application.ini. If the browser knew an older one, it would take its own version for a new
+    one, and fetch it after every start."""
+    ini = configparser.ConfigParser(interpolation=None)
+    folder = resource_dir(program)
+    ini.read([os.path.join(folder, name) for name in ("application.ini", "platform.ini")], encoding="utf-8")
+    files = {"application.ini": ini.get("App", "BuildID", fallback=None)}
+    if not composed:  # there, platform.ini belongs to Mozilla's programs
+        files["platform.ini"] = ini.get("Build", "BuildID", fallback=None)
+    return [f"the running browser is build {running}, but {name} says {number}"
+            for name, number in files.items() if number != running]
+
+
 def check_settings(actual, wanted, category, themes):
     """Problems with Brizo's default settings in a new profile."""
     problems = []
@@ -705,6 +719,7 @@ READ_IDENTITY = """
       name: Services.appinfo.name,
       vendor: Services.appinfo.vendor,
       version: Services.appinfo.version,
+      build: Services.appinfo.appBuildID,
       short_name: brand.GetStringFromName("brandShortName"),
       full_name: brand.GetStringFromName("brandFullName"),
       about_title: about?.attributes?.find(a => a.name == "title")?.value ?? null,
@@ -880,6 +895,7 @@ def user_session(program, names, options, folders, report):
         else:
             report.judge("user_agent", check_user_agent(info["user_agent"], names), info["user_agent"])
         report.judge("release_build", check_release_build(info), "channel release, no developer commands")
+        report.judge("build_number", check_build(info["build"], program, options.composed), f"{info['build']}, also in the files")
         report.judge("not_managed", check_not_managed(info["policies"]), "no policies, and no notice in Settings")
         if stand_in:
             for name in feature_checks.CHECKS:

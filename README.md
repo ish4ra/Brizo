@@ -28,8 +28,8 @@
 
 ## Download
 
-The first public Beta, [`0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1), came out on
-2026-12-25. The [Releases page](https://github.com/ish4ra/Brizo/releases) always has the newest version.
+The newest public Beta is [`0.1.0-beta.2`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.2) of
+2026-12-26. The [Releases page](https://github.com/ish4ra/Brizo/releases) always has the newest version.
 
 | Your computer | The file to take |
 | --- | --- |
@@ -163,10 +163,10 @@ not mean that anyone has used the build on a real computer.
 
 | Area | Status |
 | --- | --- |
-| Releases | 🟡 [`0.1.0-beta.1`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1) for macOS arm64 and Windows x64, a pre-release. Next: `0.1.0-beta.2` |
-| Tests on real computers | 🟡 M1 Mac: `0.1.0-beta.1` installs, starts and runs. The [checklist](docs/OWNER_TEST_CHECKLIST.md) is not finished. Windows PC: not tested |
+| Releases | 🟡 [`0.1.0-beta.2`](https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.2) for macOS arm64 and Windows x64, a pre-release. Next: `0.1.0-beta.3` |
+| Tests on real computers | 🟡 M1 Mac: `0.1.0-beta.1` installs and runs, and updated itself to `0.1.0-beta.2`. The [checklist](docs/OWNER_TEST_CHECKLIST.md) is not finished. Windows PC: not tested |
 | Browser engine | ✅ Gecko, tracking Firefox Release ([D-020](docs/DECISIONS.md)). Now Firefox 161.0.1; [162 waits for newer Macs at GitHub](docs/DEVELOPMENT_STATE.md#upstream-version) |
-| Signed updates inside the browser | 🟡 In the Beta, CI-verified ([D-026](docs/DECISIONS.md)). The first update on a real computer is the one to `0.1.0-beta.2` |
+| Signed updates inside the browser | 🟡 Work on a real Mac ([D-026](docs/DECISIONS.md)). On macOS, `0.1.0-beta.2` offers itself again after every restart; `0.1.0-beta.3` repairs that ([D-032](docs/DECISIONS.md)). Not tried on a real Windows PC |
 | Dark and light ocean-blue themes | ✅ In the Beta ([D-025](docs/DECISIONS.md)) |
 | uBlock Origin and strict protection | ✅ In the Beta, CI-verified |
 | Media Grabber (Phase 6) | 🟡 Part of `0.1.0-beta.2` ([D-029](docs/DECISIONS.md)). Tried with [real streams](features/media-grabber/README.md#test-matrix) on GitHub's Linux, macOS and Windows. Not yet used by a person on a Mac or on Windows |

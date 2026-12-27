@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import unittest
 import unittest.mock
+import urllib.request
 
 import mock_firefox as mock
 import brand
@@ -89,6 +90,16 @@ done("applied" if pid == "-1" else "succeeded")
 '''
 # Only the folder layouts of the two systems matter here; no program of theirs is needed.
 MAC, WINDOWS = "macos-arm64", "windows-x64"
+NAMES = brand.load()
+BUILD, OLDER_BUILD = "20261226081554", "20261225142825"
+
+
+def a_browser(program, texts, _work):
+    """In the place of ask(), which starts the browser. Like the real one, it knows only the number in its program."""
+    with open(program, "rb") as f:
+        [build] = updates.build_numbers(f.read())
+    offers = [updates.read_manifest(text)["buildID"] for text in texts]
+    return [{"build": build, "read": [offer], "wants": offer if offer > build else None} for offer in offers]
 
 
 @unittest.skipIf(os.name == "nt", "the stand-in updaters need a Unix shell line")
@@ -101,8 +112,9 @@ class Prove(unittest.TestCase):
         self.signed = os.path.join(self.folder, "signed.mar")
 
     platform = MAC
+    browser = staticmethod(a_browser)
 
-    def app(self, name, bad=None, text="new"):
+    def app(self, name, bad=None, text="new", build=None):
         root, mac = os.path.join(self.folder, name), self.platform == MAC
         resources = "Contents/Resources/" if mac else ""
         files = {resources + "platform.ini": f"[Build]\n; {text}\n", resources + "dependentlibs.list": "xul\n",
@@ -110,16 +122,20 @@ class Prove(unittest.TestCase):
                  "Contents/Info.plist" if mac else "xul.dll": text}
         for path, content in files.items():
             mock.write(root, path, content)
+        mock.write(root, updates.INSIDE[self.platform]["program"].format(**NAMES),
+                   b"program\0" + (build or (BUILD if text == "new" else OLDER_BUILD)).encode() + b"\0")
         program = updates.INSIDE[self.platform]["updater"]
         mock.write(root, program, UPDATER.format(gecko=mock.GECKO, certificate=self.trusted, bad=bad))
         os.chmod(os.path.join(root, *program.split("/")), 0o755)
         return root
 
-    def sign(self, app):
+    def sign(self, app, build=BUILD):
         file = updates.pack(app, "brizo-beta", "161.0.1.0.1.0.1")
         mar.write(self.signed, mar.sign(file, self.key, self.trusted))
         for name, wrong in updates.never_acceptable(file, self.key, self.trusted).items():
             mar.write(os.path.join(self.folder, f"must-be-refused-{name}.mar"), wrong)
+        text = updates.manifest(mar.read(self.signed), 1, NAMES, updates.settings(NAMES, "beta", self.platform), build)
+        mock.write(self.folder, self.platform + ".xml", text)
 
     def prove(self, *apps, options=()):
         out, err = io.StringIO(), io.StringIO()
@@ -140,7 +156,8 @@ class Prove(unittest.TestCase):
         self.checked = []
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 unittest.mock.patch.object(prove_update.subprocess, "run", run), \
-                unittest.mock.patch.object(prove_update.mar, "throwaway_key", stranger):
+                unittest.mock.patch.object(prove_update.mar, "throwaway_key", stranger), \
+                unittest.mock.patch.object(prove_update, "ask", self.browser):
             status = prove_update.main([*options, apps[0], self.signed, self.platform, *apps[1:]])
         return status, out.getvalue(), err.getvalue()
 
@@ -154,7 +171,7 @@ class Prove(unittest.TestCase):
         self.assertEqual((status, problem), (0, ""))
         self.assertEqual(text.count("refused, nothing changed"), 5)
         for part in ("without a signature (error 19)", "somebody else's signature (error 19)", "changed after signing (error 19)",
-                     "another channel (error 22)", "older than the browser (error 23)", "accepted: the signed", "seal"):
+                     "another channel (error 22)", "older than the browser (error 23)", "accepted: the signed", "seal", "finds nothing newer"):
             self.assertIn(part, text)
         self.assertEqual(prove_update.tree(app), before)  # it works on copies
         self.assertEqual(len(self.checked), 1)
@@ -190,6 +207,59 @@ class Prove(unittest.TestCase):
             status, _, text = self.prove(app)
             self.assertEqual(status, 1, bad)
             self.assertIn(problem, text)
+
+    def test_no_update_is_left_after_the_update(self):
+        """0.1.0-beta.2 for the Mac: the manifest had the number of application.ini, and the programs an older one.
+        Every start fetched the same version again."""
+        for platform, name in ((MAC, "Brizo.app"), (WINDOWS, "brizo")):
+            self.platform = platform
+            app, older = self.app(name, build="20261226075707"), self.app("older/" + name, text="old")
+            self.sign(app, build="20261226081554")
+            status, text, problem = self.prove(app, older)
+            self.assertEqual(status, 1)
+            self.assertIn("accepted by the release that people have now", text)  # the updater itself did its work
+            self.assertIn("the app takes its own version for a new one, and would fetch it after every start", problem)
+            self.sign(app, build="20261226075707")
+            status, text, problem = self.prove(app, older)
+            self.assertEqual((status, problem), (0, ""))
+            self.assertIn("the release that people have now wants this update", text)
+            self.assertIn("finds nothing newer", text)
+
+    def test_a_browser_that_would_never_update_again(self):
+        def deaf(*args):
+            return [{**answer, "wants": None} for answer in a_browser(*args)]
+
+        def lost(*args):
+            return [{**answer, "read": []} for answer in a_browser(*args)]
+
+        def other(*args):
+            return [{**answer, "build": BUILD[:-1] + "9"} for answer in a_browser(*args)]
+        app = self.app("Brizo.app")
+        self.sign(app)
+        for browser, reason in ((deaf, "does not compare as updates.offered"), (lost, "but the browser says"),
+                                (other, "but the browser says")):
+            self.browser = browser
+            status, _, problem = self.prove(app)
+            self.assertEqual((status, reason in problem), (1, True), problem)
+
+    def test_an_update_that_nobody_would_get(self):
+        app, older = self.app("Brizo.app"), self.app("older.app", text="old", build="20270101000000")
+        self.sign(app)
+        status, _, problem = self.prove(app, older)
+        self.assertEqual((status, "does not want this update" in problem), (1, True), problem)
+
+    def test_the_web_server_gives_exactly_the_manifest(self):
+        texts = ["<updates>one</updates>\n", "<updates>zwei \u00fc</updates>\n"]
+        with prove_update.served(texts) as addresses:
+            for text, address in zip(texts, addresses):
+                self.assertTrue(address.startswith("http://127.0.0.1:"))
+                with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(address, timeout=10) as answer:
+                    self.assertEqual(answer.read().decode(), text)
+
+    def test_the_question_uses_the_browsers_own_code(self):
+        for part in ("checker.checkForUpdates(", "service.selectUpdate(answer.updates)", "Services.appinfo.appBuildID"):
+            self.assertIn(part, prove_update.ASK)
+        self.assertNotIn("downloadUpdate", prove_update.ASK)
 
     def test_a_broken_seal_is_noticed(self):
         self.seal = 1

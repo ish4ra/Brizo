@@ -151,6 +151,25 @@ def version_block(**strings):
     return data
 
 
+class BuildNumber(unittest.TestCase):
+    """What the running browser says, against its files. The numbers are those of 0.1.0-beta.2 for the Mac."""
+
+    def test_one_number_everywhere(self):
+        with tempfile.TemporaryDirectory() as root:
+            program = os.path.join(root, "brizo")
+            for app, platform, running, composed, count in (
+                    ("20261226075707", "20261226075707", "20261226075707", False, 0),
+                    ("20261226081554", "20261226075624", "20261226075707", False, 2),
+                    ("20261226075707", "20261226075624", "20261226075707", False, 1),
+                    ("20261226075707", "20261130185826", "20261226075707", True, 0),
+                    ("20261226081554", "20261130185826", "20261226075707", True, 1)):
+                mock.write(root, "application.ini", f"[App]\nBuildID={app}\n")
+                mock.write(root, "platform.ini", f"[Build]\nBuildID={platform}\n")
+                self.assertEqual(len(smoke.check_build(running, program, composed)), count, (app, platform, running))
+            os.remove(os.path.join(root, "application.ini"))
+            self.assertEqual(len(smoke.check_build("20261226075707", program, True)), 1)
+
+
 class PackageFiles(unittest.TestCase):
     INI = f"[App]\nVendor=Brizo\nName=Brizo\nRemotingName=brizo\nVersion={NAMES['FIREFOX_VERSION']}\n"
 

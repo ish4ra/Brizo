@@ -4,7 +4,25 @@ All notable changes are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The versions so far are Betas for testing.
 The [Releases page](https://github.com/ish4ra/Brizo/releases) shows which one is the newest.
 
-## 0.1.0-beta.2
+## 0.1.0-beta.3
+
+Repairs the two faults that the first update inside the browser showed on a Mac. It builds on Firefox 161.0.1 as well.
+
+### Fixed
+- macOS: after the update to `0.1.0-beta.2`, Brizo found the same version again after every restart, and loaded it again.
+  Now it says that it is up to date (D-032).
+- macOS: the Dock kept the icon with the dark box of `0.1.0-beta.1`, also after the update and a restart of the Dock. Now
+  Brizo cares for its own tile: five seconds after the first start, the Dock starts again once and has the new icon (D-033).
+- macOS: while Brizo runs, the Dock really shows only the sailboat. The plate of macOS 26 came back soon after the start,
+  because Firefox's code removed Brizo's own image (D-033). While Brizo is closed, macOS 26 and newer still draw their plate.
+
+### Development
+- The whole build has one build number. Signing refuses an app with two, the smoke test asks the running browser for its
+  number, and the proof of an update ends with the question whether an update is left.
+- Before a Beta is published, `dock_check.py` looks at the Dock of a real Mac after the update.
+- The tests of the icons look at every single pixel outside the sailboat: all of them are completely transparent.
+
+## [0.1.0-beta.2] - 2026-12-26
 
 The second Beta, and the first one that arrives as an update inside the browser. Like the first, it builds on
 Firefox 161.0.1.
@@ -177,4 +195,5 @@ The first public Beta, for macOS on Apple silicon and Windows x64, built on Fire
 - Locally generated brand-style badges (no third-party badge service).
 - Lightweight validation workflow for docs and assets.
 
+[0.1.0-beta.2]: https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/ish4ra/Brizo/releases/tag/v0.1.0-beta.1

@@ -187,7 +187,7 @@ class StandIn(Steps):
 
     def setUp(self):
         super().setUp()
-        for name, text in {"build/application.ini": "Name=Brizo", "dist/bin/updater.exe": "Brizo's", "dist/bin/update-settings.ini": "brizo-beta",
+        for name, text in {"build/application.ini": "Name=Brizo\nBuildID=20261226081554\n", "dist/bin/updater.exe": "Brizo's", "dist/bin/update-settings.ini": "brizo-beta",
                            "dist/bin/updater.app/Contents/MacOS/org.mozilla.updater": "MACHO, Brizo's"}.items():
             mock.write(self.root, name, text)
 
@@ -195,7 +195,7 @@ class StandIn(Steps):
         updater = "MacOS/updater.app/Contents/"
         for name, text in {"MacOS/firefox": "MACHO", "Info.plist": "x", "CodeResources": "ticket", "embedded.provisionprofile": "x",
                            "_CodeSignature/CodeResources": "x", updater + "MacOS/org.mozilla.updater": "MACHO, Mozilla's",
-                           updater + "only-in-mozillas": "x", "Resources/application.ini": "Name=Firefox"}.items():
+                           updater + "only-in-mozillas": "x", "Resources/application.ini": "Name=Firefox\nBuildID=20261130185826\n"}.items():
             mock.write(self.root, "image/Firefox.app/Contents/" + name, text)
         mock.write(self.root, "official/firefox.dmg", self.path("image"))
         code, text = self.run_script("stand-in.sh", "macos-arm64", self.path("official"), self.path("dist"), self.path("package.log"))
@@ -205,13 +205,15 @@ class StandIn(Steps):
         self.assertEqual(sorted(os.listdir(os.path.join(app, "MacOS"))), ["brizo", "updater.app"])
         self.assertEqual(self.read(app, "MacOS/updater.app/Contents/MacOS/org.mozilla.updater"), "MACHO, Brizo's")
         self.assertFalse(os.path.exists(os.path.join(app, updater + "only-in-mozillas")))
-        self.assertEqual(self.read(app, "Resources/application.ini"), "Name=Brizo")
+        # The programs are Mozilla's, and a browser knows only the number in its programs.
+        self.assertEqual(self.read(app, "Resources/application.ini"), "Name=Brizo\nBuildID=20261130185826\n")
         self.assertEqual(own_files.problems_in(os.path.join(app, "Resources")), [])
         self.assertIn("-replace CFBundleIdentifier -string io.github.ish4ra.brizo", self.read("log"))
 
     def test_windows(self):
-        for name in ("firefox.exe", "updater.exe", "update-settings.ini", "application.ini"):
+        for name in ("firefox.exe", "updater.exe", "update-settings.ini"):
             mock.write(self.root, "setup/core/" + name, "Mozilla's")
+        mock.write(self.root, "setup/core/application.ini", "Name=Firefox\r\nBuildID=20261130185826\r\n")
         os.makedirs(self.path("official"))
         subprocess.run(["tar", "-cf", self.path("official/firefox-setup.exe"), "-C", self.path("setup"), "."], check=True)
         code, text = self.run_script("stand-in.sh", "windows-x64", self.path("official"), self.path("dist"), self.path("package.log"))
@@ -219,7 +221,7 @@ class StandIn(Steps):
         self.assertEqual(sorted(os.listdir(self.path("dist/brizo"))),
                          ["application.ini", "brizo.exe", "distribution", "media-grabber", "update-settings.ini", "updater.exe"])
         self.assertEqual([self.read("dist/brizo", name) for name in ("application.ini", "update-settings.ini", "updater.exe")],
-                         ["Name=Brizo", "brizo-beta", "Brizo's"])
+                         ["Name=Brizo\nBuildID=20261130185826\n", "brizo-beta", "Brizo's"])
         self.assertEqual(own_files.problems_in(self.path("dist/brizo")), [])
         self.assertTrue(os.path.isfile(self.path("dist", NAMES["MACH_PACKAGE_WINDOWS"])))
         self.assertIn(f"Created package: {self.path('dist')}/{NAMES['MACH_PACKAGE_WINDOWS']}", self.read("package.log"))

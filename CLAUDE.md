@@ -121,6 +121,7 @@ Usage limits can end a session at any moment. Therefore:
 | `engine/gecko/` | Gecko build pipeline: `brand.json` (all names), `VERSION` (Firefox pin), icons and pictures, theme, patches, default settings, updates, smoke test, gate. `update/` holds public certificates only: the private keys belong to the owner (D-026) |
 | `engine/gecko/additions/` | Brizo's own parts of the browser, in JavaScript: Media Grabber, Chrome extension bridge, Settings pages. Tests compare the rules of both features with their Python versions, so change both sides together. `own_files.py` lists the files that every package must have, `feature_checks.py` tries the features in the running browser |
 | `engine/gecko/compose.sh` | A real, running Brizo in minutes, without a compile (D-031). Use it to look at every change of the interface before a build |
+| `engine/gecko/dock_check.py` | Looks at the Dock of a real Mac after an update, before a Beta is published (D-033). The values inside the app can all be right while the screen is wrong |
 | `features/crx-bridge/` | Phase 5: checks and converts Chrome extension packages. Command line tool and reference for the page `about:chrome-extensions` (D-030) |
 | `features/media-grabber/` | Phase 6: finds and saves media without DRM. The browser starts it for streams (D-029) |
 | `branding-private/` | **Git-ignored.** Private logo master + exports |

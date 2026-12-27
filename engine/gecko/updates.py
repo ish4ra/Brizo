@@ -58,9 +58,11 @@ _MAC_UPDATER = "Contents/MacOS/updater.app/Contents/"
 INSIDE = {
     "macos-arm64": {"application": "Contents/Resources/application.ini",
                     "updater": _MAC_UPDATER + "MacOS/org.mozilla.updater",
-                    "channels": _MAC_UPDATER + "Frameworks/UpdateSettings.framework/UpdateSettings"},
+                    "channels": _MAC_UPDATER + "Frameworks/UpdateSettings.framework/UpdateSettings",
+                    "program": "Contents/MacOS/{BINARY_NAME}", "library": "Contents/MacOS/XUL"},
     "windows-x64": {"application": "application.ini", "updater": "updater.exe",
-                    "channels": "update-settings.ini"},
+                    "channels": "update-settings.ini",
+                    "program": "{WINDOWS_EXE}", "library": "xul.dll"},
 }
 
 
@@ -224,10 +226,25 @@ def ini(text):
     return found
 
 
+def build_numbers(program):
+    """The build numbers that are compiled into a program. A running browser knows no other: it never reads
+    application.ini, whose content became a part of the program when that was compiled."""
+    return sorted({number.decode() for number in re.findall(rb"(?<!\d)(20\d{12})\0", program)})
+
+
+def offered(text, firefox, build):
+    """Would a browser with this version of Firefox and this build number take what the manifest describes?
+    The same rule as updateIsAtLeastAsOldAs in Firefox's UpdateService.sys.mjs, with Brizo's change to it."""
+    def number(version):
+        return [int(part) for part in version.split(".")] + [0] * (3 - version.count("."))
+    update = read_manifest(text)
+    return (number(update["appVersion"]), update["buildID"]) > (number(firefox), build)
+
+
 def inspect(file, values, wanted, platform, trusted=()):
     """Refuse an update file that belongs to something else, or that would strand its users: the
-    browser inside must itself be able to take the next update of the same channel. Returns the
-    build number, which comes from the browser inside and from nowhere else."""
+    browser inside must itself be able to take the next update of the same channel, and must know that
+    it is this version. Returns the build number, which comes from the browser inside and from nowhere else."""
     problems = []
 
     def expect(what, found, right):
@@ -244,6 +261,11 @@ def inspect(file, values, wanted, platform, trusted=()):
     build = app.get("App.BuildID", "")
     if not re.fullmatch(r"\d{14}", build):
         problems.append(f"{build!r} is not a build number")
+    for name in ("program", "library"):
+        name = INSIDE[platform][name].format(**values)
+        if build not in (numbers := build_numbers(lzma.decompress(file.content(name)))):
+            problems.append(f"{name} is build {' or '.join(numbers) or 'unknown'}, but application.ini says {build}: "
+                            "after the update, the browser would find the same update again and again")
     for path in dict.fromkeys(trusted):
         with open(path, "rb") as f:
             if f.read() not in updater:

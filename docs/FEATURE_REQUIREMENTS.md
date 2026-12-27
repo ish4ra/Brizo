@@ -124,6 +124,6 @@ security protections are **never** reduced to save resources.
 | UX-11 | Split-screen browsing | P2 | Gecko (split view, on by default in Firefox 161.0) |
 | UX-12 | Advanced download manager | P1 | In progress (see section C) |
 | UX-13 | Optional userscript manager | P2 | Available through add-ons; built-in is Planned |
-| UX-14 | Secure, signed automatic updates | P0 | In the browser for macOS arm64 and Windows x64: Firefox's updater with Brizo's own keys, channels and address ([D-026](DECISIONS.md)). The first update that people get is the one to `0.1.0-beta.2`. **Test builds do not update themselves** |
+| UX-14 | Secure, signed automatic updates | P0 | In the browser for macOS arm64 and Windows x64: Firefox's updater with Brizo's own keys, channels and address ([D-026](DECISIONS.md)). A real M1 Mac updated itself to `0.1.0-beta.2` on 2026-12-26. **Test builds do not update themselves** |
 
 New features must be justified against the lightweight philosophy.

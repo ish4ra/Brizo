@@ -4,6 +4,12 @@
 ac_add_options --enable-application=browser
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-brizo
 
+# One build number for the whole build, decided when this file is written. Otherwise Firefox takes the
+# time whenever it makes the number, and on a Mac `mach build` makes it again at its end: 0.1.0-beta.2
+# had 20261226075707 in its programs and 20261226081554 in application.ini. The update information named
+# the second one, so the browser took its own version for a new one, again and again.
+mk_add_options "export MOZ_BUILD_DATE=@BUILD_DATE@"
+
 # Identity. Official Mozilla branding is never used, as Mozilla's trademark policy requires.
 ac_add_options --with-branding=@BRANDING_DIR@
 ac_add_options --with-app-name=@BINARY_NAME@
