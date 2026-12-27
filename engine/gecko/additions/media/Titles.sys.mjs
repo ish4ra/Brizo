@@ -13,13 +13,16 @@ const MAX_SLOGAN = 3; // words
 
 const USUAL_NAME =
   /^(?:(?:audio|clip|default|dash|download|embed|file|film|hls|index|init|main|manifest|master|media|movie|mp4|output|play|player|playlist|reels?|sound|source|story|stream|track|video)|\d+[kp]|[\W\d_])*$/i;
-const CODE = /^(?:\d{6,}|(?=\S*\d)(?=\S*[a-z])\S{8,}|\S{25,})$/i;
+const CODE =
+  /^(?:\d{6,}|(?=\S*\d)(?=\S*[a-f])[\da-f]{6,}|(?=\S*\d)(?=\S*[a-z])\S{8,}|\S{25,})$/i;
+const LONG_NUMBER = /(?<!\d)\d{9,}(?!\d)/; // the time or the number of an upload
 const FORMAT =
   /^(?:\d{3,4}p\d*|\d+x\d+p?|\d+(?:fps|k|kbps)|av1|avc\d?|dash|fhd|fmp4|h26[45]|hd|hevc|high|hls|hq|index|low|lq|m3u8|m4v|manifest|master|medium|mobile|mov|mp4|mpd|ogv|playlist|sd|uhd|vp\d+|webm)$/i;
 // The same at the end of a name, where other words can belong to the title
 const QUALITY =
   /(?:[ _-]+(?:\d{3,4}p\d*|\d{3,4}x\d{3,4}|[hx]\.?26[45]|\d+fps))+$/i;
 const SEPARATOR = /(\s+[-\u2013\u2014|\u00b7\u2022/:]\s+)/;
+const LOOSE_END = /[\s\-\u2013\u2014|\u00b7\u2022/:,(]+$/;
 
 const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
@@ -31,7 +34,9 @@ function shorten(text) {
   }
   const start = clean.slice(0, MAX_TITLE + 1);
   const end = start.lastIndexOf(" ");
-  return start.slice(0, end > MAX_TITLE / 2 ? end : MAX_TITLE).trim();
+  return start
+    .slice(0, end > MAX_TITLE / 2 ? end : MAX_TITLE)
+    .replace(LOOSE_END, "");
 }
 
 // --- Files -------------------------------------------------------------------
@@ -65,6 +70,7 @@ export function titleFrom(name) {
   const codes = words.filter(word => CODE.test(word)).length;
   return text.length < MIN_LETTERS ||
     isUsualName(text) ||
+    LONG_NUMBER.test(text) ||
     codes * 3 > words.length
     ? ""
     : shorten(text);
@@ -100,7 +106,12 @@ export function cleanTitle(title, host) {
   if (name && isSite(site, host)) {
     return shorten(name);
   }
-  return isSite(rest, host) || isUsualName(rest) ? "" : shorten(rest);
+  // "Vimeo Video Player"
+  const [, first, others = ""] = rest.match(/^(\S+)\s*(.*)$/) ?? [];
+  const isOnlySite = !!first && isSite(first, host) && isUsualName(others);
+  return isOnlySite || isSite(rest, host) || isUsualName(rest)
+    ? ""
+    : shorten(rest);
 }
 
 /**

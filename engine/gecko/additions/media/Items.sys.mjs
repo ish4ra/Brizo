@@ -37,6 +37,7 @@ const MIN_DURATION = 1; // seconds
 const MIN_SILENT = 3; // seconds, for a file without sound that nothing plays
 const SMALL_SOUND = 64 * 1024; // bytes: pages have little sounds for messages
 const SMALL_FILE = 100 * 1024;
+const TINY_FILE = 10 * 1024;
 const SMALL_IMAGE = 4 * 1024;
 const MAX_PLAYED = 1080; // the best height of films for every player
 const MIN_MORE = 3; // items: it isn't worth it to put away less
@@ -182,6 +183,22 @@ function itemOfStream(stream) {
 }
 
 // --- Files ------------------------------------------------------------------
+
+/**
+ * Pages with many players load the same pictures and the same sound again and
+ * again, each time from another address. Only the latest copy is of use.
+ */
+function withoutCopies(files) {
+  const groups = Map.groupBy(files, ({ assets, name, size, id }) =>
+    size >= SMALL_FILE && name && !assets.size ? `${size} ${name}` : id
+  );
+  return [...groups.values()].flatMap(copies => {
+    const known = copies.filter(({ info }) => info?.kinds.length == 1);
+    return known.length
+      ? known.reduce((a, b) => (b.seen > a.seen ? b : a))
+      : copies;
+  });
+}
 
 /** Files with the same pictures in several qualities. */
 function groupPictures(files) {
@@ -533,11 +550,14 @@ function isNoise({ kind, duration, element, streams }) {
   if (kind == "audio") {
     return duration > 0 && duration < MIN_DURATION;
   }
+  const isShort = duration > 0 && duration < MIN_SILENT;
   return (
     !element &&
-    duration > 0 &&
-    duration < MIN_SILENT &&
-    streams.every(stream => hasOnly(stream, "video"))
+    streams.every(
+      stream =>
+        (isShort && hasOnly(stream, "video")) ||
+        (stream.kind == "video" && !stream.info && stream.size < TINY_FILE)
+    )
   );
 }
 
@@ -555,7 +575,7 @@ export function itemsOf({ streams, elements = [], protectedBy = null }) {
   let items = media
     .filter(({ kind }) => isManifest(kind))
     .map(stream => itemOfStream(stream));
-  const files = media.filter(({ kind }) => !isManifest(kind));
+  const files = withoutCopies(media.filter(({ kind }) => !isManifest(kind)));
   const groups = groupPictures(files.filter(file => hasOnly(file, "video")));
   const sounds = files.filter(file => hasOnly(file, "audio"));
   const paired = new Set();

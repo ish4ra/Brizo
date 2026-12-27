@@ -169,6 +169,7 @@ const framesOf = tab =>
     .filter(Boolean);
 
 const hostOf = ({ documentURI }) => attempt(() => documentURI.displayHost, "");
+const siteOf = window => attempt(() => window.documentPrincipal.baseDomain, "");
 
 /** The part of the Media Grabber that runs in a frame, or null. */
 const actorOf = frame => attempt(() => frame.getActor("MediaPage"), null);
@@ -258,11 +259,18 @@ export const MediaDetector = {
       element?.isPlaying &&
       !tab.usePrivateBrowsing &&
       attempt(() => tab.mediaController.getMetadata().title, "");
-    return (
-      (told && told != page.documentTitle && cleanTitle(told, hostOf(page))) ||
-      (element && titleOfFrame(element.frame)) ||
-      titleOfFrame(page)
-    );
+    if (told && told != page.documentTitle) {
+      const title = cleanTitle(told, hostOf(page));
+      if (title) {
+        return title;
+      }
+    }
+    // The player of another website knows more about its video than the page.
+    const frames = [page, element?.frame ?? page];
+    if (siteOf(frames[0]) != siteOf(frames[1])) {
+      frames.reverse();
+    }
+    return titleOfFrame(frames[0]) || titleOfFrame(frames[1]);
   },
 
   /** The page in a tab has another address, or another title. */

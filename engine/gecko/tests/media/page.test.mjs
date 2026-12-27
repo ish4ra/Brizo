@@ -28,7 +28,7 @@ test("titles from the names of files", () => {
     "Interview Part 2.mp3": "Interview Part 2",
     // Only machines understand these.
     "AQMk3Jx8hY_2fLQ9.mp4": "", "10000000_123456789012345_n.mp4": "", "2f4a9b21-77aa-4a90-b1b2-9f2f1f2aa0f1.mp4": "",
-    "index.m3u8": "", "720p.mp4": "", "video1.mp4": "", "sound.mp3": "", "a.mp4": "", "": "",
+    "c51aa9.mp4": "", "muted_mp4_big_size_1567763337_muted_big.mp4": "", "index.m3u8": "", "720p.mp4": "", "video1.mp4": "", "sound.mp3": "", "a.mp4": "", "": "",
   };
   for (const [name, title] of Object.entries(names)) {
     assert.equal(titleFrom(name), title, name);
@@ -53,6 +53,7 @@ const PAGES = [
   ["https://www.tiktok.com/@some.sailor/video/6742501081818877190", "Sailor TikTok: Watch this knot 😱 | TikTok", [], null, "Sailor TikTok: Watch this knot 😱"],
   ["https://player.vimeo.com/video/22439234", "The Harbour on Vimeo", [], null, "The Harbour"],
   ["https://www.dailymotion.com/video/x5kesuj", "Review – Boats, Knots, etc. - video Dailymotion", ["Review – Boats, Knots, etc."], null, "Review – Boats, Knots, etc."],
+  ["https://geo.dailymotion.com/player/x.html?video=x5kesuj", "Dailymotion Video Player", [], null, ""],
   ["https://soundcloud.com/some-band/the-tide", "Stream The Tide by Some Band | Listen online for free on SoundCloud", ["The Tide"], null, "The Tide"],
   ["https://soundcloud.com/some-band/the-tide", "Another Song by Some Band", ["The Tide"], { address: "https://soundcloud.com/some-band/the-tide", title: "The Tide" }, "Another Song by Some Band"],
   ["https://www.cnn.com/a-story", "CNN - The title of a longer story", [], null, "The title of a longer story"],
@@ -73,6 +74,9 @@ test("a long title ends with a whole word", () => {
   const title = "word ".repeat(60).trim();
   const short = titleOfPage({ address: "https://example.com/", host: "example.com", title });
   assert.ok(short.length <= 120 && short.endsWith("word"), short);
+  const name = `The creators talk about it ${"again and ".repeat(8)}again.`;
+  const cut = titleOfPage({ address: "https://example.com/", host: "example.com", title: `${name} – @the_name_of_somebody on Example` });
+  assert.equal(cut, name);
 });
 
 // --- Files -----------------------------------------------------------------------------------------------------
@@ -298,6 +302,24 @@ test("a player that nobody can look into", () => {
   assert.equal(choicesOf(item), "1080 720 sound"); // More than 1080p would not play everywhere.
   assert.ok(item.choices.every(({ sources }) => !sources.length));
   assert.deepEqual(page.items({ duration: 0.4 }), []); // too short for a video
+});
+
+test("the same film in several places of a page", () => {
+  const page = new Page();
+  for (let i = 0; i < 6; i++) {
+    page.piece(`https://a.example/${i}/v8.mp4?x`, i == 3 ? undefined : info(["video"], 29.8, 768, 432), 2633472);
+    page.piece(`https://a.example/${i}/a0.mp4?x`, i == 4 ? undefined : info(["audio"], 29.82), 239587);
+  }
+  const items = page.items({ isPlaying: true, duration: 29.82, width: 768, height: 432 });
+  assert.deepEqual(items.map(choicesOf), ["432 sound"]);
+  assert.match(items[0].streams[0].url, /example\/5\/v8/);
+});
+
+test("tiny files that only look like videos", () => {
+  const page = new Page();
+  page.file("https://a.example/a/?id=1", null, 1372);
+  page.file("https://a.example/b/?id=2", null, 72490);
+  assert.deepEqual(page.items().map(({ streams }) => streams[0].size), [72490]);
 });
 
 test("clicks and beeps", () => {
