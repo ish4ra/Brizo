@@ -27,7 +27,7 @@ import smoke_test
 NAMES = brand.load()
 ICONS = generate_icons.build()
 SIGN = "chrome://global/skin/icons/highlights.svg"
-LINKS = [NAMES[key] for key in ("PATREON_URL", "KOFI_URL", "GITHUB_SPONSORS_URL")]
+LINKS = [NAMES[key] for key in ("REPOSITORY_URL", "GITHUB_SPONSORS_URL", "PATREON_URL", "KOFI_URL")]
 MEDIA = [{"address": "sound.wav", "details": "Sound 16 KB", "choices": [], "chosen": [], "buttons": ["Save"]},
          {"address": "film/master.m3u8", "details": "Video stream (HLS)", "chosen": ["video-3", ""], "buttons": ["Save"],
           "choices": ["1080p", "720p", "Sound only", "English", "French (Canada)"]},

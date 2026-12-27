@@ -167,7 +167,10 @@ class Overlay(unittest.TestCase):
         self.assertIn('href="browser/additions.ftl"', page)
         support = self.text("browser/components/additions/content/support.mjs")
         self.assertEqual(re.findall(r'href: "(.*?)"', support), [
-            "https://www.patreon.com/c/ish4ra", "https://ko-fi.com/ish4ra", "https://github.com/sponsors/ish4ra"])
+            "https://github.com/ish4ra/Brizo", "https://github.com/sponsors/ish4ra", "https://www.patreon.com/c/ish4ra", "https://ko-fi.com/ish4ra"])
+        for sign in re.findall(r'icon: "(.*?)"', support):
+            icon = self.text(f"browser/components/additions/content/icons/{sign}.svg")
+            self.assertIn('viewBox="0 0 24 24"', icon)  # drawn for the size that the page shows
 
     def test_chrome_extensions(self):
         ab.apply(self.tree)

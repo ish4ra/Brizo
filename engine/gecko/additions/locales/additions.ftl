@@ -10,23 +10,25 @@ pane-support-title = Support { -brand-short-name }
 support-header =
     .heading = Support { -brand-short-name }
 
-donate-intro = { -brand-short-name } is free and open source. If you like it, you can support its development.
-donate-voluntary = Support is voluntary. There are no paid features, and { -brand-short-name } never asks for money in a pop-up.
+support-thanks = Thank you for using { -brand-short-name }
+support-voluntary = { -brand-short-name } is free and open source. It has no paid features, and no pop-ups that ask for money. If you like it, there are four ways to help.
 
-donate-links =
-    .label = Ways to support
+support-github-star = Star { -brand-short-name } on GitHub
+support-github-star-details = Free for you, and a great help: stars make it easier for others to find the project.
+support-open-github = Open GitHub
 
-donate-patreon =
-    .label = Patreon
-    .description = Support { -brand-short-name } every month
-
-donate-kofi =
-    .label = Ko-fi
-    .description = Buy the developer a coffee
-
-donate-github =
-    .label = GitHub Sponsors
-    .description = Sponsor with your GitHub account
+support-funds =
+    .label = Fund the development
+    .description = Once or every month, whatever suits you.
+support-github-sponsors = GitHub Sponsors
+support-github-sponsors-details = Sponsor the project with your GitHub account.
+support-open-sponsors = Sponsor
+support-patreon = Patreon
+support-patreon-details = Support { -brand-short-name } every month as a patron.
+support-open-patreon = Join
+support-kofi = Ko-fi
+support-kofi-details = Buy the developer a coffee, whenever you like.
+support-open-kofi = Buy a coffee
 
 ## The Media Grabber: its button in the toolbar, and its panel
 

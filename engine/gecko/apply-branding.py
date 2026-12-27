@@ -58,7 +58,7 @@ CONTENT = "chrome://browser/content/additions/"
 BRIDGE = ('const { ChromeExtensions } = ChromeUtils.importESModule(\n'
           '  "moz-src:///browser/components/additions/ChromeExtensions.sys.mjs"\n);\n')
 PAGES = (("grabber", "media", ("grabberMain", "grabberFacts", "grabberExtra"), "downloads"),
-         ("support", "heart", ("donateIntro", "donateLinks"), "about-firefox"))
+         ("support", "heart", ("supportIntro", "supportFunds"), "about-firefox"))
 
 
 class OverlayError(Exception):

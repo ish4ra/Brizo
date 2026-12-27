@@ -6,7 +6,7 @@ each of these checks:
   app_icon           The icon in the package and in the browser is the approved boat and nothing else: no
                      square or plate behind it, see-through up to the edge.
   no_ai_stars        "AI controls" in Settings and everything with the same sign has the neutral sliders.
-  support_page       Settings has a page with exactly the three ways to support the project.
+  support_page       Settings has a page with exactly the four ways to support the project, the free one first.
   media_grabber      The button counts the media of a web page, the panel saves a file, and media with DRM
                      can't be saved, not even past the panel.
   chrome_extensions  A signed package for Chrome is checked and converted. The browser still refuses to
@@ -107,14 +107,16 @@ READ_ICONS = """
 READ_SUPPORT = """
   openTab("about:preferences#support");
   const links = await until(() => {
-    const found = shown(page(), "setting-group moz-box-link");
-    return found.length > 2 && found.every(link => link.label) && found;
+    const found = shown(page(), "setting-group .support-card");
+    const signs = found.flatMap(card => [...card.querySelectorAll("img")]);
+    return found.length > 3 && signs.every(({naturalWidth}) => naturalWidth) &&
+      found.every(card => words(card.querySelector(".support-name"))) && found;
   });
   const pane = page().getElementById("mainPrefPane");
   return {
     menu: shown(page(), "#category-support").map(words),
-    links: (links || []).map(({href, label}) => ({href, label})),
-    others: shown(pane, "a[href]").map(({href}) => href),
+    links: (links || []).map(card => ({href: card.href, label: words(card.querySelector(".support-name"))})),
+    others: shown(pane, "a[href]:not(.support-card)").map(({href}) => href),
   };
 """
 
@@ -395,7 +397,8 @@ def no_ai_stars(m, shoot):
 def support_page(m, shoot, names):
     found = m.chrome_js(script(READ_SUPPORT))
     shoot("settings-support")
-    wanted = [names[key] for key in ("PATREON_URL", "KOFI_URL", "GITHUB_SPONSORS_URL")]
+    # The free way comes first.
+    wanted = [names[key] for key in ("REPOSITORY_URL", "GITHUB_SPONSORS_URL", "PATREON_URL", "KOFI_URL")]
     links = [link["href"] for link in found["links"]]
     problems = [] if links == wanted else [f"the links are {links}, not {wanted}"]
     if found["others"]:

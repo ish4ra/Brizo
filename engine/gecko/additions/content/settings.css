@@ -4,37 +4,180 @@
 
 /* Settings: the ways to support the project */
 
-.donate-intro {
+.support-intro,
+.support-card {
+  box-sizing: border-box;
+  border: 1px solid var(--card-border-color);
+  border-radius: var(--card-border-radius);
+  background-color: var(--card-background-color);
+}
+
+.support-intro {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xlarge);
+  padding: var(--space-xlarge);
+
   @media not (forced-colors) {
-    --card-background-color: light-dark(
-      var(--color-violet-0),
-      var(--color-violet-90)
+    /* Deep water: a calm gradient of the brand colours */
+    background-image: linear-gradient(
+      115deg,
+      light-dark(rgb(111 188 235 / 0.28), rgb(23 78 164 / 0.5)),
+      light-dark(rgb(22 132 209 / 0.08), rgb(22 132 209 / 0.1))
     );
   }
 
-  > div {
-    display: flex;
-    align-items: center;
-    gap: var(--space-xlarge);
+  > img {
+    width: 72px;
+    height: 72px;
+  }
+}
+
+.support-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xsmall);
+  min-width: 0;
+}
+
+.support-thanks {
+  margin: 0;
+  font-size: var(--font-size-large);
+  font-weight: var(--font-weight-semibold);
+}
+
+.support-details {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--text-color-deemphasized);
+}
+
+.support-card {
+  display: flex;
+  gap: var(--space-large);
+  height: 100%;
+  padding: var(--space-large);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color 120ms,
+    box-shadow 120ms;
+
+  &:hover {
+    border-color: var(--color-accent-primary);
+    box-shadow: var(--card-box-shadow-hover);
+    color: inherit;
   }
 
-  img {
-    width: 64px;
-    height: 64px;
+  &:focus-visible {
+    border-radius: var(--card-border-radius);
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+}
+
+/* The sign of a card, on a tile */
+.support-sign {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background-color: color-mix(
+    in srgb,
+    var(--color-accent-primary) 15%,
+    transparent
+  );
+  color: var(--color-accent-primary);
+  transition:
+    background-color 120ms,
+    color 120ms;
+
+  > img {
+    width: 24px;
+    height: 24px;
+    -moz-context-properties: fill, fill-opacity;
+    fill: currentColor;
   }
 
-  p {
-    margin: 0;
+  .support-card:hover > &,
+  .support-star & {
+    background-color: var(--color-accent-primary);
+    color: var(--button-text-color-primary);
+  }
+}
 
-    + p {
-      margin-block-start: var(--space-small);
-      color: var(--text-color-deemphasized);
+.support-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.support-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xsmall);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-accent-primary);
+  white-space: nowrap;
+
+  > img {
+    width: 14px;
+    height: 14px;
+    -moz-context-properties: fill, fill-opacity;
+    fill: currentColor;
+  }
+}
+
+/* The free way stands out: it has a button. */
+.support-star > .support-card {
+  align-items: center;
+  border-color: color-mix(
+    in srgb,
+    var(--color-accent-primary) 55%,
+    transparent
+  );
+
+  .support-text {
+    flex: 1;
+  }
+
+  .support-action {
+    padding: var(--space-small) var(--space-large);
+    border-radius: var(--button-border-radius);
+    background-color: var(--button-background-color-primary);
+    color: var(--button-text-color-primary);
+  }
+
+  &:hover {
+    border-color: var(--color-accent-primary);
+
+    .support-action {
+      background-color: var(--button-background-color-primary-hover);
     }
   }
 }
 
-.donate-links {
-  --box-icon-start-fill: var(--color-accent-primary);
+.support-funds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: var(--space-medium);
+
+  > .support-card {
+    flex-direction: column;
+    gap: var(--space-medium);
+  }
+
+  .support-text {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion) {
+  .support-card,
+  .support-sign {
+    transition: none;
+  }
 }
 
 /* Settings: the Media Grabber */
