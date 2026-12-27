@@ -36,7 +36,7 @@ IDENTITY_BRIZO_ONLY = ("package_identity", "default_settings", "look", "updates"
 COMPILED = ("user_agent",)
 # Brizo's own features, see feature_checks.py
 FEATURES = ("app_icon", "no_ai_stars", "support_page", "media_grabber", "media_protected", "chrome_extensions",
-            "pin_lock", "pin_lock_start", "own_code")
+            "pin_lock", "pin_lock_start", "own_code", "media_unfinished")
 # Not listed anywhere: ublock_origin and firefox_edition. They depend on addons.mozilla.org being
 # reachable, so "not-verified" is acceptable. Like every other check, they must not fail.
 DIAGNOSTIC = "-DIAGNOSTIC-security-unverified"

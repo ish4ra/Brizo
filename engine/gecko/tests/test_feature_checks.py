@@ -90,11 +90,20 @@ class Checks(unittest.TestCase):
 
     def run_checks(self, browser=None, elsewhere=(), **answers):
         """`elsewhere`: {check of another module: what it returns or raises}"""
-        report = smoke_test.Report(self.folder)
+        report, elsewhere = smoke_test.Report(self.folder), dict(elsewhere)
+        right, folders = ([], "right"), []
+
+        @contextlib.contextmanager
+        def unfinished(_m, folder):
+            folders.append(folder)
+            yield lambda: elsewhere.get("media_unfinished", right) if os.path.isdir(folder) else (["too late"], "")
         with contextlib.ExitStack() as patches, contextlib.redirect_stdout(io.StringIO()):
             for name, module in ELSEWHERE.items():
-                patches.enter_context(unittest.mock.patch.object(module, name, side_effect=[dict(elsewhere).get(name, ([], "right"))]))
-            features.run(browser or Browser(**answers), os.path.join(self.folder, "brizo"), self.folder, NAMES, report)
+                patches.enter_context(unittest.mock.patch.object(module, name, side_effect=[elsewhere.get(name, right)]))
+            patches.enter_context(unittest.mock.patch.object(media_checks, "unfinished", unfinished))
+            with features.run(browser or Browser(**answers), os.path.join(self.folder, "brizo"), self.folder, NAMES, report):
+                self.assertNotIn("media_unfinished", [result["check"] for result in report.results], "the browser has not ended yet")
+        self.assertFalse(os.path.exists(folders[0]))
         return {result["check"]: result["status"] for result in report.results}, report.results
 
     def failed(self, **answers):
@@ -110,10 +119,10 @@ class Checks(unittest.TestCase):
 
     def test_a_check_that_breaks_has_failed_and_does_not_stop_the_others(self):
         self.assertEqual(self.failed(READ_SUPPORT=RuntimeError("no such page")), ["support_page"])
-        statuses, _ = self.run_checks(elsewhere={"media_grabber": RuntimeError("x"), "pin_lock": (["it is open"], "")},
-                                      FIND_EDITION=RuntimeError("no network"))
+        statuses, _ = self.run_checks(elsewhere={"media_grabber": RuntimeError("x"), "pin_lock": (["it is open"], ""),
+                                                 "media_unfinished": (["a file is left"], "")}, FIND_EDITION=RuntimeError("no network"))
         wrong = {name: status for name, status in statuses.items() if status != "pass"}
-        self.assertEqual(wrong, {"media_grabber": "fail", "pin_lock": "fail", "firefox_edition": "not-verified"})
+        self.assertEqual(wrong, {"media_grabber": "fail", "pin_lock": "fail", "media_unfinished": "fail", "firefox_edition": "not-verified"})
         self.assertEqual(len(statuses), len(features.CHECKS))
 
     def test_icon(self):

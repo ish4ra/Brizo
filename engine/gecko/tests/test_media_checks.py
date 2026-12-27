@@ -17,7 +17,7 @@ import mock_firefox  # noqa: F401  (it says where the build scripts are)
 import media_checks as checks
 from media_checks import sample
 
-SCRIPTS = ("SAVE", "STOP_AND_GO", "REFUSE", "SAVE_IMAGE", "COMPARE", "USE_FOLDER", "ENCRYPT", "ASK_HELPER")
+SCRIPTS = ("SAVE", "STOP_AND_GO", "REFUSE", "SAVE_IMAGE", "BEGIN", "COMPARE", "USE_FOLDER", "ENCRYPT", "ASK_HELPER")
 
 
 def get(address, **headers):
@@ -87,6 +87,12 @@ class Browser:
 
     def ask_helper(self):
         return {"python": "/python3", "tools": {}, "downloads": [], "seesNewFolders": True}
+
+    def begin(self, _address, folder, _done, names):
+        for name in names:
+            with open(os.path.join(folder, name), "wb"):
+                pass
+        return names
 
     def refuse(self, address, _folder):
         system = checks.PROTECTED[urllib.parse.urlparse(address).path]
@@ -185,6 +191,26 @@ class Decisions(unittest.TestCase):
             self.assertEqual(len(self.problems(checks.media_protected, refuse=change)), len(checks.PROTECTED), change)
 
 
+    def test_what_is_left_after_the_end(self):
+        def problems(*left, **changes):
+            """`left`: the files that stay when the browser ends."""
+            folder = tempfile.mkdtemp(dir=self.folder)
+            with checks.unfinished(Browser(changes), folder) as result:
+                for name in os.listdir(os.path.join(folder, "unfinished")):
+                    if name not in left:
+                        os.remove(os.path.join(folder, "unfinished", name))
+            return result()[0]
+
+        def fail(_):
+            raise RuntimeError("no answer")
+        done = "Sunset at the sea.mp4"
+        self.assertEqual(problems(done), [])
+        self.assertEqual(len(problems(done, "Slow water.mp4", "Slow water.mp4.part")), 1)
+        self.assertEqual(len(problems()), 1, "a file that has arrived has to stay")
+        self.assertEqual(len(problems(done, BEGIN=lambda _: [done])), 1, "nothing was running")
+        self.assertEqual(problems(done, BEGIN=fail), ["the downloads did not begin as they should: RuntimeError: no answer"])
+
+
 class Website(unittest.TestCase):
     """The website is as difficult as it claims to be."""
 
@@ -243,7 +269,8 @@ class Website(unittest.TestCase):
 
     def test_the_slow_file_waits(self):
         self.site.goes_on.clear()
-        with urllib.request.urlopen(urllib.request.Request(self.site.address + checks.SLOW, headers=self.signed_in), timeout=10) as answer:
+        address = f"{self.site.address}/media/478123906_612094_n.mp4"
+        with urllib.request.urlopen(urllib.request.Request(address, headers=self.signed_in), timeout=10) as answer:
             content = sample("web.mp4")
             half = answer.read(len(content) // 20 * 10)
             self.assertFalse(self.site.goes_on.is_set())

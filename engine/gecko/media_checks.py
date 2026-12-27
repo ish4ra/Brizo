@@ -1,4 +1,4 @@
-"""The Media Grabber in the running browser. feature_checks.py calls the two checks in this file.
+"""The Media Grabber in the running browser. feature_checks.py calls the three checks in this file.
 
 They bring a small website, which does what makes the large ones difficult:
 
@@ -15,6 +15,8 @@ They bring a small website, which does what makes the large ones difficult:
 
 Every page is opened like any other one. A click on the first button in the panel has to be enough, and the new
 file is played in the browser and compared with the original, picture by picture. No tool of the system takes part.
+
+The third check comes last: the browser ends in the middle of two downloads, and nothing of them may stay behind.
 
 The samples are in tests/media/, and helpers.mjs says where they come from. Most of them are VP9 and Opus, because every
 system can play these films. A Linux without FFmpeg has no H.264 and no AAC, and Firefox plays no sound file of the type
@@ -207,6 +209,33 @@ COMPARE = """
   openTab(address);
   const text = await until(() => gBrowser.contentTitle.startsWith("{") && gBrowser.contentTitle, 40);
   return text ? JSON.parse(text) : {error: "The page with both films gave no answer."};
+"""
+
+# One download that ends, and two that can't, because the website keeps back half of every film.
+BEGIN = """
+  const [address, folder, done, all] = arguments;
+  const {MediaDownloads} = load(`${OWN}media/MediaDownloads.sys.mjs`);
+  const files = async () => (await IOUtils.getChildren(folder)).map(PathUtils.filename).sort();
+  const save = async page => {
+    openTab(address + page);
+    const button = document.getElementById("media-grabber-button");
+    await until(() => button.getAttribute("badge"));
+    button.click();
+    const view = await until(() => shown(document, "#media-grabber-panel")[0]);
+    (await until(() => shown(view, ".media-choice")[0])).click();
+    view.closest("panel").hidePopup();
+  };
+  openTab(`${address}/`);
+  await until(() => gBrowser.contentTitle == "Signed in");
+  await save("/post");
+  await until(() => MediaDownloads.list(false).some(({succeeded, target}) => succeeded && PathUtils.filename(target.path) == done));
+  await fetch(`${address}/hold`);
+  await save("/slow");
+  await save("/stream");
+  await until(async () => (await files()).join() == all.join());
+  // The browser asks whether it should really end. That is the button for it.
+  Services.obs.addObserver(({Dialog}) => Dialog.ui.button0.click(), "common-dialog-loaded");
+  return files();
 """
 
 USE_FOLDER = """
@@ -475,14 +504,14 @@ def pages(port):
         "/clip": page("How to tie a bowline", player("clip")),
         "/song": page("Waves and gulls", '<audio src="/media/gulls.wav" preload="auto" controls></audio><img src="/media/gull.png">'
                       f"<script>(async () => {{ {fetching('/hls/languages.m3u8')} }})();</script>"),
-        "/slow": page("Slow water", f'<video src="{SLOW}" controls muted autoplay></video>'),
+        "/slow": page("Slow water", '<video src="/media/478123906_612094_n.mp4" controls muted autoplay></video>'),
         "/drm-fairplay": page("A stream with FairPlay", f"<script>(async () => {{ {fetching('/hls/fairplay.m3u8')} }})();</script>"),
         "/drm-widevine": page("A stream with Widevine", f"<script>(async () => {{ {fetching('/media/widevine.mpd')} }})();</script>"),
         "/drm-file": page("A protected file", '<video src="/media/protected.mp4" controls muted autoplay></video>'),
         "/drm-player": page("A player with keys", player("stream", ASK_FOR_KEYS)),
         "/compare": (HTML, COMPARING.encode()),
         "/media/478123905_612093_n.mp4": (MP4, sample("web.mp4")),
-        SLOW: (MP4, sample("web.mp4")),
+        "/media/478123906_612094_n.mp4": (MP4, sample("web.mp4")),
         "/media/web-pictures.mp4": (MP4, sample("web-pictures.mp4")),
         "/media/web-sound.mp4": ("audio/mp4", sample("web-sound.mp4")),
         "/media/protected.mp4": (MP4, sample("web.mp4").replace(b"vp09", b"encv", 1)),
@@ -504,7 +533,6 @@ def pages(port):
 
 
 COMPRESSED = {"/hls/languages.m3u8"}  # the way that many servers send texts
-SLOW = "/media/478123906_612094_n.mp4"  # The first half needs a second. The rest waits for /go-on.
 COOKIE = "session=made-up"
 
 
@@ -526,15 +554,16 @@ class Request(http.server.BaseHTTPRequestHandler):
         headers = {"Set-Cookie": f"{COOKIE}; Path=/; HttpOnly; SameSite=Lax"} if path == "/" else {}
         if path in COMPRESSED:
             return self.answer(200, kind, gzip.compress(content), {"Content-Encoding": "gzip"})
+        half = len(content) // 2 if kind in (MP4, "audio/mp4") else None
         wish = re.fullmatch(r"bytestart=(\d+)&byteend=(\d+)", query)
         if wish:
-            return self.answer(200, kind, content[int(wish[1]):int(wish[2]) + 1])
+            return self.answer(200, kind, content[int(wish[1]):int(wish[2]) + 1], half=half - int(wish[1]))
         wish = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
         if wish:
             first, last = int(wish[1]), min(int(wish[2] or len(content)), len(content) - 1)
             headers["Content-Range"] = f"bytes {first}-{last}/{len(content)}"
-            return self.answer(206, kind, content[first:last + 1], headers)
-        return self.answer(200, kind, content, {**headers, "Accept-Ranges": "bytes"})
+            return self.answer(206, kind, content[first:last + 1], headers, half and half - first)
+        return self.answer(200, kind, content, {**headers, "Accept-Ranges": "bytes"}, half)
 
     def do_POST(self):  # noqa: N802
         wish = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -564,20 +593,24 @@ class Request(http.server.BaseHTTPRequestHandler):
         with open(file, "rb") as f:
             return MP4, f.read()
 
-    def answer(self, status, kind, content, headers=None):
+    def answer(self, status, kind, content, headers=None, half=None):
+        """`half`: where the second half of a film begins. After /hold, the first one needs a second, and this one waits
+        for /go-on."""
         self.send_response(status)
         for name, value in {"Content-Type": kind, "Content-Length": len(content), "Access-Control-Allow-Origin": "*",
                             "Cache-Control": "no-store", **(headers or {})}.items():
             self.send_header(name, str(value))
         self.end_headers()
         with contextlib.suppress(ConnectionError):
-            goes_on, part = self.server.goes_on, len(content) // 20
-            if self.path == SLOW and part and not goes_on.is_set():
-                for _ in range(10):
-                    self.wfile.write(content[:part])
-                    content = content[part:]
+            goes_on = self.server.goes_on
+            if half is not None and len(content) > half and not goes_on.is_set():
+                half, sent = max(half, 0), 0
+                for i in range(1, 11):
+                    self.wfile.write(content[sent:half * i // 10])
+                    sent = half * i // 10
                     goes_on.wait(0.1)
                 goes_on.wait(30)
+                content = content[half:]
             self.wfile.write(content)
 
     def log_message(self, *_):
@@ -589,6 +622,7 @@ class Website(Server):
         super().__init__(Request)
         self.folder, self.refused = folder, []
         self.goes_on = threading.Event()
+        self.goes_on.set()
         self.pages = pages(self.port)
 
     def __exit__(self, *_):
@@ -791,3 +825,27 @@ def media_protected(m, shoot, folder):
         shoot("media-protected")
         m.chrome_js(script(USE_FOLDER), [None])
     return problems, "; ".join(seen)
+
+
+@contextlib.contextmanager
+def unfinished(m, folder):
+    """The browser has to end inside of `with`. Afterwards, this says what is left of two downloads that were running:
+    with unfinished(m, folder) as result: (the browser ends); problems, detail = result()"""
+    folder, done = os.path.join(folder, "unfinished"), "Sunset at the sea.mp4"
+    wanted = sorted([done, *(name + end for name in ("Slow water.mp4", "The harbour at night.mp4") for end in ("", ".part"))])
+    os.makedirs(folder)
+    with Website(folder) as site:
+        try:
+            m.chrome_js(script(USE_FOLDER), [folder])
+            begun = m.chrome_js(script(BEGIN), [site.address, folder, done, wanted])
+        except Exception as e:  # noqa: BLE001
+            begun = f"{type(e).__name__}: {e}"
+
+        def result():
+            left, problems = sorted(os.listdir(folder)), []
+            if begun != wanted:
+                problems.append(f"the downloads did not begin as they should: {begun}")
+            if left != [done]:
+                problems.append(f"after the end of the browser, its folder has {left}")
+            return problems, f"the browser ended in the middle of two downloads; its folder has {left}"
+        yield result

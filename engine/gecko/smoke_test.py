@@ -38,6 +38,7 @@ carries its evidence. Exit 1 if any check failed. acceptance.py decides which ch
 import argparse
 import base64
 import configparser
+import contextlib
 import json
 import os
 import platform
@@ -799,9 +800,9 @@ def first_start(program, root, env, report, stand_in):
         browser.stop()
 
 
-def second_start(program, args, profile, env, report, then=None):
-    """Start a profile with Marionette and read what the browser says about itself. After that, then(m)
-    can use the same browser."""
+def second_start(program, args, profile, env, report, checks=None):
+    """Start a profile with Marionette and read what the browser says about itself. checks(m) is a context
+    manager that uses the same browser, which then ends inside of it."""
     # Automation normally changes some defaults. This switches that off, so that the values are
     # the ones that users get.
     with open(os.path.join(profile, "user.js"), "a", encoding="utf-8") as f:
@@ -820,12 +821,12 @@ def second_start(program, args, profile, env, report, then=None):
                 f.write(base64.b64decode(m.cmd("WebDriver:TakeScreenshot", {"full": False})["value"]))
         except Exception as e:  # noqa: BLE001
             print(f"no picture of the window: {e}")
-        if then:
-            then(m)
-        m.quit("eAttemptQuit")
+        with checks(m) if checks else contextlib.nullcontext():
+            m.quit("eAttemptQuit")
+            browser.stop(wait=30)
         return info
     finally:
-        browser.stop(wait=30)
+        browser.stop()
 
 
 def same_path(a, b):

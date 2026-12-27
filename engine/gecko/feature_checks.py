@@ -1,6 +1,6 @@
 """Brizo's own features in the running browser.
 
-smoke_test.py calls run() with an ordinary profile that has the default settings, and gets one result for
+smoke_test.py uses run() with an ordinary profile that has the default settings, and gets one result for
 each of these checks:
 
   app_icon           The icon in the package and in the browser is the approved boat and nothing else: no
@@ -18,6 +18,8 @@ each of these checks:
   pin_lock_start     A start with a PIN opens and loads nothing. smoke_test.py does this one with
                      lock_checks.py, because it needs starts of its own.
   own_code           Brizo's own code caused no error meanwhile.
+  media_unfinished   The browser ends in the middle of two downloads and leaves nothing of them behind. This is
+                     the last one. See media_checks.py.
   firefox_edition    The page finds the Firefox edition of a well-known extension for Chrome. It asks
                      addons.mozilla.org, so this one can be "not-verified", and never fails.
 
@@ -25,6 +27,7 @@ Everything else comes from this computer: small websites with made-up media, and
 with a made-up key. Every result has the names and numbers that it is based on, and pictures are kept.
 """
 import base64
+import contextlib
 import functools
 import hashlib
 import json
@@ -45,7 +48,7 @@ sys.path.append(os.path.join(HERE, "..", "..", "features", "crx-bridge", "tests"
 import crx_builder  # noqa: E402
 
 CHECKS = ("app_icon", "no_ai_stars", "support_page", "media_grabber", "media_protected", "chrome_extensions",
-          "pin_lock", "pin_lock_start", "own_code")
+          "pin_lock", "pin_lock_start", "own_code", "media_unfinished")
 LINUX_SIZES = (16, 32, 48, 64, 128)
 # {name in the browser: name in generate_icons.py}
 LOGOS = {**{f"icon{size}.png": f"default{size}.png" for size in LINUX_SIZES},
@@ -289,8 +292,10 @@ def firefox_edition(m, shoot):
     return "not-verified", "addons.mozilla.org gave no answer" if found["error"] else f"addons.mozilla.org says {found['id']}"
 
 
+@contextlib.contextmanager
 def run(m, program, resources, names, report, composed=False):
-    """`m`: a Marionette session in the chrome context. `resources`: the folder with application.ini."""
+    """All checks. The browser has to end inside of `with`.
+    `m`: a Marionette session in the chrome context. `resources`: the folder with application.ini."""
     m.allow(SCRIPT_SECONDS)
 
     def shoot(name):
@@ -326,5 +331,8 @@ def run(m, program, resources, names, report, composed=False):
         # If the lock doesn't open again, nothing after it can work.
         attempt("pin_lock", lambda: report.judge("pin_lock", *lock_checks.pin_lock(m, shoot)))
         attempt("own_code", lambda: report.judge("own_code", *own_code(m)))
+        with media_checks.unfinished(m, folder) as result:
+            yield
+        report.judge("media_unfinished", *result())
     finally:
         shutil.rmtree(folder, ignore_errors=True)
