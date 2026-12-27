@@ -42,6 +42,20 @@ const sleep = (milliseconds, signal) =>
     });
   });
 
+/**
+ * Send what a script of the page has added to its request. A secret, such as a
+ * token, only goes to the server that has got it from the page.
+ */
+export function adjustChannel(channel, source) {
+  channel.loadInfo.isInThirdPartyContext = !!source.isThirdParty;
+  const isSameServer = channel.URI.prePath == source.origin;
+  for (const [name, value] of source.headers ?? []) {
+    if (isSameServer || name.toLowerCase() == "origin") {
+      channel.setRequestHeader(name, value, false);
+    }
+  }
+}
+
 function openChannel(url, source, range) {
   const channel = lazy.NetUtil.newChannel({
     uri: url,
@@ -58,16 +72,13 @@ function openChannel(url, source, range) {
   channel.referrerInfo = source.referrerInfo;
   const { loadInfo } = channel;
   loadInfo.cookieJarSettings = source.cookieJarSettings;
-  loadInfo.isInThirdPartyContext = !!source.isThirdParty;
   loadInfo.originAttributes = {
     ...loadInfo.originAttributes,
     userContextId: source.userContextId,
   };
   // A film would push everything else out of the cache.
   channel.loadFlags |= Ci.nsIRequest.INHIBIT_CACHING;
-  for (const [name, value] of source.headers ?? []) {
-    channel.setRequestHeader(name, value, false);
-  }
+  adjustChannel(channel, source);
   if (range) {
     const [first, last] = range;
     channel.setRequestHeader("Range", `bytes=${first}-${last ?? ""}`, false);

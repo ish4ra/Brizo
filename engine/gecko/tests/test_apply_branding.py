@@ -203,8 +203,14 @@ class Overlay(unittest.TestCase):
         self.assertIn("crx/worker.mjs", addresses)
         for address in addresses:
             self.assertIn(f"{ab.ADDITIONS}content/{address}", files)
-        for address in re.findall(rf"moz-src:///({ab.ADDITIONS}[\w./-]*)", code):
-            self.assertIn(address, files)
+        for address in re.findall(rf"moz-src:///({ab.ADDITIONS}[\w./-]*[\w-])\b", code):
+            self.assertIn(address, files | {ab.ADDITIONS + "media": None})
+        # The parts that run in the processes of the pages come in pairs.
+        actors = re.findall(r"^  (\w+): \{", re.search(r"const ACTORS = \{\n(.*?)\n\};", code, re.S).group(1), re.M)
+        self.assertEqual(actors, ["MediaKeys", "MediaPage", "MediaPlayback"])
+        for actor in actors:
+            for side in ("Child", "Parent"):
+                self.assertIn(f"{ab.ADDITIONS}media/{actor}{side}.sys.mjs", files)
 
     def test_every_text_of_the_additions_exists_and_is_used(self):
         """A missing text leaves a button without a name, and nothing else would notice."""
@@ -225,13 +231,13 @@ class Overlay(unittest.TestCase):
         kinds = re.findall(r'^  (\w+): "\w+",$', re.search(r"const SIGNS = \{\n(.*?)\};", code, re.S).group(1), re.M)
         problems = set(re.findall(r'(?:UnreadableManifest\(|problem = )[^")]*"([\w-]+)"', code))
         verdicts = re.findall(r"(\w+):", re.search(r"const VERDICTS = \{(.*?)\};", code).group(1))
-        parts = {"media-kind-": kinds, "media-error-manifest-": problems, "media-step-": ("queued", "merging"),
-                 "grabber-program-": ("yt-dlp", "ffmpeg", "aria2c", "python"), "grabber-install-": ("macosx", "win", "linux"),
-                 "grabber-update-": ("macosx", "win"), "bridge-verdict-": verdicts, "bridge-support-": ("unsupported", "shimmable", "caveat", "native")}
+        parts = {"media-kind-": set(kinds) - {"image"}, "media-name-": kinds, "media-error-manifest-": problems,
+                 "media-step-": ("queued", "merging"),
+                 "bridge-verdict-": verdicts, "bridge-support-": ("unsupported", "shimmable", "caveat", "native")}
         self.assertEqual(set(re.findall(rf"`((?:{begins})-[\w-]*-)\$\{{", code)), set(parts))
         asked |= {begin + part for begin, values in parts.items() for part in values}
         # Every other name in quotes that begins like a text is one, unless a style sheet has it as a class or an id.
-        quoted = set(re.findall(rf"""["'`]((?:{begins})-[\w-]+)["'`]""", code)) - {"media-grabber"}
+        quoted = set(re.findall(rf"""["'`]((?:{begins})-[\w-]+)["'`]""", code)) - {"media-grabber", "media-playback"}
         styled = set(re.findall(r"[.#]([\w-]+)", texts[".css"]))
         self.assertEqual(sorted((asked | quoted - styled) - set(defined)), [], "texts that do not exist")
         self.assertEqual(sorted(set(defined) - asked - quoted), [], "texts that nothing uses")

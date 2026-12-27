@@ -34,6 +34,7 @@ const MIN_DURATION = 1; // seconds
 const SMALL_SOUND = 64 * 1024; // bytes: pages have little sounds for messages
 const SMALL_IMAGE = 4 * 1024;
 const MAX_TITLE = 120;
+const MAX_PLAYED = 1080; // the best height of films for every player
 
 /** The number that people know for a quality, whatever its shape is. */
 export function qualityOf({ width, height }) {
@@ -62,7 +63,7 @@ export function assetOf(url) {
 }
 
 const USUAL_NAME =
-  /^(?:(?:audio|clip|default|dash|download|file|film|hls|index|init|main|manifest|master|media|movie|mp4|output|play|playlist|sound|source|stream|track|video)|\d+[kp]|[\W\d_])*$/i;
+  /^(?:(?:audio|clip|default|dash|download|file|film|hls|index|init|main|manifest|master|media|movie|mp4|output|play|player|playlist|reels?|sound|source|story|stream|track|video)|\d+[kp]|[\W\d_])*$/i;
 const CODE = /^(?:\d{6,}|(?=\S*\d)(?=\S*[a-z])\S{8,}|\S{25,})$/i;
 
 /** A title from the name of a file, or "" if it only means something to machines. */
@@ -76,6 +77,22 @@ export function titleFrom(name) {
   return USUAL_NAME.test(text) || codes * 3 > words.length
     ? ""
     : text.slice(0, MAX_TITLE);
+}
+
+const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** The title of a page, without a number of messages and the website's name. */
+export function cleanTitle(title, host) {
+  const text = title.replace(/^\s*\(\d+\+?\)\s*/, "").trim();
+  const names = host.split(".").map(lettersOf);
+  const isSite = part =>
+    [...names, names.slice(-2).join("")].includes(lettersOf(part));
+  const parts = text.split(/(\s+[-\u2013\u2014|\u00b7\u2022/:]\s+)/);
+  if (parts.length > 2 && isSite(parts.at(-1))) {
+    parts.splice(-2);
+  }
+  const rest = parts.join("").trim();
+  return isSite(rest) ? "" : rest.slice(0, MAX_TITLE);
 }
 
 const hasOnly = ({ info }, kind) =>
@@ -182,7 +199,7 @@ function itemOfStream(stream) {
   return newItem({
     id: stream.id,
     kind: tracks.length && !videos.length ? "audio" : "video",
-    duration,
+    duration: stream.isLive ? null : duration,
     isLive: stream.isLive,
     protectedBy: stream.protectedBy,
     problem: stream.problem,
@@ -303,8 +320,13 @@ function itemOfFile(stream) {
 
 /** Nobody has seen files for it, but the browser can watch how it plays. */
 function itemOfElement(element, protectedBy) {
-  const { key, isVideo, duration, isLive } = element;
-  const choices = isVideo ? [{ id: "best" }] : [];
+  const { key, isVideo, duration, isLive, heights } = element;
+  const choices = heights
+    .filter(height => height <= MAX_PLAYED)
+    .map(height => ({ id: `best-${height}`, height }));
+  if (isVideo && !choices.length) {
+    choices.push({ id: "best" });
+  }
   choices.push({ id: "sound", isSound: true });
   return newItem({
     id: `element-${key}`,

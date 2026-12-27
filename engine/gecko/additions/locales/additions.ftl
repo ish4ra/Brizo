@@ -52,41 +52,54 @@ media-images =
         [one] { $count } image
        *[other] { $count } images
     }
-media-downloads = Downloads
+media-downloads = Other downloads
 media-rights = Save only what you are allowed to save. Protected media (DRM) can’t be saved.
 
-media-kind-hls = Video stream (HLS)
-media-kind-dash = Video stream (DASH)
 media-kind-video = Video
 media-kind-audio = Sound
 media-kind-archive = Archive
-media-kind-image = Image
 media-kind-page = Video found by yt-dlp
+media-playing = Playing now
 media-live = Live. It can be saved when it has ended.
 # Variables:
 #   $system (string) - name of the protection, such as Widevine
 media-protected = Protected with { $system }. It can’t be saved.
 
-media-quality = Quality
-media-language = Language
-media-choice-best =
-    .label = Best quality
-media-choice-sound =
-    .label = Sound only
-# In a list of languages: what plays without a choice, if its language is unknown
-media-choice-default-sound =
-    .label = Default sound
+# The names of files, if neither the page nor the server has a good one
+# Variables:
+#   $site (string) - the website, such as example.com
+media-name-video = Video from { $site }
+media-name-audio = Sound from { $site }
+media-name-archive = Archive from { $site }
+media-name-image = Image from { $site }
 
-media-search-title = Something missing?
-media-search-details = yt-dlp can look for the video of this page.
-media-searching = Looking for a video…
+# Buttons in the panel. Each of them saves the video in one quality, such as 1080p.
+media-save = Save
+media-choice-sound = Sound
+# Variables:
+#   $quality (string) - such as 1080p
+media-save-quality =
+    .title = Save the video in { $quality }
+media-save-file =
+    .title = Save the file
+media-save-sound =
+    .title = Save only the sound
+# Variables:
+#   $name (string) - of the image, and its size
+media-save-image =
+    .title = Save { $name }
+media-more-qualities =
+    .title = Show all qualities
+media-language =
+    .tooltiptext = Language of the sound
+media-language-usual =
+    .label = Usual language
 
-media-save =
-    .label = Save
-media-search =
-    .label = Look
-media-set-up =
-    .label = Set up
+media-search = Look
+media-search-title =
+    .title = Look for the video of this page
+media-search-details = Something missing? yt-dlp can look for the video of this page.
+
 media-pause =
     .tooltiptext = Pause
 media-resume =
@@ -101,7 +114,10 @@ media-remove =
     .tooltiptext = Remove from this list
 
 media-paused = Paused
-media-saved = Saved
+# Variables:
+#   $size (string) - such as 12.3 MB
+media-saved = Saved, { $size }
+media-step-starting = Starting…
 media-step-queued = Waiting for other downloads
 media-step-merging = Putting picture and sound together
 
@@ -110,21 +126,24 @@ media-error-load = The website didn’t answer.
 # Variables:
 #   $status (number) - the website's answer, such as 403
 media-error-refused = The website refused the download ({ $status }).
+media-error-ranges = The website only sends the whole file.
 media-error-web-page = The website sent a page instead of the file.
 media-error-protected = It is protected (DRM) and can’t be saved.
-media-error-proxy = The helper programs can’t use your proxy, so { -brand-short-name } doesn’t start them.
-media-error-helper-ended = The helper program has ended unexpectedly.
+media-error-live = It is live. Save it when it has ended.
+media-error-damaged = The website sent something damaged.
+media-error-unsupported = { -brand-short-name } can’t save this kind of video yet.
+media-error-playback = The player of the page doesn’t go on. Play the video in the page, and try again.
+media-error-proxy = yt-dlp can’t use your proxy, so { -brand-short-name } doesn’t start it.
+media-error-helper-ended = yt-dlp has ended unexpectedly.
 media-error-no-python = Python 3.12 or newer is missing.
-media-error-no-stream-tools = Streams need FFmpeg, aria2 and Python on this computer.
-media-error-no-page-tools = This needs yt-dlp, FFmpeg and Python on this computer.
 # Variables:
-#   $message (string) - a sentence of the helper program, in English
+#   $message (string) - a sentence of yt-dlp, in English
 media-error-message = { $message }
 media-error-manifest-damaged = The list of its pieces is damaged.
-media-error-manifest-variables = This kind of stream isn’t supported yet.
+media-error-manifest-variables = { -brand-short-name } can’t save this kind of video yet.
 media-error-manifest-too-large = The list of its pieces is too long.
-media-error-manifest-parts = This kind of stream isn’t supported yet.
-media-error-manifest-too-many = This page has too many streams.
+media-error-manifest-parts = { -brand-short-name } can’t save this kind of video yet.
+media-error-manifest-too-many = This page has too many videos.
 
 ## Settings: the Media Grabber
 
@@ -135,39 +154,29 @@ grabber-header =
 
 grabber-main =
     .label = Save media from pages
-    .description = { -brand-short-name } notices videos, sounds and other files while a page loads them. The lists stay on this computer, and disappear with the page.
+    .description = Play a video or a sound on a page, click the button in the toolbar, and choose a quality. There is nothing else to install.
 grabber-enabled =
     .label = Show the Media Grabber in the toolbar
-grabber-helpers =
-    .label = Helper programs
-    .description = { -brand-short-name } saves ordinary files by itself. For streams, and for videos that only yt-dlp finds, it uses these free programs, which you install yourself.
 
+grabber-facts =
+    .label = Good to know
+grabber-fact-session =
+    .label = Your accounts stay in { -brand-short-name }
+    .description = It saves videos that you can watch with your account, and gives your sign-ins to no other program.
+grabber-fact-lists =
+    .label = Nothing leaves this computer
+    .description = { -brand-short-name } notices media while a page loads them. The list disappears with the page.
+grabber-fact-drm =
+    .label = Protected media stay protected
+    .description = Films and music with DRM, such as those of streaming services, can’t be saved.
+
+grabber-extra =
+    .label = yt-dlp
+    .description = This program is on your computer. It isn’t needed, but it can look for the video of a page when { -brand-short-name } finds nothing.
 grabber-program-yt-dlp =
     .label = yt-dlp
-    .description = Finds the video of a page. Websites change, so keep it up to date.
-grabber-program-ffmpeg =
-    .label = FFmpeg
-    .description = Puts picture and sound together
-grabber-program-aria2c =
-    .label = aria2
-    .description = Loads the pieces of a stream
-grabber-program-python =
-    .label = Python 3.12 or newer
-    .description = Runs the part of { -brand-short-name } that directs the others
-
-grabber-checking = Checking…
+    .description = Websites change, so keep it up to date.
 grabber-installed = Installed
-grabber-missing = Missing
-
-grabber-install-macosx = To install what is missing, get Homebrew from brew.sh, and enter this in the Terminal:
-grabber-install-win = To install what is missing, enter this in the Terminal:
-grabber-install-linux = To install what is missing, enter this in a terminal:
-grabber-update-macosx = To update yt-dlp, if it came from Homebrew, enter this in the Terminal:
-grabber-update-win = To update yt-dlp, if it came from winget, enter this in the Terminal:
-grabber-copy =
-    .label = Copy
-grabber-check =
-    .label = Check again
 
 ## Extensions for Chrome: about:chrome-extensions
 

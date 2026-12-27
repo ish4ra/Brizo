@@ -146,7 +146,13 @@ function streamsOf(window) {
     streams = new PageStreams(parseXML);
     pages.set(window, streams);
   }
+  notePage(window);
   return streams;
+}
+
+function notePage(window) {
+  const { documentURI, documentTitle } = window;
+  pages.get(window)?.notePage(documentURI?.spec, documentTitle);
 }
 
 export const MediaDetector = {
@@ -186,6 +192,14 @@ export const MediaDetector = {
     return itemsOf({ streams, elements: playing, protectedBy });
   },
 
+  /** The page in a tab has another address, or another title. */
+  onPageChange(tab) {
+    const window = tab?.currentWindowGlobal;
+    if (window) {
+      notePage(window);
+    }
+  },
+
   /** A frame of a page tells what it plays. See MediaPageChild.sys.mjs. */
   setElements(frame, list) {
     if (!Array.isArray(list) || !frame.isCurrentGlobal) {
@@ -205,6 +219,8 @@ export const MediaDetector = {
         isLive: element.duration === Infinity,
         width: Number(element.width) || 0,
         height: Number(element.height) || 0,
+        // The qualities that the player offers, if it can be asked
+        heights: Array.from(element.heights ?? [], Number).filter(Boolean),
         area: Number(element.area) || 0,
       }))
     );

@@ -21,7 +21,7 @@ const WORKER = "chrome://browser/content/additions/media/worker.mjs";
 
 function toProblem(id, message) {
   console.error(`Media Grabber: ${message}`);
-  return new MediaError(`media-error-${id}`);
+  return new MediaError(id);
 }
 
 export class MediaFile {
@@ -30,8 +30,9 @@ export class MediaFile {
   constructor() {
     Object.assign(this.#worker.ExceptionHandlers, {
       Protected: ({ system }) => new Protected(system ?? "encryption"),
-      Damaged: ({ message }) => toProblem("damaged", message),
-      Unsupported: ({ message }) => toProblem("unsupported", message),
+      Damaged: ({ message }) => toProblem("media-error-damaged", message),
+      Unsupported: ({ message }) =>
+        toProblem("media-error-unsupported", message),
     });
   }
 

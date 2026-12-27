@@ -57,7 +57,7 @@ CHAT = "chrome://browser/content/firefoxview/view-chats.svg"  # a speech bubble
 CONTENT = "chrome://browser/content/additions/"
 BRIDGE = ('const { ChromeExtensions } = ChromeUtils.importESModule(\n'
           '  "moz-src:///browser/components/additions/ChromeExtensions.sys.mjs"\n);\n')
-PAGES = (("grabber", "media", ("grabberMain", "grabberHelpers"), "downloads"),
+PAGES = (("grabber", "media", ("grabberMain", "grabberFacts", "grabberExtra"), "downloads"),
          ("support", "heart", ("donateIntro", "donateLinks"), "about-firefox"))
 
 

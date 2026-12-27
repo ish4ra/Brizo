@@ -23,7 +23,7 @@ import {
 import { Protected, checkFile } from "./Drm.sys.mjs";
 import { HostError, MediaHost } from "./MediaHost.sys.mjs";
 import { itemsOf } from "./Items.sys.mjs";
-import { loadText } from "./MediaLoader.sys.mjs";
+import { adjustChannel, loadText } from "./MediaLoader.sys.mjs";
 import { MediaError, attempt } from "./MediaShared.sys.mjs";
 import { PlaybackJob } from "./PlaybackJob.sys.mjs";
 import { StreamJob } from "./StreamJob.sys.mjs";
@@ -158,7 +158,7 @@ function addCheck(download) {
       throw error;
     }
     // From now on, the browser may remember it like any other download.
-    delete source.allowHttpStatus;
+    source.allowHttpStatus = source.adjustChannel = null;
   };
 }
 
@@ -544,7 +544,10 @@ export const MediaDownloads = {
 
   /** A file that the browser loads as it is. */
   async _saveFile(window, stream, name) {
-    const source = sourceOf(stream);
+    const source = {
+      ...sourceOf(stream),
+      adjustChannel: async channel => adjustChannel(channel, stream.source),
+    };
     const { isPrivate } = source;
     const path = await reservePath(window, name, endingFor(stream), isPrivate);
     if (!path) {

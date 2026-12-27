@@ -9,6 +9,7 @@
  */
 
 import { findManifests } from "./PageData.sys.mjs";
+import { heightsOf } from "./Players.sys.mjs";
 
 const lazy = {};
 
@@ -108,6 +109,7 @@ export class MediaPageChild extends JSWindowActorChild {
       duration: element.duration,
       width: element.videoWidth,
       height: element.videoHeight,
+      heights: heightsOf(this.contentWindow),
       area: Math.max(width, 0) * Math.max(height, 0), // what people see
     };
   }

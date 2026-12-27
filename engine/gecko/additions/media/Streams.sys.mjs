@@ -210,6 +210,7 @@ export class Stream {
   isPending = false; // Its beginning is about to arrive.
   isEmbedded = false; // The manifest was a part of the data of the page.
   isUsed = false; // The page has loaded a part of it.
+  pageTitle = ""; // of the page, if that shows something else by now
   seen = 0; // grows with every response, so the latest stream has the highest
   protectedBy = null; // the name of the DRM system
   contents = new Map(); // address -> the manifests that were checked
@@ -266,6 +267,7 @@ export class PageStreams {
   #owners = new Map(); // address of a playlist -> address of its stream
   #parts = new Map(); // the same for other files
   #responses = 0;
+  #page = null; // {address, title}
   #parseXML;
   protectedBy = null;
 
@@ -298,6 +300,19 @@ export class PageStreams {
     if (!["image", "archive"].includes(stream.kind)) {
       stream.protectedBy ??= this.protectedBy;
     }
+  }
+
+  /**
+   * Many websites go on to the next video without a new page. What they offered
+   * before that keeps the title that the page had at the time.
+   */
+  notePage(address, title) {
+    if (this.#page && this.#page.address != address) {
+      for (const stream of this.#streams.values()) {
+        stream.pageTitle ||= this.#page.title;
+      }
+    }
+    this.#page = { address, title };
   }
 
   /** Take note of a response. Returns the stream it belongs to, or null. */

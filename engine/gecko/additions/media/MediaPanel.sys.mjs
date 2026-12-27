@@ -3,13 +3,13 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * The panel of the Media Grabber: what the current page offers, with a choice of
- * qualities, and the downloads that were started here.
+ * The panel of the Media Grabber: a card for every video and every sound of the
+ * page, with a button for each quality. One click saves it, and the card shows
+ * how far it is.
  */
 
-import { isBetter } from "./Manifests.sys.mjs";
+import { cleanTitle } from "./Items.sys.mjs";
 import { MediaError } from "./MediaShared.sys.mjs";
-import { isManifest } from "./Streams.sys.mjs";
 
 const lazy = {};
 
@@ -29,20 +29,29 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const ICONS = "chrome://browser/content/additions/icons/";
 const SKIN = "chrome://global/skin/icons/";
 const SIGNS = {
-  hls: "video",
-  dash: "video",
-  video: "video",
-  audio: "sound",
-  archive: "package",
-  image: "image",
+  video: `${ICONS}video.svg`,
+  audio: `${ICONS}sound.svg`,
+  archive: `${ICONS}package.svg`,
+  image: `${ICONS}image.svg`,
 };
-const ORDER = [...Object.keys(SIGNS), "protected"];
+const PICTURE = [96, 54]; // the size of the picture of a video, in pixels
+const THUMBNAIL = [84, 63]; // and of an image
 const REFRESH_EVERY = 500; // milliseconds, while a download runs
+const MAX_CARDS = 60;
 const MAX_IMAGES = 100;
-const SOUND_ONLY = "sound-only";
+
+const MANY = 5; // buttons in a card. More of them hide behind another one.
+const FIRST = 3;
 
 const panels = new WeakMap(); // view -> Panel
+const owners = new WeakMap(); // download -> {page, item, label}
 const pageVideos = new WeakMap(); // window of a page -> what yt-dlp has found
+
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "texts",
+  () => new Localization(["browser/additions.ftl"], /* aSync */ true)
+);
 
 /** Seconds as 1:23 or 1:02:03. */
 function formatDuration(seconds) {
@@ -64,187 +73,305 @@ function nameOfLanguage(code) {
   }
 }
 
-/** The best track for every height or every language: Map(key -> track). */
-function bestOfEach(tracks, keyOf, isBetterThan) {
-  const winners = new Map();
-  for (const track of tracks) {
-    const key = keyOf(track);
-    if (!winners.has(key) || isBetterThan(track, winners.get(key))) {
-      winners.set(key, track);
+/** A download: its progress, what went wrong, and buttons for it. */
+class Line {
+  constructor(panel, download) {
+    this.panel = panel;
+    this.download = download;
+    this.element = panel.make("div", "media-line", { role: "group" });
+    this.name = panel.make("span", "media-line-name");
+    this.state = panel.make("span", "media-line-state");
+    this.progress = panel.make("progress", "media-progress", { max: 100 });
+    const text = panel.make("div", "media-line-text");
+    text.append(this.name, this.state);
+    this.buttons = panel.make("div", "media-line-buttons");
+    this.element.append(text, this.buttons, this.progress);
+    const then = action => async () => {
+      await action();
+      panel.showDownloads();
+    };
+    const add = (id, icon, action) => {
+      const button = panel.makeButton(id, icon, action);
+      this.buttons.append(button);
+      return button;
+    };
+    const start = then(() => {
+      download.start().catch(() => {}); // The line shows what went wrong.
+    });
+    this.pause = add(
+      "media-pause",
+      `${ICONS}pause.svg`,
+      then(() => download.cancel())
+    );
+    this.resume = add("media-resume", `${ICONS}play.svg`, start);
+    this.retry = add("media-retry", `${SKIN}reload.svg`, start);
+    this.folder = add("media-show-file", `${SKIN}folder.svg`, () =>
+      new lazy.FileUtils.File(download.target.path).reveal()
+    );
+    this.remove = add(
+      "media-cancel",
+      `${SKIN}close.svg`,
+      then(() => lazy.MediaDownloads.remove(download))
+    );
+  }
+
+  /** `label` is short, for a line that is a part of a card. */
+  update(label) {
+    const { stopped, succeeded, error, target, step } = this.download;
+    const name = label ?? PathUtils.filename(target.path);
+    this.name.textContent = this.name.title = name;
+    this.element.setAttribute("aria-label", name);
+    const isPaused = stopped && !succeeded && !error;
+    this.element.classList.toggle("done", succeeded);
+    this.element.classList.toggle("failed", !!error);
+    this.element.classList.toggle("paused", isPaused);
+    this.pause.hidden = stopped || step == "merging";
+    this.resume.hidden = !isPaused;
+    this.retry.hidden = !error;
+    this.folder.hidden = !succeeded;
+    this.panel.document.l10n.setAttributes(
+      this.remove,
+      succeeded || error ? "media-remove" : "media-cancel"
+    );
+    this.#showProgress();
+    this.#showState({ error, succeeded, isPaused, step, target });
+  }
+
+  #showProgress() {
+    const { succeeded, error, hasProgress, progress } = this.download;
+    this.progress.hidden = succeeded || !!error;
+    if (hasProgress) {
+      this.progress.value = progress;
+    } else {
+      this.progress.removeAttribute("value");
     }
   }
-  return winners;
-}
 
-/** One entry for every height, the best first. */
-const qualitiesOf = (tracks, isBetterThan) =>
-  [...bestOfEach(tracks, ({ height }) => height, isBetterThan).values()].sort(
-    (a, b) => b.height - a.height
-  );
-
-const languageOf = sound =>
-  sound?.language ? nameOfLanguage(sound.language) : (sound?.name ?? "");
-
-/** What the user can choose for a stream: [{value, label | l10n}]. */
-function choicesForStream({ tracks }) {
-  const videos = tracks.filter(({ kind }) => kind == "video");
-  const sounds = tracks.filter(({ kind }) => kind == "audio");
-  const qualities = qualitiesOf(
-    videos.filter(({ height }) => height),
-    isBetter
-  ).map(({ id, height }) => ({ value: id, label: `${height}p` }));
-  if (qualities.length && sounds.length) {
-    qualities.push({ value: SOUND_ONLY, l10n: "media-choice-sound" });
+  #showState({ error, succeeded, isPaused, step, target }) {
+    const say = (id, args) =>
+      this.panel.document.l10n.setAttributes(this.state, id, args);
+    if (error) {
+      const { problem } = this.download;
+      const { id, args } = problem ?? new MediaError("media-error-failed");
+      say(id, args);
+    } else if (succeeded) {
+      say("media-saved", { size: formatSize(target.size) });
+    } else if (isPaused) {
+      say("media-paused");
+    } else if (step == "queued" || step == "merging") {
+      say(`media-step-${step}`);
+    } else if (!this.download.currentBytes) {
+      say("media-step-starting");
+    } else {
+      this.state.removeAttribute("data-l10n-id");
+      this.state.textContent = this.#describeProgress();
+    }
   }
-  let languages = [...bestOfEach(sounds, languageOf, isBetter)]
-    .filter(([label]) => label)
-    .map(([label, { id }]) => ({ value: id, label }));
-  if (videos.length && languages.length) {
-    // Every quality has a sound that belongs to it. It comes first. If it is in
-    // the same files as the pictures, nobody says its language.
-    const own = languageOf(sounds.find(({ id }) => id == videos[0].sound));
-    languages = [
-      own
-        ? { value: "", label: own }
-        : { value: "", l10n: "media-choice-default-sound" },
-      ...languages.filter(({ label }) => label != own),
-    ];
+
+  /** Such as "12 of 145 MB · 40s left" */
+  #describeProgress() {
+    const { currentBytes, hasProgress, totalBytes, speed } = this.download;
+    const { DownloadUtils } = lazy;
+    const amount = DownloadUtils.getTransferTotal(
+      currentBytes,
+      hasProgress ? totalBytes : -1
+    );
+    if (!hasProgress || !speed) {
+      return amount;
+    }
+    const [time, seconds] = DownloadUtils.getTimeLeft(
+      (totalBytes - currentBytes) / speed,
+      this.secondsLeft
+    );
+    this.secondsLeft = seconds;
+    return `${amount} · ${time}`;
   }
-  return { qualities, languages };
 }
 
-/** The same for the video that yt-dlp has found on a page. */
-function choicesForVideo({ formats }) {
-  const isPlain = ({ video_codec }) => /^(?:avc|h264)/.test(video_codec ?? "");
-  const videos = qualitiesOf(
-    formats.filter(
-      ({ height, video_codec: codec }) => height && codec != "none"
-    ),
-    // Every player can play H.264.
-    (a, b) => (isPlain(a) == isPlain(b) ? a.bitrate > b.bitrate : isPlain(a))
-  );
-  return {
-    qualities: [
-      { value: "", l10n: "media-choice-best" },
-      ...videos.map(({ id, height }) => ({ value: id, label: `${height}p` })),
-      { value: SOUND_ONLY, l10n: "media-choice-sound" },
-    ],
-    languages: [],
-  };
-}
+/** Something that the page offers, with buttons that save it. */
+class Card {
+  #shownChoices = "";
+  #shownDetails = "";
+  #showsAll = false; // all qualities, and not only the best ones
+  #hasPicture = false;
+  #isDrawing = false;
 
-/** An entry of the panel: a sign, a name, details, a choice, and buttons. */
-class Row {
-  constructor(panel, sign, name) {
+  constructor(panel, sign, title) {
     this.panel = panel;
-    this.icon = panel.make("img", "media-sign", { src: sign, alt: "" });
-    this.name = panel.make("div", "media-name");
-    this.name.textContent = this.name.title = name;
+    this.element = panel.make("article", "media-card");
+    this.picture = panel.make("div", "media-picture");
+    this.sign = panel.make("img", "media-sign", { src: sign, alt: "" });
+    this.length = panel.make("span", "media-length");
+    this.picture.append(this.sign, this.length);
+    this.element.classList.toggle("no-picture", sign != SIGNS.video);
+    this.title = panel.make("h2", "media-name");
     this.details = panel.make("div", "media-details");
-    this.text = panel.make("div");
-    this.text.append(this.name, this.details);
-    this.buttons = panel.make("div", "media-buttons");
+    const text = panel.make("div", "media-text");
+    text.append(this.title, this.details);
     this.choices = panel.make("div", "media-choices");
     this.note = panel.make("div", "media-note", { role: "alert" });
-    this.element = panel.make("div", "media-row", { role: "group" });
-    this.element.setAttribute("aria-label", name);
+    this.lines = panel.make("div", "media-lines");
     this.element.append(
-      this.icon,
-      this.text,
-      this.buttons,
+      this.picture,
+      text,
       this.choices,
-      this.note
+      this.note,
+      this.lines
     );
+    this.setTitle(title);
+  }
+
+  setTitle(title) {
+    if (this.title.textContent != title) {
+      this.title.textContent = this.title.title = title;
+      this.element.setAttribute("aria-label", title);
+    }
   }
 
   /** Every detail is a text, or [id of a text, arguments]. */
   setDetails(...details) {
     const key = JSON.stringify(details);
-    if (key == this.shownDetails) {
-      return;
+    if (key != this.#shownDetails) {
+      this.#shownDetails = key;
+      this.details.replaceChildren(
+        ...details.filter(Boolean).map(detail => {
+          const part = this.panel.make("span");
+          if (typeof detail == "string") {
+            part.textContent = detail;
+          } else {
+            this.panel.document.l10n.setAttributes(part, ...detail);
+            part.classList.toggle("now", detail[0] == "media-playing");
+          }
+          return part;
+        })
+      );
     }
-    this.shownDetails = key;
-    this.details.replaceChildren(
-      ...details.filter(Boolean).map(detail => {
-        const part = this.panel.make("span");
-        if (typeof detail == "string") {
-          part.textContent = detail;
-        } else {
-          this.panel.document.l10n.setAttributes(part, ...detail);
-        }
-        return part;
-      })
-    );
   }
 
-  addButton(id, icon, onClick) {
-    const button = this.panel.makeButton(id, icon, onClick);
-    this.buttons.append(button);
+  setNote(error) {
+    this.note.replaceChildren();
+    if (error) {
+      const text = this.panel.make("span");
+      this.panel.document.l10n.setAttributes(text, error.id, error.args);
+      this.note.append(text);
+    }
+  }
+
+  /** One button for each of [{id, name | l10nId, size, title}]. */
+  setChoices(choices, onClick) {
+    const key = JSON.stringify(choices);
+    if (key == this.#shownChoices) {
+      return;
+    }
+    this.#shownChoices = key;
+    const buttons = choices.map(choice => this.#makeChoice(choice, onClick));
+    buttons[0]?.classList.add("primary");
+    if (choices.length > MANY) {
+      const others = buttons.filter(
+        (_, i) => i >= FIRST && choices[i].id != "sound"
+      );
+      others.forEach(button => (button.hidden = !this.#showsAll));
+      const more = this.panel.make("button", "media-choice more");
+      more.append(
+        this.panel.make("img", "", { src: `${SKIN}more.svg`, alt: "" })
+      );
+      more.hidden = this.#showsAll;
+      this.panel.document.l10n.setAttributes(more, "media-more-qualities");
+      more.addEventListener("click", () => {
+        this.#showsAll = more.hidden = true;
+        others.forEach(button => (button.hidden = false));
+        others[0].focus();
+      });
+      buttons.push(more);
+    }
+    this.choices.replaceChildren(...buttons);
+  }
+
+  #makeChoice({ id, name, l10nId, size, title }, onClick) {
+    const { panel } = this;
+    const { l10n } = panel.document;
+    const button = panel.make("button", "media-choice");
+    const text = panel.make("span", "media-choice-name");
+    if (name) {
+      text.textContent = name;
+    } else {
+      l10n.setAttributes(text, l10nId);
+    }
+    const sign = id == "sound" ? "sound" : "download";
+    button.append(
+      panel.make("img", "", { src: `${ICONS}${sign}.svg`, alt: "" }),
+      text
+    );
+    if (size) {
+      const second = panel.make("span", "media-choice-size");
+      second.textContent = size;
+      button.append(second);
+    }
+    l10n.setAttributes(button, title, { quality: name ?? "" });
+    button.addEventListener("click", () => this.#save(button, id, onClick));
     return button;
   }
 
-  /** Returns the list, or null if there is nothing to choose. */
-  addChoice(id, options) {
-    if (options.length < 2) {
-      return null;
+  async #save(button, id, onClick) {
+    this.setNote(null);
+    button.disabled = true;
+    try {
+      await onClick(id);
+    } catch (error) {
+      this.setNote(lazy.toMediaError(error));
+    }
+    button.disabled = false;
+    this.panel.showDownloads();
+  }
+
+  /** A list of the languages, [{value, label | l10nId}], the usual one first. */
+  setLanguages(options) {
+    if (this.languages) {
+      return;
     }
     const { document } = this.panel;
-    const list = document.createXULElement("menulist");
-    // With data-l10n-id it would lose the label of the selected item.
-    document.l10n.formatValue(id).then(text => {
-      list.setAttribute("aria-label", text);
-      list.setAttribute("tooltiptext", text);
-    });
+    this.languages = document.createXULElement("menulist");
+    this.languages.className = "media-languages";
+    document.l10n.setAttributes(this.languages, "media-language");
     const popup = document.createXULElement("menupopup");
-    for (const { value, label, l10n } of options) {
+    for (const { value, label, l10nId } of options) {
       const item = document.createXULElement("menuitem");
       item.setAttribute("value", value);
-      if (l10n) {
-        document.l10n.setAttributes(item, l10n);
+      if (l10nId) {
+        document.l10n.setAttributes(item, l10nId);
       } else {
         item.setAttribute("label", label);
       }
       popup.append(item);
     }
-    list.append(popup);
-    this.choices.append(list); // It selects the first item.
-    return list;
+    this.languages.append(popup);
+    this.choices.after(this.languages);
   }
 
-  setNote(error) {
-    this.note.replaceChildren();
-    if (!error) {
+  /** Show how the element looks at the moment, if the page can say it. */
+  async draw({ frame, key }) {
+    if (this.#hasPicture || this.#isDrawing) {
       return;
     }
-    const text = this.panel.make("span");
-    this.panel.document.l10n.setAttributes(text, error.id, error.args);
-    this.note.append(text);
-    if (error.needsSetup) {
-      this.note.append(
-        this.panel.makeButton("media-set-up", null, () =>
-          this.panel.openSettings()
-        )
-      );
+    this.#isDrawing = true;
+    const canvas = await this.panel.draw(
+      frame,
+      { key: Number(key.split("-")[1]) },
+      PICTURE
+    );
+    this.#isDrawing = false;
+    if (canvas) {
+      this.#hasPicture = true;
+      this.sign.replaceWith(canvas);
     }
-  }
-
-  /** Run something that can fail, and show why it did. */
-  async attempt(button, action) {
-    this.setNote(null);
-    button.disabled = true;
-    try {
-      await action();
-    } catch (error) {
-      this.setNote(lazy.toMediaError(error));
-    }
-    button.disabled = false;
   }
 }
 
 class Panel {
-  #streamRows = new Map(); // id of the stream -> Row
-  #downloadRows = new Map(); // Download -> Row
-  #page = null;
+  #cards = new Map(); // id of the item -> Card
+  #images = new Map(); // id of the item -> element
+  #lines = new Map(); // Download -> Line
+  #page = null; // the window of the page
   #timer = null;
 
   constructor(view) {
@@ -268,6 +395,7 @@ class Panel {
     return element;
   }
 
+  /** A small button with a sign, or with a text if there is no sign. */
   makeButton(id, icon, onClick) {
     const button = this.make("moz-button", "", { size: "small" });
     if (icon) {
@@ -283,6 +411,36 @@ class Panel {
     const element = this.make(tag, className);
     this.document.l10n.setAttributes(element, id);
     return element;
+  }
+
+  /**
+   * A small picture of something in a frame, as a canvas, or null. The process of
+   * the page sends pixels, so nothing has to be decoded here.
+   */
+  async draw(frame, what, [width, height]) {
+    const scale = Math.min(Math.ceil(this.window.devicePixelRatio), 3);
+    const wanted = { width: width * scale, height: height * scale };
+    let answer = null;
+    try {
+      const actor = frame.getActor("MediaPage");
+      answer = await actor.draw({ ...what, ...wanted });
+    } catch {
+      // The page is gone.
+    }
+    const size = wanted.width * wanted.height * 4;
+    if (answer?.pixels?.length !== size) {
+      return null;
+    }
+    const canvas = this.make("canvas", "", wanted);
+    const pixels = new this.window.Uint8ClampedArray(answer.pixels);
+    canvas
+      .getContext("2d")
+      .putImageData(
+        new this.window.ImageData(pixels, wanted.width, wanted.height),
+        0,
+        0
+      );
+    return canvas;
   }
 
   #build() {
@@ -304,24 +462,28 @@ class Panel {
       this.#makeText("p", "", "media-empty"),
       this.#makeText("p", "", "media-empty-hint")
     );
-    this.streams = this.make("div");
+    this.cards = this.make("div", "media-cards");
     this.images = this.make("details", "media-images");
     this.imagesTitle = this.make("summary");
-    this.imageList = this.make("div");
+    this.imageList = this.make("div", "media-image-list");
     this.images.append(this.imagesTitle, this.imageList);
-    this.search = this.make("div");
-    this.downloadsTitle = this.#makeText("h2", "", "media-downloads");
-    this.downloads = this.make("div");
+    this.images.addEventListener("toggle", () => this.refresh());
+    this.search = this.make("div", "media-search");
+    this.others = this.make("section", "media-others");
+    this.otherLines = this.make("div", "media-lines");
+    this.others.append(
+      this.#makeText("h2", "", "media-downloads"),
+      this.otherLines
+    );
 
     const body = this.document.createXULElement("vbox");
     body.className = "panel-subview-body";
     body.append(
       this.empty,
-      this.streams,
+      this.cards,
       this.images,
       this.search,
-      this.downloadsTitle,
-      this.downloads
+      this.others
     );
     this.view.setAttribute("mainview-with-header", "true");
     this.view.setAttribute("closemenu", "none"); // when a button is clicked
@@ -338,11 +500,21 @@ class Panel {
     this.view.closest("panel")?.hidePopup();
   }
 
-  // --- The page ---------------------------------------------------------------
+  // --- The page -------------------------------------------------------------
+
+  get #tab() {
+    return this.window.gBrowser.selectedBrowser;
+  }
 
   show() {
     this.isShown = true;
+    this.isFresh = true; // The order may still change.
     this.refresh();
+    this.isFresh = false;
+    lazy.MediaDetector.lookCloser(this.#tab.browsingContext).then(
+      () => this.refresh(),
+      console.error
+    );
   }
 
   hide() {
@@ -354,292 +526,310 @@ class Panel {
     if (!this.isShown) {
       return;
     }
-    const browser = this.window.gBrowser.selectedBrowser;
-    const tab = browser.browsingContext;
-    const page = tab.currentWindowGlobal;
+    const { browsingContext } = this.#tab;
+    const page = browsingContext.currentWindowGlobal;
     if (page != this.#page) {
       this.#page = page;
-      this.#streamRows.clear();
-      this.streams.replaceChildren();
+      this.#cards.clear();
+      this.#images.clear();
+      this.cards.replaceChildren();
       this.imageList.replaceChildren();
-      this.#showSearch(browser.currentURI, browser.contentTitle);
+      this.images.open = false;
+      this.#showSearch();
     }
-    const streams = lazy.MediaDetector.get(tab);
-    this.#showStreams(streams, browser.contentTitle);
-    this.#showDownloads();
+    const items = lazy.MediaDetector.itemsOf(browsingContext);
+    const images = items.filter(({ kind }) => kind == "image");
+    this.#showCards(items.filter(({ kind }) => kind != "image"));
+    this.#showImages(images);
+    this.showDownloads();
   }
 
-  #showStreams(page, title) {
-    const all = page?.streams ?? [];
-    const images = all.filter(({ kind }) => kind == "image");
-    const others = all.filter(({ kind }) => kind != "image");
-    this.empty.hidden = !!others.length;
-    this.images.hidden = !images.length;
-    this.document.l10n.setAttributes(this.imagesTitle, "media-images", {
-      count: images.length,
-    });
-    const shown = new Set();
-    for (const stream of [...others, ...images.slice(0, MAX_IMAGES)]) {
-      shown.add(stream.id);
-      let row = this.#streamRows.get(stream.id);
-      if (!row) {
-        row = this.#makeStreamRow(page, stream, title);
-        this.#streamRows.set(stream.id, row);
-        this.#insert(row, stream.kind);
-      }
-      this.#updateStreamRow(row, stream);
-    }
-    for (const [id, row] of this.#streamRows) {
-      if (!shown.has(id)) {
-        row.element.remove();
-        this.#streamRows.delete(id);
+  /** What people call it: its own title, or that of the page. */
+  #titleOf({ title, element, kind, streams }) {
+    const { currentURI, contentTitle, browsingContext } = this.#tab;
+    const site = currentURI.schemeIs("file") ? "" : currentURI.displayHost;
+    let pageTitle = streams[0]?.pageTitle || contentTitle;
+    if (element?.isPlaying) {
+      // What the page tells the system about the video that plays now
+      const { mediaController } = browsingContext;
+      try {
+        pageTitle = mediaController?.getMetadata()?.title || pageTitle;
+      } catch {
+        // It hasn't said anything.
       }
     }
-  }
-
-  /** Videos first. A new entry never changes the order of the others. */
-  #insert(row, kind) {
-    row.order = ORDER.indexOf(kind);
-    const list = kind == "image" ? this.imageList : this.streams;
-    const rows = [...this.#streamRows.values()];
-    const next = [...list.children].find(
-      element => rows.find(other => other.element == element).order > row.order
-    );
-    list.insertBefore(row.element, next ?? null);
-  }
-
-  #makeStreamRow(page, stream, title) {
-    const isStream = isManifest(stream.kind);
-    const name = isStream ? title || stream.name : stream.name || title;
-    const row = new Row(this, `${ICONS}${SIGNS[stream.kind]}.svg`, name);
-    row.element.title = stream.url;
-    row.save = row.addButton("media-save", null, button =>
-      row.attempt(button, async () => {
-        if (isStream) {
-          await this.#checkHelper(
-            "savesStreams",
-            "media-error-no-stream-tools"
-          );
-        }
-        const quality = row.quality?.value ?? "";
-        const isSound = quality == SOUND_ONLY;
-        await lazy.MediaDownloads.save(this.window, page, stream, {
-          name,
-          video: isSound ? "" : quality,
-          audio: row.language?.value ?? "",
-          audioOnly: isSound,
-        });
-        this.#showDownloads();
+    return (
+      title ||
+      cleanTitle(pageTitle, site) ||
+      lazy.texts.formatValueSync(`media-name-${kind}`, {
+        site: site.replace(/^www\./, ""),
       })
     );
-    return row;
   }
 
-  #updateStreamRow(row, stream) {
-    const { kind, name, size, duration, protectedBy, problem, isLive } = stream;
-    if (protectedBy) {
-      if (!row.isProtected) {
-        row.isProtected = row.save.hidden = true;
-        row.choices.replaceChildren();
-        row.icon.src = `${SKIN}security.svg`;
-        row.setDetails(["media-protected", { system: protectedBy }]);
-        this.#insert(row, "protected");
+  #showCards(items) {
+    if (this.isFresh) {
+      // First what plays now, and what is large on the screen
+      const weight = ({ element, protectedBy }) => {
+        const area = element ? element.area + 1 : 0;
+        return protectedBy ? -1 : area * (element?.isPlaying ? 1000 : 1);
+      };
+      items = items.toSorted((a, b) => weight(b) - weight(a));
+    }
+    items = items.slice(0, MAX_CARDS);
+    this.empty.hidden = !!items.length;
+    const shown = new Set();
+    for (const item of items) {
+      shown.add(item.id);
+      let card = this.#cards.get(item.id);
+      if (!card) {
+        card = new Card(this, SIGNS[item.kind], this.#titleOf(item));
+        this.#cards.set(item.id, card);
       }
+      this.#updateCard(card, item);
+      if (this.isFresh || !card.element.parentNode) {
+        this.cards.append(card.element);
+      }
+    }
+    for (const [id, card] of this.#cards) {
+      if (!shown.has(id)) {
+        card.element.remove();
+        this.#cards.delete(id);
+      }
+    }
+  }
+
+  #updateCard(card, item) {
+    const { kind, duration, element, protectedBy, problem, isLive } = item;
+    card.setTitle(this.#titleOf(item));
+    card.length.textContent = duration ? formatDuration(duration) : "";
+    card.length.hidden = !duration;
+    if (protectedBy) {
+      card.sign.src = `${SKIN}security.svg`;
+      card.element.classList.add("protected");
+      card.setDetails(["media-protected", { system: protectedBy }]);
+      card.setChoices([]);
       return;
     }
-    row.save.hidden = !!problem || isLive;
-    row.setDetails(
+    const canSave = !problem && !isLive;
+    card.setDetails(
+      element?.isPlaying && ["media-playing"],
       [`media-kind-${kind}`],
-      duration && formatDuration(duration),
-      isManifest(kind) ? name : size && formatSize(size),
+      kind == "archive" && item.ending.toUpperCase(),
       isLive && ["media-live"],
       problem && [`media-error-manifest-${problem}`]
     );
-    if (stream.tracks.length && !row.hasChoices) {
-      row.hasChoices = true;
-      const { qualities, languages } = choicesForStream(stream);
-      row.quality = row.addChoice("media-quality", qualities);
-      row.language = row.addChoice("media-language", languages);
+    card.setChoices(
+      canSave ? item.choices.map(choice => this.#toButton(choice)) : [],
+      id => this.#save(card, item.id, id)
+    );
+    if (canSave && item.languages.length) {
+      card.setLanguages([
+        { value: "", l10nId: "media-language-usual" },
+        ...item.languages.map(({ id, language, name }) => ({
+          value: id,
+          label: language ? nameOfLanguage(language) : name,
+        })),
+      ]);
+    }
+    if (element?.isVideo) {
+      card.draw(element);
     }
   }
 
-  /** Streams and the videos of pages need programs that the user installs. */
-  async #checkHelper(ability, id) {
-    let state = await lazy.MediaHost.check();
-    if (!state[ability]) {
-      state = await lazy.MediaHost.check({ again: true });
+  #toButton({ id, height, size, isEstimate, isSound }) {
+    const name = height ? `${height}p` : null;
+    return {
+      id,
+      name,
+      l10nId: isSound && id == "sound" ? "media-choice-sound" : "media-save",
+      size: size && `${isEstimate ? "≈ " : ""}${formatSize(size)}`,
+      title:
+        id == "sound"
+          ? "media-save-sound"
+          : height
+            ? "media-save-quality"
+            : "media-save-file",
+    };
+  }
+
+  async #save(card, itemId, choiceId) {
+    const tab = this.#tab.browsingContext;
+    const items = lazy.MediaDetector.itemsOf(tab);
+    const item = items.find(({ id }) => id == itemId);
+    const choice = item?.choices.find(({ id }) => id == choiceId);
+    if (!choice) {
+      throw new MediaError("media-error-load"); // The page has changed.
     }
-    if (!state[ability]) {
-      const error = new MediaError(id);
-      error.needsSetup = true;
-      throw error;
+    const language = item.languages.find(
+      ({ id }) => id == card?.languages?.value
+    );
+    const download = await lazy.MediaDownloads.save(
+      this.window,
+      lazy.MediaDetector.get(tab),
+      item,
+      choice,
+      { name: this.#titleOf(item), language }
+    );
+    if (download) {
+      const ending = download.target.path.split(".").at(-1).toUpperCase();
+      const label = choice.height ? `${choice.height}p · ${ending}` : ending;
+      owners.set(download, { page: this.#page, item: itemId, label });
     }
   }
 
-  // --- The video that yt-dlp finds --------------------------------------------
+  #showImages(items) {
+    items = items.slice(0, MAX_IMAGES);
+    this.images.hidden = !items.length;
+    this.document.l10n.setAttributes(this.imagesTitle, "media-images", {
+      count: items.length,
+    });
+    if (!this.images.open) {
+      return;
+    }
+    for (const item of items) {
+      if (!this.#images.has(item.id)) {
+        const element = this.#makeImage(item);
+        this.#images.set(item.id, element);
+        this.imageList.append(element);
+      }
+    }
+  }
 
-  #showSearch(uri, title) {
+  #makeImage({ id, choices, streams: [{ name, url }] }) {
+    const button = this.make("button", "media-image");
+    const size = choices[0].size;
+    this.document.l10n.setAttributes(button, "media-save-image", {
+      name: [name, size && formatSize(size)].filter(Boolean).join(", "),
+    });
+    button.append(
+      this.make("img", "media-sign", { src: SIGNS.image, alt: "" })
+    );
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await this.#save(null, id, "file");
+      } catch (error) {
+        console.error(error);
+      }
+      button.disabled = false;
+      this.showDownloads();
+    });
+    this.draw(this.#page, { url }, THUMBNAIL).then(
+      canvas => canvas && button.replaceChildren(canvas)
+    );
+    return button;
+  }
+
+  // --- The video that yt-dlp finds, if it is installed ------------------------
+
+  async #showSearch() {
     this.search.replaceChildren();
+    const page = this.#page;
+    const { currentURI: uri, contentTitle } = this.#tab;
     if (!uri.schemeIs("http") && !uri.schemeIs("https")) {
       return;
     }
-    const page = this.#page;
-    const found = pageVideos.get(page);
-    if (found) {
-      this.search.append(this.#makeVideoRow(uri.spec, found).element);
+    const { savesPages } = await lazy.MediaHost.check();
+    if (!savesPages || page != this.#page) {
       return;
     }
-    const row = new Row(this, `${SKIN}search-glass.svg`, title);
-    this.document.l10n.setAttributes(row.name, "media-search-title");
-    row.setDetails(["media-search-details"]);
-    row.addButton("media-search", null, button =>
-      row.attempt(button, async () => {
-        if (lazy.MediaDetector.get(page.browsingContext)?.protectedBy) {
-          throw new MediaError("media-error-protected");
+    const found = pageVideos.get(page);
+    const title = found?.title || cleanTitle(contentTitle, uri.displayHost);
+    const card = new Card(this, `${SKIN}search-glass.svg`, title || uri.spec);
+    card.length.hidden = !found?.duration;
+    card.length.textContent = formatDuration(found?.duration ?? 0);
+    this.search.replaceChildren(card.element);
+    if (!found) {
+      card.setDetails(["media-search-details"]);
+      card.setChoices(
+        [{ id: "look", l10nId: "media-search", title: "media-search-title" }],
+        async () => {
+          if (lazy.MediaDetector.get(page.browsingContext)?.protectedBy) {
+            throw new MediaError("media-error-protected");
+          }
+          card.element.classList.add("busy");
+          try {
+            pageVideos.set(page, await lazy.MediaDownloads.lookAt(uri.spec));
+          } finally {
+            card.element.classList.remove("busy");
+          }
+          if (page == this.#page) {
+            this.#showSearch();
+          }
         }
-        await this.#checkHelper("savesPages", "media-error-no-page-tools");
-        row.setDetails(["media-searching"]);
-        row.element.classList.add("busy");
-        try {
-          pageVideos.set(page, await lazy.MediaDownloads.lookAt(uri.spec));
-        } finally {
-          row.setDetails(["media-search-details"]);
-          row.element.classList.remove("busy");
-        }
-        if (this.#page == page) {
-          this.#showSearch(uri, title);
-        }
-      })
-    );
-    this.search.append(row.element);
-  }
-
-  #makeVideoRow(url, video) {
-    const row = new Row(this, `${ICONS}video.svg`, video.title || url);
-    row.setDetails(
-      ["media-kind-page"],
-      video.duration && formatDuration(video.duration),
-      video.is_live && ["media-live"]
-    );
-    if (!video.is_live) {
-      row.quality = row.addChoice(
-        "media-quality",
-        choicesForVideo(video).qualities
       );
-      row.addButton("media-save", null, button =>
-        row.attempt(button, async () => {
-          const quality = row.quality.value;
-          const isSound = quality == SOUND_ONLY;
-          const page = { url, name: video.title, isPrivate: this.isPrivate };
-          await lazy.MediaDownloads.savePage(this.window, page, {
-            format: isSound ? "" : quality,
-            audioOnly: isSound,
-          });
-          this.#showDownloads();
-        })
-      );
+      return;
     }
-    return row;
+    card.setDetails(["media-kind-page"], found.is_live && ["media-live"]);
+    const heights = Map.groupBy(
+      found.formats.filter(
+        ({ height, video_codec: codec }) => height && codec != "none"
+      ),
+      ({ height }) => height
+    );
+    const isPlain = ({ video_codec }) => /^(?:avc|h264)/.test(video_codec ?? "");
+    const choices = [...heights]
+      .sort(([a], [b]) => b - a)
+      .map(([height, formats]) => {
+        const best = formats.toSorted(
+          (a, b) => isPlain(b) - isPlain(a) || b.bitrate - a.bitrate
+        )[0];
+        return {
+          id: best.id,
+          name: `${height}p`,
+          title: "media-save-quality",
+        };
+      });
+    if (!choices.length) {
+      choices.push({ id: "", l10nId: "media-save", title: "media-save-file" });
+    }
+    choices.push({
+      id: "sound",
+      l10nId: "media-choice-sound",
+      title: "media-save-sound",
+    });
+    card.setChoices(found.is_live ? [] : choices, id =>
+      lazy.MediaDownloads.savePage(
+        this.window,
+        { url: uri.spec, name: title, isPrivate: this.isPrivate },
+        { format: id == "sound" ? "" : id, audioOnly: id == "sound" }
+      )
+    );
   }
 
-  // --- Downloads --------------------------------------------------------------
+  // --- Downloads ------------------------------------------------------------
 
-  #showDownloads() {
+  /** Those of this page are in the cards of what they save, the others below. */
+  showDownloads() {
     this.window.clearTimeout(this.#timer);
     const downloads = lazy.MediaDownloads.list(this.isPrivate);
-    this.downloadsTitle.hidden = !downloads.length;
-    for (const [download, row] of this.#downloadRows) {
+    for (const [download, line] of this.#lines) {
       if (!downloads.includes(download)) {
-        row.element.remove();
-        this.#downloadRows.delete(download);
+        line.element.remove();
+        this.#lines.delete(download);
       }
     }
     for (const download of downloads.toReversed()) {
-      let row = this.#downloadRows.get(download);
-      if (!row) {
-        row = this.#makeDownloadRow(download);
-        this.#downloadRows.set(download, row);
-        this.downloads.prepend(row.element);
+      let line = this.#lines.get(download);
+      if (!line) {
+        line = new Line(this, download);
+        this.#lines.set(download, line);
       }
-      this.#updateDownloadRow(row, download);
+      const owner = owners.get(download);
+      const card = owner?.page == this.#page && this.#cards.get(owner.item);
+      const place = card ? card.lines : this.otherLines;
+      if (line.element.parentNode != place) {
+        place.prepend(line.element);
+      }
+      line.update(card ? owner.label : null);
     }
+    this.others.hidden = !this.otherLines.childElementCount;
     if (this.isShown && downloads.some(({ stopped }) => !stopped)) {
       this.#timer = this.window.setTimeout(
-        () => this.#showDownloads(),
+        () => this.showDownloads(),
         REFRESH_EVERY
       );
-    }
-  }
-
-  #makeDownloadRow(download) {
-    const row = new Row(this, `${SKIN}shaft-arrow-down.svg`, "");
-    row.progress = this.make("progress", "media-progress", { max: 100 });
-    row.name.after(row.progress);
-    const then = action => async () => {
-      await action();
-      this.#showDownloads();
-    };
-    row.pause = row.addButton(
-      "media-pause",
-      `${ICONS}pause.svg`,
-      then(() => download.cancel())
-    );
-    const start = then(async () => {
-      download.start().catch(() => {}); // The entry shows what went wrong.
-    });
-    row.resume = row.addButton("media-resume", `${ICONS}play.svg`, start);
-    row.retry = row.addButton("media-retry", `${SKIN}reload.svg`, start);
-    row.folder = row.addButton("media-show-file", `${SKIN}folder.svg`, () =>
-      new lazy.FileUtils.File(download.target.path).reveal()
-    );
-    row.remove = row.addButton(
-      "media-cancel",
-      `${SKIN}close.svg`,
-      then(() => lazy.MediaDownloads.remove(download))
-    );
-    return row;
-  }
-
-  #updateDownloadRow(row, download) {
-    const { stopped, succeeded, error, target, step } = download;
-    const name = PathUtils.filename(target.path);
-    row.name.textContent = row.name.title = name;
-    row.element.setAttribute("aria-label", name);
-    const isPaused = stopped && !succeeded && !error;
-    row.pause.hidden = stopped || step == "merging";
-    row.resume.hidden = !isPaused;
-    row.retry.hidden = !error;
-    row.folder.hidden = !succeeded;
-    row.progress.hidden = succeeded || !!error;
-    row.progress.classList.toggle("paused", isPaused);
-    if (download.hasProgress) {
-      row.progress.value = download.progress;
-    } else {
-      row.progress.removeAttribute("value");
-    }
-    this.document.l10n.setAttributes(
-      row.remove,
-      succeeded || error ? "media-remove" : "media-cancel"
-    );
-    if (error) {
-      const { id, args } =
-        download.problem ?? new MediaError("media-error-failed");
-      row.setDetails([id, args]);
-    } else if (succeeded) {
-      row.setDetails(["media-saved"], formatSize(target.size));
-    } else if (isPaused) {
-      row.setDetails(["media-paused"]);
-    } else if (step == "queued" || step == "merging") {
-      row.setDetails([`media-step-${step}`]);
-    } else {
-      const [text, seconds] = lazy.DownloadUtils.getDownloadStatus(
-        download.currentBytes,
-        download.hasProgress ? download.totalBytes : -1,
-        download.speed,
-        row.secondsLeft
-      );
-      row.secondsLeft = seconds;
-      row.setDetails(text);
     }
   }
 }
