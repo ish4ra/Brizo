@@ -3,7 +3,7 @@
 
     smoke_test.py [--stand-in | --composed] [--channel <name>] <path-to-browser-program> <out-dir>
 
-Starts the packaged browser three times, always headless:
+Starts the packaged browser several times, always headless:
 
 1. With an empty temporary profile and two of Firefox's own automation interfaces:
    * WebDriver BiDi (--remote-debugging-port): web-content checks (HTTPS, certificate rejection,
@@ -13,7 +13,8 @@ Starts the packaged browser three times, always headless:
      report (Troubleshoot.snapshot().sandbox, the data shown in about:support).
 2. The way a user starts it: no automation and no profile given. Shows where the browser keeps its
    profile, and whether uBlock Origin installs itself.
-3. The profile from step 2 again, with Marionette: name, user agent, release channel, updates,
+3. The same profile with a PIN, which nobody enters, and then without it, see lock_checks.py.
+4. The same profile again, with Marionette: name, user agent, release channel, updates,
    default settings, no word about an organization that manages the browser, site isolation and
    add-on signature checks. Then Brizo's own features, see feature_checks.py.
 
@@ -54,6 +55,7 @@ import zipfile
 import brand
 import brizo_theme
 import feature_checks
+import lock_checks
 import own_files
 import updates
 
@@ -396,9 +398,9 @@ class Browser:
     """One run of the browser. On Windows the program that is started here is Firefox's launcher;
     with --headless it stays until the browser itself has ended."""
 
-    def __init__(self, program, args, log, env):
+    def __init__(self, program, args, log, env, headless=True):
         self.log = open(log, "w")
-        self.process = subprocess.Popen([program, "--headless", *args], stdout=self.log, stderr=subprocess.STDOUT,
+        self.process = subprocess.Popen([program, *(["--headless"] if headless else []), *args], stdout=self.log, stderr=subprocess.STDOUT,
                                         env=env, start_new_session=SYSTEM != "windows")
         self.pid = self.process.pid
 
@@ -871,6 +873,9 @@ def user_session(program, names, options, folders, report):
         if profile is None:
             profile = tempfile.mkdtemp(prefix="brizo-profile-")
             args = ["--no-remote", "--profile", profile]
+        if not stand_in:
+            report.judge("pin_lock_start", *lock_checks.locked_start(
+                lambda name, address: Browser(program, [*args, address], os.path.join(report.out, f"{name}.log"), env), profile))
         info = second_start(program, args, profile, env, report, None if stand_in else lambda m: feature_checks.run(
             m, program, resource_dir(program), names, report, options.composed))
         report.save("identity.json", info)
@@ -942,6 +947,11 @@ def package_checks(program, names, options, report):
             report.record("package_identity", "fail", e)
 
 
+def use_composed(program):
+    """Mozilla's program finds its name, and Brizo's part of the browser, with the help of this file."""
+    os.environ["XUL_APP_FILE"] = os.path.join(resource_dir(program), "browser", "application.ini")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(usage="smoke_test.py [--stand-in | --composed] [--channel <name>] <path-to-browser-program> <out-dir>")
     kind = parser.add_mutually_exclusive_group()
@@ -958,8 +968,7 @@ def main(argv=None):
     if options.stand_in:
         print("NOTE: this is Mozilla's Firefox standing in for Brizo. The results say nothing about Brizo itself.\n")
     if options.composed:
-        # Mozilla's program finds its name, and Brizo's part of the browser, with the help of this file.
-        os.environ["XUL_APP_FILE"] = os.path.join(resource_dir(program), "browser", "application.ini")
+        use_composed(program)
     folders = UserFolders(names, options.stand_in)
     try:
         if automated_session(program, report):

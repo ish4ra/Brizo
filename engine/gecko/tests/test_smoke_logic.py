@@ -287,8 +287,10 @@ class ProfileFolder(unittest.TestCase):
 
         with mock_all(SYSTEM=system, automated_session=automated_session, first_start=first_start,
                       second_start=second_start, package_checks=lambda *_: None), \
+                unittest.mock.patch.object(smoke.lock_checks, "locked_start", return_value=([], "right")) as locked_start, \
                 unittest.mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
             smoke.main([*(["--stand-in"] if stand_in else []), os.path.join(home, "app", "brizo"), out])
+        self.assertEqual(locked_start.call_count, 0 if stand_in else 1, "Mozilla's Firefox has no PIN lock")
         results = smoke.read_json(os.path.join(out, "smoke.json"))
         return next(result["status"] for result in results if result["check"] == "profile_location")
 

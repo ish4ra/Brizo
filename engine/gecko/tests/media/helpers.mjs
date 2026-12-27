@@ -9,6 +9,13 @@
 //     -bsf:v filter_units=remove_types=6 -c:a aac -b:a 16k -ac 1 -bitexact film.mkv
 // All other files have the same pictures and sound (-c copy). pictures.h264 and sound.aac have them without
 // anything around them, so that every single one can be compared. film.webm is VP9 with Opus.
+//
+// media_checks.py plays the new files in the browser, and some systems can't play H.264 there. web.mp4 has VP9
+// and Opus. web-pictures.mp4 and web-sound.mp4 have the same in pieces, one of each kind per file:
+//   ffmpeg -f lavfi -i testsrc2=size=320x180:rate=12:duration=4 -f lavfi -i sine=frequency=440:sample_rate=48000:duration=4
+//     -c:v libvpx-vp9 -b:v 0 -crf 48 -deadline good -cpu-used 1 -g 12 -keyint_min 12 -pix_fmt yuv420p
+//     -c:a libopus -b:a 24k -ac 1 -bitexact web.mkv
+//   -c copy -movflags +faststart (web.mp4), +frag_keyframe+empty_moov+default_base_moof+dash+global_sidx (the pieces)
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
