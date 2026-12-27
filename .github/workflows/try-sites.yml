@@ -1,0 +1,50 @@
+# Temporary: tries the Media Grabber on real websites while it is being developed. It publishes nothing.
+name: Try websites
+
+on:
+  push:
+    branches: ["claude/optimistic-hamilton-vo2kcm"]
+    paths: [".github/try-sites/**", ".github/workflows/try-sites.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-sites-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Names, folders, tools
+        run: |
+          python -B engine/gecko/brand.py env >> "$GITHUB_ENV"
+          for v in WORK=work METRICS=metrics MOZBUILD_STATE_PATH=.mozbuild; do echo "${v%%=*}=$RUNNER_TEMP/${v#*=}" >> "$GITHUB_ENV"; done
+          mkdir -p "$RUNNER_TEMP/work" "$RUNNER_TEMP/metrics"
+          pip install --quiet "psutil==7.0.0" "websockets==15.0.1"
+          sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg xvfb > /dev/null
+      - name: Fetch and verify Firefox, the source and Mozilla's own build of it
+        run: |
+          engine/gecko/fetch-official-binary.sh "$FIREFOX_VERSION" "$WORK/official" linux-x64 &
+          engine/gecko/fetch-source.sh "$WORK"
+          wait $!
+      - name: Put the browser together
+        run: |
+          engine/gecko/prepare-source.sh "$WORK/firefox" linux-x64
+          engine/gecko/compose.sh linux-x64 "$WORK/firefox" "$WORK/official/firefox" "$WORK/composed"
+      - name: Try the websites
+        run: |
+          PROGRAM="$WORK/composed/$BRIZO_PACKAGE_DIR/$BRIZO_BINARY_NAME"
+          engine/gecko/install-apparmor-profile.sh "$PROGRAM"
+          xvfb-run -a -s "-screen 0 1600x1000x24" python -B -u .github/try-sites/try_sites.py "$PROGRAM"
+        env:
+          PYTHONIOENCODING: utf-8

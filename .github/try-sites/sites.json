@@ -1,0 +1,20 @@
+{
+  "youtube-short": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+  "youtube-film": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+  "facebook": "https://www.facebook.com/cnn/videos/10155529876156509/",
+  "facebook-embed": "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Fcnn%2Fvideos%2F10155529876156509%2F&width=800",
+  "instagram": "https://www.instagram.com/reel/Chunk8-jurw/",
+  "instagram-embed": "https://www.instagram.com/reel/Chunk8-jurw/embed/",
+  "tiktok": "https://www.tiktok.com/@patroxofficial/video/6742501081818877190",
+  "tiktok-embed": "https://www.tiktok.com/embed/v2/6742501081818877190",
+  "x": "https://x.com/starwars/status/665052190608723968",
+  "reddit": "https://www.reddit.com/r/videos/comments/6rrwyj/that_small_heart_attack/",
+  "vimeo": "https://vimeo.com/76979871",
+  "vimeo-player": "https://player.vimeo.com/video/76979871",
+  "dailymotion": "https://www.dailymotion.com/video/x2iuewm",
+  "streamable": "https://streamable.com/dnd1",
+  "archive": "https://archive.org/details/BigBuckBunny_124",
+  "commons": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm",
+  "hls-demo": "https://hlsjs.video-dev.org/demo/",
+  "dash-demo": "https://reference.dashif.org/dash.js/latest/samples/getting-started/auto-load-single-video-src.html"
+}
