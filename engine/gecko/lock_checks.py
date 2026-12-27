@@ -154,6 +154,7 @@ TRY = """
     }
   };
   run("-url", address);
+  run("-profiles-updated", "-url", address); // Alone, the first word may pass.
   run();
   await sleep(1500);
   const after = state();

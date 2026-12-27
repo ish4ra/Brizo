@@ -68,7 +68,7 @@ export class CommandLines {
   }
 
   handle(line) {
-    if (line.findFlag(PROFILES_CHANGED, false) >= 0) {
+    if (line.length == 1 && line.findFlag(PROFILES_CHANGED, false) == 0) {
       run(line, this.#handlers);
       return;
     }
