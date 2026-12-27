@@ -49,6 +49,7 @@
 .support-details {
   margin: 0;
   line-height: 1.45;
+  text-wrap: balance; /* No single word in the last line */
   color: var(--text-color-deemphasized);
 }
 

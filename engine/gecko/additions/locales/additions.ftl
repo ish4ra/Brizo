@@ -21,13 +21,13 @@ support-funds =
     .label = Fund the development
     .description = Once or every month, whatever suits you.
 support-github-sponsors = GitHub Sponsors
-support-github-sponsors-details = Sponsor the project with your GitHub account.
+support-github-sponsors-details = Sponsor { -brand-short-name } with your GitHub account.
 support-open-sponsors = Sponsor
 support-patreon = Patreon
 support-patreon-details = Support { -brand-short-name } every month as a patron.
 support-open-patreon = Join
 support-kofi = Ko-fi
-support-kofi-details = Buy the developer a coffee, whenever you like.
+support-kofi-details = A small thank-you, whenever you like.
 support-open-kofi = Buy a coffee
 
 ## The Media Grabber: its button in the toolbar, and its panel
