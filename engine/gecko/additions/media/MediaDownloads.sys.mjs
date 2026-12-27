@@ -120,6 +120,37 @@ async function reservePath(window, name, ending, isPrivate) {
   return lazy.DownloadPaths.createNiceUniqueFile(file).path;
 }
 
+// --- Unfinished files --------------------------------------------------------
+
+/** Nobody could go on with them after the browser has been closed. */
+const unfinished = new Set(); // downloads
+
+function remember(download) {
+  if (!unfinished.size) {
+    lazy.AsyncShutdown.profileBeforeChange.addBlocker(
+      "Media Grabber: remove unfinished files",
+      removeUnfinished
+    );
+  }
+  unfinished.add(download);
+}
+
+function forget(download) {
+  if (unfinished.delete(download) && !unfinished.size) {
+    lazy.AsyncShutdown.profileBeforeChange.removeBlocker(removeUnfinished);
+  }
+}
+
+async function removeUnfinished() {
+  const downloads = [...unfinished];
+  unfinished.clear(); // So that forget() doesn't let the browser end too early.
+  for (const download of downloads) {
+    await download.finalize();
+    // The browser itself keeps the files of downloads that its end has stopped.
+    await download.saver.removeData();
+  }
+}
+
 // --- Files that the browser loads by itself --------------------------------
 
 async function checkSavedFile(path) {
@@ -135,7 +166,7 @@ async function checkSavedFile(path) {
 /** Checks a file after it has arrived, and removes it if it can't stay. */
 function addCheck(download) {
   const { saver, source } = download;
-  const { execute } = saver;
+  const { execute, removeData } = saver;
   let refusedWith = 0;
   source.allowHttpStatus = (_, status) => {
     refusedWith = status < 300 ? 0 : status;
@@ -143,6 +174,7 @@ function addCheck(download) {
   };
   saver.execute = async function (setBytes, setProperties) {
     download.problem = null;
+    remember(download);
     try {
       await execute.call(this, setBytes, setProperties);
       await checkSavedFile(download.target.path);
@@ -157,14 +189,17 @@ function addCheck(download) {
       }
       throw error;
     }
+    forget(download);
     // From now on, the browser may remember it like any other download.
     source.allowHttpStatus = source.adjustChannel = null;
+  };
+  saver.removeData = async function (...options) {
+    forget(download);
+    await removeData.apply(this, options);
   };
 }
 
 // --- Files that the browser makes from many parts ----------------------------
-
-const unfinished = new Set(); // savers whose files are of no use later
 
 /** Runs a job from StreamJob.sys.mjs or PlaybackJob.sys.mjs as a download. */
 class JobSaver extends DownloadSaver {
@@ -184,13 +219,7 @@ class JobSaver extends DownloadSaver {
     const { download } = this;
     download.problem = null;
     this.#stop = new AbortController();
-    if (!unfinished.size) {
-      lazy.AsyncShutdown.profileBeforeChange.addBlocker(
-        "Media Grabber: remove unfinished files",
-        JobSaver.removeAll
-      );
-    }
-    unfinished.add(this);
+    remember(download);
     try {
       await this.#job.run(this.#stop.signal, (done, all) =>
         setBytes(done, all, true)
@@ -215,15 +244,14 @@ class JobSaver extends DownloadSaver {
   }
 
   async #forget() {
-    unfinished.delete(this);
-    if (!unfinished.size) {
-      lazy.AsyncShutdown.profileBeforeChange.removeBlocker(JobSaver.removeAll);
-    }
+    forget(this.download);
     await this.#job.close(this.#isComplete);
   }
 
+  /** Not at once: the browser fails if the work ends while it still asks. */
   cancel() {
-    this.#stop?.abort();
+    const stop = this.#stop;
+    Services.tm.dispatchToMainThread(() => stop?.abort());
   }
 
   async removeData(canRemoveFinalTarget = false) {
@@ -237,13 +265,6 @@ class JobSaver extends DownloadSaver {
   /** What has arrived is of no use when the browser has been closed. */
   toSerializable() {
     return null;
-  }
-
-  static async removeAll() {
-    for (const saver of unfinished) {
-      saver.cancel();
-      await saver.removeData();
-    }
   }
 }
 

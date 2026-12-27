@@ -58,6 +58,7 @@ export class MediaPlaybackChild extends JSWindowActorChild {
 
   didDestroy() {
     lazy.clearInterval(this.#timer);
+    this.#wanted = null; // So nothing is sent any more.
   }
 
   observe(_subject, _topic, data) {

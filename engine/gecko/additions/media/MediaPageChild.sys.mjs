@@ -32,8 +32,12 @@ export class MediaPageChild extends JSWindowActorChild {
   #elements = new Map(); // key -> weak reference to a video or sound
   #known = new WeakSet();
   #timer = null;
+  #isOver = false;
 
   handleEvent({ type, target }) {
+    if (this.#isOver) {
+      return; // A video still stops after its page has gone.
+    }
     if (type == "UAWidgetSetupOrChange") {
       this.#watch(target);
     }
@@ -41,6 +45,7 @@ export class MediaPageChild extends JSWindowActorChild {
   }
 
   didDestroy() {
+    this.#isOver = true;
     lazy.clearTimeout(this.#timer);
   }
 

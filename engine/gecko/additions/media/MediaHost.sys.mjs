@@ -5,8 +5,8 @@
 /**
  * The connection to the program in the folder media-grabber, next to the
  * browser. For people who have installed yt-dlp, it asks yt-dlp for the video
- * of a page. It needs Python for that, and FFmpeg and aria2c as well. Nobody has
- * to install anything: the browser saves media without this program.
+ * of a page. It needs Python and FFmpeg for that. Nobody has to install
+ * anything: the browser saves media without this program.
  *
  * The program starts when it is needed for the first time, and ends when it has
  * nothing to do. It speaks the protocol of native messaging.
@@ -24,7 +24,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
-const TOOLS = ["yt-dlp", "ffmpeg", "aria2c"];
+const TOOLS = ["yt-dlp", "ffmpeg"];
 const IS_WINDOWS = AppConstants.platform == "win";
 const SEPARATOR = IS_WINDOWS ? ";" : ":";
 const OLDEST_PYTHON = 12; // Python 3.12
@@ -185,10 +185,7 @@ async function look() {
       break;
     }
   }
-  const has = (...names) =>
-    !!state.python && names.every(name => state.tools[name]);
-  state.savesStreams = has("aria2c", "ffmpeg");
-  state.savesPages = has("yt-dlp", "ffmpeg");
+  state.savesPages = !!state.python && TOOLS.every(name => state.tools[name]);
   return state;
 }
 

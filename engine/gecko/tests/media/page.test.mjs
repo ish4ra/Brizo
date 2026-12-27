@@ -279,6 +279,10 @@ test("TikTok: the player cuts a complete file into pieces", () => {
   page.file("https://lf16.tiktokcdn-us.com/playback1.mp4", info(["video"], 2.067, 720, 816), 197971);
   const items = page.items({ isPlaying: true, duration: 27.4673, width: 540, height: 960 });
   assert.deepEqual(items.map(choicesOf), ["540 sound"]);
+  // The player goes by the sound, which ends a little later than the pictures.
+  const other = new Page();
+  other.file("https://v16-webapp-prime.us.tiktok.com/video/tos/def/?a=1", info(["audio", "video"], 101.17, 720, 1280), 6094174);
+  assert.deepEqual(other.items({ isPlaying: true, duration: 101.284, width: 720, height: 1280 }).map(choicesOf), ["720 sound"]);
 });
 
 test("the same file on two servers", () => {
