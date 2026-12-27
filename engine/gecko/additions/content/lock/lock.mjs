@@ -130,7 +130,19 @@ for (const type of ["dragover", "drop"]) {
   window.addEventListener(type, event => event.preventDefault());
 }
 
+// Digits go into the field, wherever somebody has clicked before.
 window.addEventListener("focus", () => pin.focus());
+window.addEventListener("mousedown", event => {
+  if (!event.target.closest("input, button, #help")) {
+    event.preventDefault();
+    pin.focus();
+  }
+});
+window.addEventListener("keydown", event => {
+  if (/^\d$/.test(event.key)) {
+    pin.focus();
+  }
+});
 
 pin.focus();
 update();
