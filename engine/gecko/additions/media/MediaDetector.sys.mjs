@@ -378,8 +378,8 @@ export const MediaDetector = {
     try {
       const { url, text } = stream.contents.get(address(stream.url));
       const [first] = hlsPieces(text, url).pieces;
-      const piece = first.header ?? first;
-      if (!piece.key) {
+      const piece = first?.header ?? first;
+      if (piece && !piece.key) {
         const [start, end] = piece.range ?? HEAD;
         const range = [start, Math.min(end, start + HEAD[1])];
         const { data } = await loadData(piece.url, stream.source, { range });
