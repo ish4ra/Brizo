@@ -7,9 +7,9 @@
  * and how long somebody waits after wrong ones. Nothing here needs the browser,
  * so the tests run these rules in Node.
  *
- * What is stored is the result of PBKDF2 with SHA-256: a million rounds over the
- * PIN and a random salt of this profile. A PIN has few digits. Who can copy the
- * file can try them all, however slow one try is. So this protects against
+ * What is stored is the result of PBKDF2 with SHA-256: a million rounds over
+ * the PIN and a random salt of this profile. A PIN has few digits. Who can copy
+ * the file can try them all, however slow one try is. So this protects against
  * people who use the computer, not against people who read its files.
  */
 

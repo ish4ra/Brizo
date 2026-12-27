@@ -4,9 +4,9 @@
 
 /**
  * The button of the Media Grabber in the toolbar, with the number of media that
- * the page in the current tab offers. This is the only part that starts with the
- * browser. The detector follows after the first window has been painted, and
- * the rest when somebody opens the panel.
+ * the page in the current tab offers. This is the only part that starts with
+ * the browser. The detector follows after the first window has been painted,
+ * and the rest when somebody opens the panel.
  */
 
 const lazy = {};

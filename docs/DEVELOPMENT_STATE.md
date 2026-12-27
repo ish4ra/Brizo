@@ -19,10 +19,10 @@ the signing key; owner authorship with no AI co-author trailer (CLAUDE.md §5a).
 
 | Part | Content | Status |
 | --- | --- | --- |
-| 1 | Media Grabber: one click and nothing to install. The browser itself loads streams and puts picture and sound together, for signed-in pages as well. Never anything with DRM | In progress |
-| 2 | Support Brizo: a new design, and "Star Brizo on GitHub" | Open |
-| 3 | A PIN for a profile, off by default | Open |
-| 4 | Documents, all checks, screenshots, PR, report. Then stop | Open |
+| 1 | Media Grabber: one click and nothing to install. The browser itself loads streams and puts picture and sound together, for signed-in pages as well. Never anything with DRM | **Works**, tried with about 40 real websites on GitHub's machines (`.github/try-sites/`, temporary). Open: SoundCloud (does the Media Grabber disturb its player?), the check in `feature_checks.py`, documents. **YouTube can't be tried from GitHub or from here**: it asks these machines to sign in |
+| 2 | Support Brizo: a new design, and "Star Brizo on GitHub" | **Done** |
+| 3 | A PIN for a profile, off by default | In progress: the rules for PINs and the counting of wrong ones are written and tested (`additions/lock/`). Open: the lock window, holding back windows and command lines, Settings, menus, the ways around it, tests in the browser |
+| 4 | Documents, all checks, screenshots, PR, report. Remove `.github/workflows/try-sites.yml` and `.github/try-sites/` before the PR. Then stop | Open |
 
 ### Verification levels
 **CI-verified** = automated checks passed on a GitHub-hosted runner.

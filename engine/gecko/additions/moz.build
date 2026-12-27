@@ -7,6 +7,8 @@ DIRS += ["media-grabber"]
 MOZ_SRC_FILES += [
     "ChromeExtensions.sys.mjs",
     "DefaultExtensions.sys.mjs",
+    "lock/PinCode.sys.mjs",
+    "lock/PinGuard.sys.mjs",
     "media/Drm.sys.mjs",
     "media/FileInfo.sys.mjs",
     "media/Items.sys.mjs",
