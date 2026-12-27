@@ -487,6 +487,12 @@ export class Mp4Reader {
 
   flush = () => [];
 
+  /** Forget a box that is incomplete. */
+  restart() {
+    this.#rest = new Uint8Array(0);
+    this.#ahead = 0;
+  }
+
   #readChunks(data, runs) {
     const end = this.#position + data.length;
     const ready = new Map(); // table -> its chunks and their content

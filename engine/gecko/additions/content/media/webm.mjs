@@ -250,6 +250,11 @@ export class WebmReader {
 
   flush = () => [];
 
+  /** Forget an element that is incomplete. */
+  restart() {
+    this.#rest = new Uint8Array(0);
+  }
+
   #readElement(id, data) {
     if (id == INFO) {
       this.#unit = childrenOf(data).integer(0x2ad7b1, 1_000_000) / 1e9;

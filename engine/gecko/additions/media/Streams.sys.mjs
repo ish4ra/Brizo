@@ -26,6 +26,7 @@ import {
 // Limits for one page
 export const MAX_STREAMS = 500; // of one kind
 export const MAX_CONTENTS = 64 * 1024 ** 2; // characters in all manifests
+const MAX_EMBEDDED = 100; // manifests that nobody has used yet
 
 // The most interesting kinds come first.
 export const KINDS = ["hls", "dash", "video", "audio", "archive", "image"];
@@ -185,6 +186,15 @@ export function totalSize({ url, status, size, contentRange }) {
   return (!isPiece && size) || null;
 }
 
+/** A short name for a text. */
+function hash(text) {
+  let value = 5381;
+  for (let i = 0; i < text.length; i++) {
+    value = (value * 33 + text.charCodeAt(i)) % 2 ** 45;
+  }
+  return value.toString(36);
+}
+
 let lastId = 0;
 
 /** One thing that a page offers. */
@@ -196,6 +206,10 @@ export class Stream {
   mimeType = "";
   size = null;
   source = null; // what the browser needs to load the file again
+  info; // what is in the file, or null if its beginning doesn't say it
+  isPending = false; // Its beginning is about to arrive.
+  isEmbedded = false; // The manifest was a part of the data of the page.
+  isUsed = false; // The page has loaded a part of it.
   seen = 0; // grows with every response, so the latest stream has the highest
   protectedBy = null; // the name of the DRM system
   contents = new Map(); // address -> the manifests that were checked
@@ -314,6 +328,11 @@ export class PageStreams {
       stream.mimeType = mimeTypeOf(response) || stream.mimeType;
       stream.size = totalSize(response) ?? stream.size;
       stream.source = response.source ?? stream.source;
+      stream.info ??= response.info;
+      stream.isPending = !!response.isPending && stream.info === undefined;
+    } else {
+      stream.source ??= response.source ?? null;
+      stream.isUsed = true;
     }
     try {
       if (response.start) {
@@ -333,6 +352,39 @@ export class PageStreams {
       stream.protectedBy ??= error.system;
     }
     return stream;
+  }
+
+  /**
+   * A DASH manifest that the page at this address had in its own data. It counts
+   * as soon as the page loads one of its files. Pages with endless lists have
+   * hundreds of them.
+   */
+  addEmbedded(text, pageAddress) {
+    const url = new URL("?", pageAddress);
+    url.search = `manifest=${hash(text)}`;
+    if (this.#streams.has(url.href)) {
+      return;
+    }
+    const [oldest, ...others] = this.streams.filter(
+      ({ isEmbedded, isUsed }) => isEmbedded && !isUsed
+    );
+    if (others.length >= MAX_EMBEDDED) {
+      this.#forget(address(oldest.url));
+    }
+    const contentType = DASH_TYPES[0];
+    const stream = this.add({ url: url.href, text, contentType });
+    if (stream) {
+      stream.isEmbedded = true;
+    }
+  }
+
+  #forget(key) {
+    this.#streams.delete(key);
+    for (const [part, owner] of this.#parts) {
+      if (owner == key) {
+        this.#parts.delete(part);
+      }
+    }
   }
 
   /** Check the content of a manifest, and assign its files to the stream. */
@@ -396,6 +448,8 @@ export class PageStreams {
     }
     this.#streams.delete(key);
     stream.protectedBy ??= part.protectedBy;
+    stream.source ??= part.source;
+    stream.isUsed = true;
     if (isManifest(part.kind)) {
       stream.contents = new Map([...part.contents, ...stream.contents]);
       for (const group of [this.#owners, this.#parts]) {

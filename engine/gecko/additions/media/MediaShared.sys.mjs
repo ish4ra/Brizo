@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/** What several parts of the Media Grabber need: errors, and texts from the web. */
+/** What several parts of the Media Grabber need: errors, and copies of responses. */
 
 import { MAX_SIZE } from "./Manifests.sys.mjs";
 
@@ -10,9 +10,14 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
+  clearInterval: "resource://gre/modules/Timer.sys.mjs",
+  setInterval: "resource://gre/modules/Timer.sys.mjs",
 });
 
 const BLOCK = 8192;
+const MAX_START = 256 * 1024; // bytes that say what is in a file
+const LOOK_EVERY = 250; // milliseconds
+const MAX_LOOKS = 8;
 // What Firefox can unpack: the names in the header Content-Encoding
 const PACKINGS = ["gzip", "x-gzip", "deflate", "br", "zstd"];
 
@@ -116,14 +121,15 @@ function unpack(storage, packings, listener) {
 }
 
 /**
- * Calls back with the text of a response that a page gets, if it arrives
- * completely. The page notices nothing.
+ * Copies up to `limit` bytes of a response that a page gets. The page notices
+ * nothing. `onStop(isComplete)` is called at the end. Returns the storage stream
+ * that they go to.
  */
-export function copyText(channel, callback) {
+function copy(channel, limit, onStop) {
   const storage = Cc["@mozilla.org/storagestream;1"].createInstance(
     Ci.nsIStorageStream
   );
-  storage.init(BLOCK, MAX_SIZE + BLOCK, null);
+  storage.init(BLOCK, limit, null);
   const sink = storage.getOutputStream(0);
   const tee = Cc["@mozilla.org/network/stream-listener-tee;1"].createInstance(
     Ci.nsIStreamListenerTee
@@ -136,10 +142,42 @@ export function copyText(channel, callback) {
     onStartRequest() {},
     onStopRequest(_, status) {
       attempt(() => sink.close());
-      if (Components.isSuccessCode(status) && storage.length) {
-        const collector = new TextCollector(text => text && callback(text));
-        unpack(storage, packingsOf(channel), collector);
-      }
+      onStop(Components.isSuccessCode(status));
     },
   });
+  return storage;
+}
+
+/** Calls back with the text of a response, if it arrives completely. */
+export function copyText(channel, callback) {
+  const storage = copy(channel, MAX_SIZE + BLOCK, isComplete => {
+    if (isComplete && storage.length) {
+      const collector = new TextCollector(text => text && callback(text));
+      unpack(storage, packingsOf(channel), collector);
+    }
+  });
+}
+
+/**
+ * Calls back with the first bytes of a file while the rest of it still arrives,
+ * and again with more of them until `callback(bytes, isLast)` returns true.
+ */
+export function copyStart(channel, callback) {
+  if (packingsOf(channel).length) {
+    return;
+  }
+  let looks = 0;
+  const look = isLast => {
+    isLast ||= ++looks >= MAX_LOOKS || storage.length >= MAX_START;
+    const { length } = storage;
+    const bytes = length
+      ? lazy.NetUtil.readInputStream(storage.newInputStream(0), length)
+      : new ArrayBuffer(0);
+    if (callback(new Uint8Array(bytes), isLast) || isLast) {
+      lazy.clearInterval(timer);
+      timer = null;
+    }
+  };
+  const storage = copy(channel, MAX_START, () => timer && look(true));
+  let timer = lazy.setInterval(() => look(false), LOOK_EVERY);
 }

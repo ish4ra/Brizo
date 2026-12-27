@@ -27,6 +27,12 @@ class Source {
     this.kinds = kinds;
   }
 
+  /** Whether other bytes than before arrive: those of another format. */
+  needsOther(data) {
+    const Reader = READERS.find(({ fits }) => fits(data));
+    return !!Reader && !(this.reader instanceof Reader);
+  }
+
   open(data, check) {
     const Reader = READERS.find(({ fits }) => fits(data));
     if (!Reader) {
@@ -81,9 +87,17 @@ export class Remuxer {
    *   start     When the piece begins, in seconds. The first piece of a clock
    *             sets it.
    *   offset    Or how many seconds have to be added to the times in it.
+   *   isRestart The last bytes were incomplete, and stay so.
    */
-  async add(index, data, { isHeader, isPiece, clock = "", start, offset = 0 }) {
+  async add(index, data, options) {
+    const { isHeader, isPiece, isRestart, clock = "", start, offset = 0 } = options;
     const source = this.#sources[index];
+    if (isRestart) {
+      source.reader?.restart();
+      if (source.needsOther(data)) {
+        await this.#finishSource(source, index);
+      }
+    }
     if (source.clock !== clock) {
       await this.#finishSource(source, index);
       source.clock = clock;

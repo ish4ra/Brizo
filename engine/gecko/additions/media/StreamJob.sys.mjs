@@ -4,22 +4,15 @@
 
 /**
  * Makes one file from a stream in pieces, or from separate files for pictures
- * and sound. It loads several pieces at a time, and a worker puts them together
- * in the right order. The browser does all of it: no other program is needed.
+ * and sound. It loads several pieces at a time, and MediaFile.sys.mjs puts them
+ * together in the right order.
  */
 
-import { Protected } from "./Drm.sys.mjs";
+import { MediaFile } from "./MediaFile.sys.mjs";
 import { loadData, loadText, request, retry } from "./MediaLoader.sys.mjs";
 import { MediaError } from "./MediaShared.sys.mjs";
 import { dashPieces, hlsPieces } from "./Pieces.sys.mjs";
 
-const lazy = {};
-
-ChromeUtils.defineESModuleGetters(lazy, {
-  BasePromiseWorker: "resource://gre/modules/PromiseWorker.sys.mjs",
-});
-
-const WORKER = "chrome://browser/content/additions/media/worker.mjs";
 const AT_ONCE = 6; // requests
 const FIRST_PART = 1024 ** 2; // bytes of a file
 const PART = 4 * 1024 ** 2;
@@ -130,9 +123,9 @@ export class StreamJob {
   #path;
   #wanted;
   #title;
-  #worker = null;
+  #file = null;
   #items = null;
-  #position = 0; // of the next item for the worker
+  #position = 0; // of the next item for the file
   #keys = new Map(); // address -> the key
   #totals = []; // for each source: {loaded, done, all, size}
   #running = 0; // bytes that have arrived for items that are not complete
@@ -166,13 +159,13 @@ export class StreamJob {
     try {
       if (!this.#items) {
         const items = await this.#plan({ signal: both });
-        this.#startWorker();
+        this.#file ??= new MediaFile();
         const kinds = this.#wanted.map(wanted => wanted.kinds);
-        await this.#worker.post("open", [this.#path, kinds]);
+        await this.#file.open(this.#path, kinds);
         this.#items = items;
       }
       await this.#work(both, report);
-      return await this.#worker.post("finish", [{ title: this.#title }]);
+      return await this.#file.finish({ title: this.#title });
     } finally {
       stop.abort();
       this.#running = 0;
@@ -181,28 +174,14 @@ export class StreamJob {
 
   /** Forget everything. The file stays only if it is complete. */
   async close(isComplete = false) {
-    this.#worker?.terminate();
-    this.#worker = null;
+    this.#file?.close();
+    this.#file = null;
     this.#items = null;
     this.#position = 0;
     const paths = [...this.#paths, ...(isComplete ? [] : [this.#path])];
     for (const path of paths) {
       await IOUtils.remove(path, { ignoreAbsent: true });
     }
-  }
-
-  #startWorker() {
-    this.#worker = new lazy.BasePromiseWorker(WORKER, { type: "module" });
-    Object.assign(this.#worker.ExceptionHandlers, {
-      Protected: ({ system }) => new Protected(system ?? "encryption"),
-      Damaged: ({ message }) => this.#toProblem("damaged", message),
-      Unsupported: ({ message }) => this.#toProblem("unsupported", message),
-    });
-  }
-
-  #toProblem(id, message) {
-    console.error(`Media Grabber: ${message}`);
-    return new MediaError(`media-error-${id}`);
   }
 
   // --- What has to be loaded ---------------------------------------------------
@@ -213,7 +192,7 @@ export class StreamJob {
         const list =
           wanted.type == "file"
             ? await this.#planFile(wanted, this.#paths[i], options)
-            : await this.#planPieces(wanted, options);
+            : await this.#planPieces(wanted, this.#paths[i], options);
         const all = list.reduce((sum, { weight }) => sum + weight, 0);
         this.#totals[i] = {
           loaded: 0,
@@ -234,15 +213,13 @@ export class StreamJob {
     return lists.flat().sort((a, b) => a.turn - b.turn || a.index - b.index);
   }
 
-  async #planPieces({ type, url, text, id, source }, { signal }) {
+  async #planPieces({ type, url, text, id, source }, copyPath, { signal }) {
     text ??= await loadText(url, source, signal);
     const { pieces, file, offset, isLive } =
       type == "hls" ? hlsPieces(text, url) : dashPieces(text, url, id, parseXML);
     if (file) {
-      const copyPath = this.#paths.at(-1);
-      return this.#planFile({ url: file, source, offset }, copyPath, {
-        signal,
-      });
+      const wanted = { url: file, source, offset };
+      return this.#planFile(wanted, copyPath, { signal });
     }
     if (isLive) {
       throw new MediaError("media-error-live");
@@ -318,9 +295,7 @@ export class StreamJob {
       loading.delete(this.#position);
       const { index, weight, options } = this.#items[this.#position];
       const { byteLength } = data;
-      await this.#worker.post("add", [index, data, options, secret], null, [
-        data,
-      ]);
+      await this.#file.add(index, data, options, secret);
       this.#position++;
       const total = this.#totals[index];
       total.loaded += byteLength;

@@ -23,11 +23,22 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const FOLDER = "chrome://browser/content/additions/";
+const MODULES = "moz-src:///browser/components/additions/media/";
 const ENABLED = "browser.mediagrabber.enabled";
 const PLACED = "browser.mediagrabber.placed"; // The button has had its place.
 const BUTTON = "media-grabber-button";
 const VIEW = "media-grabber-panel";
-const ACTOR = "MediaKeys";
+// The parts that run in the processes of the pages: see their files.
+const ACTORS = {
+  MediaKeys: { observers: ["mediakeys-request"] },
+  MediaPage: { events: { UAWidgetSetupOrChange: {}, UAWidgetTeardown: {} } },
+  MediaPlayback: {
+    events: { DOMWindowCreated: {}, UAWidgetSetupOrChange: {} },
+    observers: ["mediakeys-request"],
+  },
+};
+// Only the browser of PlaybackJob.sys.mjs needs the last one.
+const groupOf = name => (name == "MediaPlayback" ? "media-playback" : "browsers");
 const REFRESH_AFTER = 300; // milliseconds
 const MAX_BADGE = 99;
 
@@ -58,27 +69,24 @@ export const MediaGrabber = {
     }
     this._isRunning = true;
     lazy.MediaDetector.start(tab => this._onChange(tab));
-    ChromeUtils.registerWindowActor(ACTOR, {
-      parent: {
-        esModuleURI:
-          "moz-src:///browser/components/additions/media/MediaKeysParent.sys.mjs",
-      },
-      child: {
-        esModuleURI:
-          "moz-src:///browser/components/additions/media/MediaKeysChild.sys.mjs",
-        observers: ["mediakeys-request"],
-      },
-      messageManagerGroups: ["browsers"],
-      allFrames: true,
-      safeForUntrustedWebProcess: true,
-    });
+    for (const [name, child] of Object.entries(ACTORS)) {
+      ChromeUtils.registerWindowActor(name, {
+        parent: { esModuleURI: `${MODULES}${name}Parent.sys.mjs` },
+        child: { esModuleURI: `${MODULES}${name}Child.sys.mjs`, ...child },
+        messageManagerGroups: [groupOf(name)],
+        allFrames: true,
+        safeForUntrustedWebProcess: true,
+      });
+    }
   },
 
   _stop() {
     if (this._isRunning) {
       this._isRunning = false;
       lazy.MediaDetector.stop();
-      ChromeUtils.unregisterWindowActor(ACTOR);
+      for (const name of Object.keys(ACTORS)) {
+        ChromeUtils.unregisterWindowActor(name);
+      }
     }
   },
 
