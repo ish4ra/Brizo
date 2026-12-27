@@ -16,8 +16,9 @@ They bring a small website, which does what makes the large ones difficult:
 Every page is opened like any other one. A click on the first button in the panel has to be enough, and the new
 file is played in the browser and compared with the original, picture by picture. No tool of the system takes part.
 
-The samples are in tests/media/, and helpers.mjs says where they come from. Most of them are VP9 and Opus, which every
-system can play. For H.264 and AAC, the check looks for each picture and each sound of the original in the new file.
+The samples are in tests/media/, and helpers.mjs says where they come from. Most of them are VP9 and Opus, because every
+system can play these films. A Linux without FFmpeg has no H.264 and no AAC, and Firefox plays no sound file of the type
+audio/mp4 there. For these, the check looks for each picture and each sound of the original in the new file.
 """
 import base64
 import contextlib
@@ -291,7 +292,9 @@ async function play(way, tracks) {
   const source = new MediaSource();
   video.src = URL.createObjectURL(source);
   await new Promise(done => source.addEventListener("sourceopen", done, {once: true}));
-  const buffers = tracks.map(({type}) => source.addSourceBuffer(type));
+  // Without AAC, Firefox takes no audio/mp4 at all, but it takes the same file under another name.
+  const nameOf = type => (MediaSource.isTypeSupported(type) ? type : type.replace("audio/", "video/"));
+  const buffers = tracks.map(({type}) => source.addSourceBuffer(nameOf(type)));
   source.duration = SECONDS;
   await Promise.all(tracks.map(async ({file, pieces}, i) => {
     for (const piece of pieces) {
@@ -631,17 +634,26 @@ def differences(found):
     return problems
 
 
-def missing_parts(film):
-    """Are all pictures and sounds of the encrypted pieces in the new file, byte for byte and in the right order?
-    This also shows it where nothing can play H.264."""
+def parts_of_lesson():
+    """All pictures and sounds of the encrypted pieces."""
     units = [unit for unit in re.split(rb"\0\0\0?\x01", sample("pictures.h264")) if unit and unit[0] & 31 in (1, 5)]
     frames, sound, at = [], sample("sound.aac"), 0
     while at < len(sound):
         length = (sound[at + 3] & 3) << 11 | sound[at + 4] << 3 | sound[at + 5] >> 5
         frames.append(sound[at + 7:at + length])
         at += length
+    return {"pictures": units, "parts of the sound": frames}
+
+
+def parts_of_sound():
+    data = sample("web-sound.mp4")
+    return {"parts of the sound": [data[at + 8:at + length] for kind, at, length in boxes(data) if kind == "mdat"]}
+
+
+def missing_parts(film, expected):
+    """Are all parts in the new file, byte for byte and in the right order? This also shows it where nothing can play it."""
     problems = []
-    for name, parts in (("pictures", units), ("parts of the sound", frames)):
+    for name, parts in expected.items():
         at, count = 0, 0
         for part in parts:
             place = film.find(part, at)
@@ -669,10 +681,12 @@ def save_film(m, site, path):
     if path == "/post":
         return problems + ([] if film == sample(original) else ["it is not the file of the website"]), "byte for byte"
     if original == H264[0]:
-        problems += missing_parts(film)
+        problems += missing_parts(film, parts_of_lesson())
     result = compare(m, site, original, name, kind, seconds)
     if result.get("cannotPlay"):
-        return problems, "all parts have arrived; H.264 can't be played on this computer"
+        if original != H264[0]:
+            problems.append("nobody knows how it plays, because this browser can't play VP9")
+        return problems, "has all pictures and sounds; H.264 can't be played on this computer"
     return problems + differences(result), f"plays like the original ({result.get('difference', 255):.1f} of 255)"
 
 
@@ -713,9 +727,13 @@ def only_sound(m, site, folder):
     if not found.get("path"):
         return [f"only the sound: {found}"], ""
     name = os.path.basename(found["path"])
-    problems = differences(compare(m, site, "web-sound.mp4", name, 'audio/mp4; codecs="opus"', SECONDS))
+    with open(found["path"], "rb") as f:
+        problems = missing_parts(f.read(), parts_of_sound())
     if name != "Surfing before breakfast.m4a":
         problems.append(f"it is called {name}")
+    result = compare(m, site, "web-sound.mp4", name, 'audio/mp4; codecs="opus"', SECONDS)
+    if not result.get("cannotPlay"):
+        problems += differences(result)
     return [f"only the sound: {problem}" for problem in problems], f"only the sound: {name}"
 
 

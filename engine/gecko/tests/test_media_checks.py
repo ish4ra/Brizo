@@ -31,6 +31,10 @@ def h264_film():
     return b"--".join(pictures) + sample("sound.aac")
 
 
+def sound_file():
+    return b"--".join(checks.parts_of_sound()["parts of the sound"])
+
+
 class Browser:
     """Does what the Media Grabber should do, except for `changes`: {name of the script, or this with a page: changes}."""
 
@@ -60,7 +64,7 @@ class Browser:
 
     def save(self, address, wanted):
         page = urllib.parse.urlparse(address).path
-        name, content = {("/reel", "Sound"): ("Surfing before breakfast.m4a", b""), ("/song", "Save"): ("gulls.wav", checks.silence())}.get(
+        name, content = {("/reel", "Sound"): ("Surfing before breakfast.m4a", sound_file()), ("/song", "Save"): ("gulls.wav", checks.silence())}.get(
             (page, wanted)) or (checks.FILMS[page][1], h264_film() if page == "/lesson" else sample("web.mp4"))
         card = {"title": name.rpartition(".")[0], "details": "", "choices": [wanted], "isFirst": True, "languages": []}
         return {"badge": "1", "toolbar": "nav-bar", "cards": [card], "count": 1, "state": "", "error": None,
@@ -125,6 +129,8 @@ class Decisions(unittest.TestCase):
         self.assertEqual(self.problems_with({("SAVE", "/post"): {"content": b"another file"}}), ["/post: it is not the file of the website"])
         half = h264_film()[:len(h264_film()) // 2]
         self.assertEqual(len(self.problems_with({("SAVE", "/lesson"): {"content": half}})), 2, "pictures and sound")
+        half = sound_file()[:len(sound_file()) // 2]
+        self.assertEqual(self.problems_with({("SAVE", "/reel"): {"content": half}}), ["only the sound: 2 of 5 parts of the sound have arrived"])
         for page, name in (("/song", "gulls.wav"), ("/slow", None)):
             script = "SAVE" if name else "STOP_AND_GO"
             self.assertEqual(len(self.problems_with({(script, page): {"content": b"another file"}})), 1, page)
@@ -141,7 +147,16 @@ class Decisions(unittest.TestCase):
         # Decoders and containers may differ a little.
         almost = lambda answer: {**answer, "difference": 1.2, "saved": {**answer["saved"], "duration": 4.02, "hertz": 441}}  # noqa: E731
         self.assertEqual(self.problems(compare=almost), [])
-        self.assertEqual(self.problems_with({"COMPARE": {"cannotPlay": True}}), [], "then the parts of the file count")
+
+    def test_a_computer_without_h264_and_aac(self):
+        """There, the parts of the files count."""
+        class Linux(Browser):
+            def compare(self, address):
+                [kind] = urllib.parse.parse_qs(urllib.parse.urlparse(address).query)["type"]
+                return super().compare(address) if "vp09" in kind else {"cannotPlay": True}
+        self.assertEqual(checks.media_grabber(Linux({}), print, self.folder)[0], [])
+        problems = self.problems(compare={"cannotPlay": True})
+        self.assertEqual([problem.partition(":")[0] for problem in problems], ["/reel", "/stream", "/film", "/clip"], "every browser has VP9")
 
     def test_buttons_qualities_and_languages(self):
         for change in ({"half": 0}, {"half": 100}, {"state": "Starting…"}, {"isGone": False}, {"path": None},
