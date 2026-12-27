@@ -16,7 +16,7 @@ from PIL import ImageGrab  # noqa: E402
 
 MAC, WIN = sys.platform == "darwin", sys.platform == "win32"
 PROGRAM = os.path.abspath(sys.argv[1])
-PARTS = sys.argv[2:] or ["spaces", "ending"]
+PARTS = sys.argv[2:] or ["spaces", "desktops", "ending"]
 PORT = int(os.environ.get("PORT", 2828))
 FASTER = float(os.environ.get("FASTER", 1))
 T0 = time.time()
@@ -90,16 +90,7 @@ SPACES = [
     ("3: BASE leaves the Dock", "W('BASE').focus();", 2),
     ("4: locked while ONE leaves the full screen", "W('ONE').focus(); await sleep(1500); W('ONE').fullScreen = false; await sleep(200);" + LOCK, 5),
     ("4: unlocked", UNLOCK, 3),
-    ("5: locked while ONE enters full screen", "W('ONE').focus(); W('ONE').fullScreen = true; await sleep(200);" + LOCK, 5),
-    ("5: unlocked", UNLOCK, 3),
-    ("6: ONE leaves", "W('ONE').fullScreen = false;", 2.5),
-    ("6: another desktop", "desktop", 1),
-    ("6: TWO on it", "await open('TWO', 60, 80);", 1.5),
-    ("6: locked", LOCK, 3.5),
-    ("6: unlocked", UNLOCK, 3),
-    ("6: BASE hidden, then shown with moveToWorkspace()", "const space = W('BASE').getWorkspaceID(); W('TWO').focus(); await sleep(1500); note('space of BASE', space); hide(W('BASE')); await sleep(700); W('BASE').moveToWorkspace(space); show(W('BASE'));", 2),
-    ("6: back to the first desktop", "back", 1.5),
-    ("7: only FIRST, in full screen", "for (const name of ['ONE', 'BASE', 'TWO']) { W(name).close(); } await sleep(500); window.focus(); window.fullScreen = true;", 3),
+    ("7: only FIRST, in full screen", "for (const name of ['ONE', 'BASE']) { W(name).close(); } await sleep(500); window.focus(); window.fullScreen = true;", 3),
     ("7: locked", LOCK, 3.5),
     ("7: the lock window is minimized", "Services.wm.getMostRecentWindow('profile:lock').minimize();", 2),
     ("7: it is back", "Services.wm.getMostRecentWindow('profile:lock').focus();", 2),
@@ -108,6 +99,30 @@ SPACES = [
     ("8: locked", LOCK, 3.5),
     ("8: unlocked", UNLOCK, 3),
     ("8: Escape", "gBrowser.selectedBrowser.messageManager.loadFrameScript('data:,' + encodeURIComponent('content.document.exitFullscreen();'), false);", 2),
+    ("5: two more windows", "window.moveTo(30, 50); window.resizeTo(800, 500); await open('BASE', 120, 90); await open('ONE', 200, 150);", 1),
+    ("5: locked while ONE enters full screen", "W('ONE').fullScreen = true; await sleep(200);" + LOCK, 5),
+    ("5: unlocked", UNLOCK, 4),
+    ("5: ONE leaves", "W('ONE').fullScreen = false;", 2.5),
+    ("5b: locked while ONE enters full screen, BASE has the focus", "W('ONE').focus(); W('ONE').fullScreen = true; await sleep(300); W('BASE').focus(); await sleep(100);" + LOCK, 5),
+    ("5b: unlocked", UNLOCK, 4),
+]
+
+DESKTOPS = [
+    ("two windows", "await ProfileLock.set('2739'); watch(window, 'FIRST'); window.moveTo(30, 50); window.resizeTo(800, 500); await open('BASE', 120, 90);", 1),
+    ("D: another desktop", "desktop", 1),
+    ("D: TWO on it", "await open('TWO', 60, 80);", 1.5),
+    ("D1: locked on the second desktop", LOCK, 3.5),
+    ("D1: unlocked", UNLOCK, 3),
+    ("D: back to the first desktop", "back", 1.5),
+    ("D: BASE in front", "W('BASE').focus();", 1.5),
+    ("D2: locked on the first desktop", LOCK, 3.5),
+    ("D2: unlocked", UNLOCK, 3),
+    ("D: ONE in full screen", "await open('ONE', 200, 150); W('ONE').fullScreen = true;", 3),
+    ("D3: locked in full screen", LOCK, 4),
+    ("D3: unlocked", UNLOCK, 4),
+    ("D: TWO comes to the front", "W('TWO').focus();", 2),
+    ("D4: locked on the second desktop", LOCK, 3.5),
+    ("D4: unlocked", UNLOCK, 4),
 ]
 
 
@@ -260,40 +275,37 @@ def do(m, sampler, name, label, script, wait):
         picture(name)
 
 
-def spaces(profile):
+def go_through(profile, steps, short):
     p, m = connect(profile, "about:license")
     sampler = Sampler(p.pid)
     sampler.start()
     time.sleep(2)
-    for i, (label, script, wait) in enumerate(SPACES):
-        if os.environ.get("ONLY") and i and label[0] not in os.environ["ONLY"]:
+    for i, (label, script, wait) in enumerate(steps):
+        if os.environ.get("ONLY") and i and label.split(":")[0] not in os.environ["ONLY"].split(","):
             continue
-        do(m, sampler, f"s{i:02d}", label, script, wait)
+        do(m, sampler, f"{short}{i:02d}", label, script, wait)
     m.quit("eAttemptQuit")
     p.wait(30)
 
 
+def spaces(profile):
+    go_through(profile, SPACES, "s")
+
+
+def desktops(profile):
+    go_through(profile, DESKTOPS, "d")
+
+
+# Before the lock, so that it can't keep an event away from this
 WATCH_ALL = """
-  const lock = Services.wm.getMostRecentWindow("profile:lock");
-  const all = [["hidden", keeper], ["LOCK", lock], ...Object.entries(probe.windows)];
+  const all = [["hidden", keeper], ...Object.entries(probe.windows)];
   for (const [name, win] of new Map(all)) {
     for (const type of ["command", "keydown", "close"]) {
-      win.addEventListener(type, e => note(name, type, e.target?.id || e.target?.localName, e.key ?? "", e.metaKey ? "meta" : ""), true);
+      win.windowRoot.addEventListener(type, e => note(name, type, e.target?.id || e.target?.localName, e.key ?? "", e.metaKey ? "meta" : ""), true);
     }
   }
   probe.observer = { observe(subject, topic) { let c = ""; try { c = subject.QueryInterface(Ci.nsISupportsPRBool).data; } catch {} note("NOTIFICATION", topic, c); dump(`NOTIFICATION ${Date.now()} ${topic} ${c}\\n`); } };
   for (const topic of ["quit-application-requested", "quit-application-granted", "quit-application", "domwindowopened", "domwindowclosed"]) { Services.obs.addObserver(probe.observer, topic); }
-"""
-
-FLUSH = """
-  const { TabStateFlusher } = ChromeUtils.importESModule("moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs");
-  for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    for (const browser of win.gBrowser.browsers) {
-      const start = Date.now();
-      const isDone = await Promise.race([TabStateFlusher.flush(browser).then(() => true, e => String(e)), sleep(3000)]);
-      note("flush", browser.currentURI.spec, browser.remoteType, browser.isConnected ? "" : "lazy", isDone, Date.now() - start);
-    }
-  }
 """
 
 
@@ -303,28 +315,41 @@ def click_middle(p):
     pyautogui.click(x + w // 2, y + h // 5)
 
 
-def ending(profile):
-    """The same as in try_lock.py, where Cmd+Q did not end the browser"""
+HIDDEN_ONES = ALL + " { win.focus(); win.restore(); await sleep(500); }"
+ENDINGS = {  # what happens between the lock and Cmd+Q
+    "nothing": [],
+    "focus() and restore() of all": [("Q: focus() and restore() of all", HIDDEN_ONES, 1)],
+    "keys and the Dock": [("Q: minimized and back", "const win = Services.wm.getMostRecentWindow('profile:lock'); win.minimize(); await sleep(1500); win.focus();", 2),
+                          ("Q: Cmd+,", "keys,", 2), ("Q: Cmd+N", "keysn", 2)],
+}
+
+
+def ending(_):
+    """Whether Cmd+Q ends the browser while it is locked"""
+    for name, between in ENDINGS.items():
+        say(f"===== ending: {name}")
+        try:
+            end_after(new_profile(), between)
+        except Exception as e:  # noqa: BLE001
+            say("FAILED:", type(e).__name__, str(e)[:900])
+
+
+def end_after(profile, between):
     with open(os.path.join(profile, "user.js"), "a", encoding="utf-8") as f:
-        f.write('user_pref("browser.sessionstore.loglevel", "Trace");\nuser_pref("browser.sessionstore.log.appender.dump", "Trace");\nuser_pref("browser.dom.window.dump.enabled", true);\n'
-                'user_pref("browser.startup.page", 3);\n')
+        f.write('user_pref("browser.dom.window.dump.enabled", true);\nuser_pref("browser.startup.page", 3);\n')
     p, m = connect(profile, "about:license")
     sampler = Sampler(p.pid)
     sampler.start()
     time.sleep(2)
     steps = [
-        ("windows", "await ProfileLock.set('2739'); watch(window, 'FIRST'); await open('BASE', 120, 90); await W('BASE').openPreferences(); await sleep(1500); W('BASE').minimize(); await sleep(900); await open('ONE', 200, 150); W('ONE').fullScreen = true; await sleep(2500); W('ONE').fullScreen = false;", 2.5),
-        ("Q: locked", LOCK, 4),
-        ("Q: listeners", WATCH_ALL, 0.5),
-        ("Q: focus() and restore() of all", ALL + " { win.focus(); win.restore(); await sleep(500); }", 1),
-        ("Q: tabs", FLUSH, 0.5),
-    ]
+        ("windows", "await ProfileLock.set('2739'); watch(window, 'FIRST'); await open('BASE', 120, 90); W('BASE').minimize(); await sleep(900); await open('ONE', 200, 150);" + WATCH_ALL, 1),
+        ("Q: locked", LOCK, 3), *between]
     for i, (label, script, wait) in enumerate(steps):
+        if script.startswith("keys"):
+            if MAC:
+                do(m, sampler, f"q{i}", label, lambda key=script[4:]: (click_middle(p), time.sleep(0.4), pyautogui.hotkey("command", key)), wait)  # noqa: B023
+            continue
         do(m, sampler, f"q{i}", label, script, wait)
-    if MAC and not os.environ.get("NO_KEYS"):
-        do(m, sampler, "q5", "Q: Cmd+,", lambda: (click_middle(p), time.sleep(0.4), pyautogui.hotkey("command", ",")), 2)
-        do(m, sampler, "q6", "Q: Cmd+N", lambda: pyautogui.hotkey("command", "n"), 2)
-        do(m, sampler, "q7", "Q: About, by the menu", lambda: js(m, "keeper.document.getElementById('aboutName').doCommand(); keeper.document.getElementById('macDockMenuNewWindow').doCommand();"), 2)
     start = time.time()
     say("--- Q: Cmd+Q")
     if MAC:
@@ -332,38 +357,36 @@ def ending(profile):
         time.sleep(0.4)
         pyautogui.hotkey("command", "q")
     else:
-        js(m, "setTimeout(() => window.goQuitApplication({}), 100);")
+        js(m, "setTimeout(() => W('ONE').document.getElementById('menu_FileQuitItem').doCommand(), 100);")
     try:
-        code = p.wait(12)
+        code = p.wait(15)
         say(f"THE BROWSER ENDED WITH {code} after {time.time() - start:.1f} s")
     except subprocess.TimeoutExpired:
         say("IT DOES NOT END", windows(p.pid))
-        picture("q8")
+        picture("q9")
         try:
             timeline(m, sampler, start)
         except Exception as e:  # noqa: BLE001
             say("NO ANSWER:", str(e)[:300])
-        try:
-            code = p.wait(60)
-            say(f"THE BROWSER ENDED WITH {code} after {time.time() - start:.1f} s")
-        except subprocess.TimeoutExpired:
-            say("AND STILL NOT")
-            p.kill()
+        p.kill()
     for at, text in sampler.log:
         print(f"      {at - start:+6.2f} {text}", flush=True)
+    print("".join(line for line in open(os.path.join(profile, "log.txt"), errors="replace") if "NOTIFICATION" in line)[-1500:], flush=True)
 
 
-for part in [globals()[name] for name in PARTS]:
+def new_profile():
     profile = tempfile.mkdtemp(prefix="probe-")
     with open(os.path.join(profile, "user.js"), "w", encoding="utf-8") as f:
         for k, v in {"marionette.port": PORT, "remote.prefs.recommended": False, "datareporting.policy.dataSubmissionPolicyBypassNotification": True, "browser.shell.checkDefaultBrowser": False,
                      "browser.aboutwelcome.enabled": False, "app.normandy.enabled": False, "full-screen-api.warning.timeout": 0}.items():
             f.write(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n")
+    return profile
+
+
+for part in [globals()[name] for name in PARTS]:
     say(f"===== {part.__name__}")
     try:
-        part(profile)
+        part(new_profile())
     except Exception as e:  # noqa: BLE001
         say("FAILED:", type(e).__name__, str(e)[:900])
-    if part is ending:
-        print(open(os.path.join(profile, "log.txt"), errors="replace").read()[-9000:])
     time.sleep(3)
