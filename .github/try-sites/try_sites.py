@@ -139,12 +139,14 @@ def visit(m, name, url, out):
       await sleep(5000);
       const media = MediaDetector.get(tab());
       return {badge: document.getElementById("media-grabber-button").getAttribute("badge"),
-        cards: shown(view, ".media-card").slice(0, 6).map(card => short(words(card.querySelector(".media-text"))) + " || " + shown(card, ".media-choice").map(words).join(" , ")),
+        cards: shown(view, ".media-card").slice(0, 6).map(card => words(card.querySelector(".media-text")).slice(0, 150) + " || " + shown(card, ".media-choice").map(words).join(" , ")),
+        folds: shown(view, ".media-fold > summary").map(words),
+        session: (() => { try { const {title, artist} = tab().mediaController.getMetadata(); return `${title} / ${artist}`; } catch (e) { return "none"; } })(),
         items: items().slice(0, 8).map(describe),
         streams: (media?.streams ?? []).filter(s => !["image", "archive"].includes(s.kind)).slice(-14).map(s =>
-          `${s.kind} ${s.mimeType} ${URL.parse(s.url)?.host} ${s.name.slice(0, 40)} ${JSON.stringify(s.info)} ${s.size} ${s.problem} embedded ${s.isEmbedded} used ${s.isUsed} pending ${s.isPending}`),
+          `${s.kind} ${s.mimeType} ${URL.parse(s.url)?.host} ${s.name.slice(0, 40)} ${JSON.stringify(s.info)} ${s.size} ${s.problem} embedded ${s.isEmbedded} used ${s.isUsed} pending ${s.isPending} [${[...s.assets]}] "${short(s.pageTitle)}"`),
         kinds: (media?.streams ?? []).length};""")
-    print("badge", found["badge"], "| streams", found["kinds"])
+    print("badge", found["badge"], "| streams", found["kinds"], "| folds", found["folds"], "| session", found["session"])
     about = js(m, """
       return SpecialPowersLike(gBrowser.selectedBrowser);
       async function SpecialPowersLike(browser) {

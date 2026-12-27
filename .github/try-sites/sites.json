@@ -1,6 +1,5 @@
 {
   "tiktok": "https://www.tiktok.com/@patroxofficial/video/6742501081818877190",
-  "tiktok2": "https://www.tiktok.com/@leenabhushan/video/6748451240264420610",
   "facebook-embed": "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Fcnn%2Fvideos%2F10155529876156509%2F&width=800",
   "facebook-reel": "https://www.facebook.com/reel/1195289147628387",
   "instagram-post": "https://www.instagram.com/p/aye83DjauH/",
@@ -12,15 +11,20 @@
   "x": "https://x.com/i/status/1600649710662213632",
   "x-embed": "https://platform.twitter.com/embed/Tweet.html?id=1600649710662213632",
   "x2": "https://x.com/captainamerica/status/719944021058060289",
-  "vimeo-player": "/vimeo",
   "vimeo-player2": "https://player.vimeo.com/video/22439234",
-  "vimeo-player3": "https://player.vimeo.com/video/148751763",
   "dailymotion": "https://www.dailymotion.com/video/x5kesuj",
-  "dailymotion2": "https://www.dailymotion.com/video/x89eyek",
   "soundcloud": "https://soundcloud.com/giovannisarani/mezzo-valzer",
   "soundcloud-player": "https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/293&auto_play=true",
   "bandcamp-player": "https://bandcamp.com/EmbeddedPlayer/size=large/bgcol=ffffff/linkcol=0687f5/track=1812978515/transparent=true/",
   "twitch-clip": "https://clips.twitch.tv/FaintLightGullWholeWheat",
-  "pinterest": "https://www.pinterest.com/pin/664281013778109217/",
-  "tumblr": "https://tumblr.com/tatianamaslanydaily/54196191430/orphan-black-dvd-extra-behind-the-scenes"
+  "tumblr": "https://tumblr.com/tatianamaslanydaily/54196191430/orphan-black-dvd-extra-behind-the-scenes",
+  "facebook-watch": "https://www.facebook.com/watch/?v=647537299265662",
+  "facebook-video": "https://www.facebook.com/cnn/videos/10155529876156509/",
+  "rumble": "https://rumble.com/vdmum1-moose-the-dog-helps-girls-dig-a-snow-fort.html",
+  "odysee": "https://odysee.com/@Mantega:1/First-day-LBRY:1",
+  "coub": "https://coub.com/view/5u5n1",
+  "mixcloud": "https://www.mixcloud.com/dholbach/cryptkeeper/",
+  "threads": "https://www.threads.com/@zuck",
+  "cnn": "https://edition.cnn.com/videos",
+  "tiktok-feed": "https://www.tiktok.com/@tiktok"
 }
