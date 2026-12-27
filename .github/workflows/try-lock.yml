@@ -72,19 +72,29 @@ jobs:
         run: |
           set MOZILLABUILD=C:\mozilla-build\
           C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && W=\"$(cygpath -u '%WORK%')\" && engine/gecko/compose.sh windows-x64 \"$W/firefox\" \"$W/official\" \"$W/composed\""
-      - name: Only the lock window on the screen
+      - name: The check for every pull request
         run: |
           APP="$WORK/composed/$BRIZO_PACKAGE_DIR"
           if [ "$RUNNER_OS" = macOS ]; then PROGRAM="$APP/$BRIZO_MACOS_APP/Contents/MacOS/$BRIZO_BINARY_NAME"; else PROGRAM="$APP/$BRIZO_WINDOWS_EXE"; fi
           echo "PROGRAM=$PROGRAM" >> "$GITHUB_ENV"
-          python -B -u .github/try-lock/probe.py "$PROGRAM"
-        env:
-          PYTHONIOENCODING: utf-8
-      - name: The check for every pull request
-        if: ${{ !cancelled() }}
-        run: python -B -u engine/gecko/lock_screen_check.py --composed "$PROGRAM" "$METRICS/lock"
+          python -B -u engine/gecko/lock_screen_check.py --composed "$PROGRAM" "$METRICS/lock"
         env:
           PYTHONIOENCODING: utf-8
       - name: Pictures of it
         if: ${{ !cancelled() }}
         run: python -B -u .github/try-lock/try_lock.py "$PROGRAM" "$METRICS/lock"
+      - name: Spaces
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: python -B -u .github/try-lock/probe.py "$PROGRAM"
+        env:
+          PYTHONIOENCODING: utf-8
+      - name: Real keys
+        if: ${{ !cancelled() }}
+        run: python -B -u .github/try-lock/try_lock.py "$PROGRAM"
+        env:
+          PYTHONIOENCODING: utf-8
+      - name: Everything else
+        if: ${{ !cancelled() }}
+        run: python -B engine/gecko/smoke_test.py --composed "$PROGRAM" "$METRICS/smoke"
+        env:
+          PYTHONIOENCODING: utf-8
