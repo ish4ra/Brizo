@@ -1,10 +1,13 @@
 """Temporary: does the Media Grabber work on real websites? Prints what it finds and saves there."""
+import base64
+import http.server
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "engine", "gecko")]
@@ -34,6 +37,63 @@ def js(m, body, *args):
     return out.get("value")
 
 
+WATCH = """
+  // What reaches the engine: the boxes and sizes of the first pieces of every source
+  const {MediaFile} = load(OWN + "media/MediaFile.sys.mjs");
+  const boxes = data => {
+    const bytes = new Uint8Array(data.buffer ?? data), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = [];
+    for (let at = 0; at + 8 <= bytes.length && out.length < 6;) {
+      const size = view.getUint32(at), type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+      out.push(/^[\\w ]{4}$/.test(type) ? `${type}:${size}` : `?${[...bytes.subarray(at, at + 8)].map(b => b.toString(16)).join("")}`);
+      if (size < 8 || !/^[\\w ]{4}$/.test(type)) { break; }
+      if (type == "moov") {
+        const text = String.fromCharCode(...bytes.subarray(at, Math.min(at + size, at + 20000)));
+        out.push([...text.matchAll(/avc[1-4]|hvc1|hev1|vp0[89]|av01|mp4a|Opus|encv|enca|sinf|trex|bvc2|dvh1/g)].map(m => m[0]).join("/"));
+      }
+      at += size;
+    }
+    return out.join(" ");
+  };
+  if (!window.watched) {
+    window.watched = [];
+    const add = MediaFile.prototype.add, open = MediaFile.prototype.open;
+    MediaFile.prototype.open = function (path, sources, ...rest) { watched.length = 0; watched.push("open " + JSON.stringify(sources)); return open.call(this, path, sources, ...rest); };
+    MediaFile.prototype.add = function (source, data, options, ...rest) {
+      if (watched.length < 26) { watched.push(`${source} ${data.byteLength} ${JSON.stringify({...options, clock: undefined})} ${boxes(data)}`); }
+      return add.call(this, source, data, options, ...rest);
+    };
+  }
+"""
+
+
+def picture(m, name, width=900):
+    """A small picture in the log, because the machine is gone afterwards."""
+    png = base64.b64decode(m.cmd("WebDriver:TakeScreenshot", {"full": False})["value"])
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", "-", "-vf", f"scale={width}:-1", "-q:v", "9", "-f", "mjpeg", "-"], input=png, capture_output=True)
+    print(f"  PICTURE {name} {base64.b64encode(r.stdout).decode()}", flush=True)
+
+
+PAGES = {
+    "/youtube": '<iframe width=1100 height=620 allow="autoplay; encrypted-media" src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&mute=1"></iframe>',
+    "/youtube2": '<iframe width=1100 height=620 allow="autoplay; encrypted-media" src="https://www.youtube.com/embed/jNQXAC9IVRw?autoplay=1&mute=1"></iframe>',
+    "/redditdash": '<title>A small heart attack</title><p>Reddit\'s own files</p><script>fetch("https://v.redd.it/zv89llsvexdz/DASHPlaylist.mpd").then(r => r.text()).then(t => document.body.append(t.length), e => document.body.append(e))</script>',
+    "/reddithls": '<title>A small heart attack</title><p>Reddit\'s own files</p><script>fetch("https://v.redd.it/zv89llsvexdz/HLSPlaylist.m3u8").then(r => r.text()).then(t => document.body.append(t.length), e => document.body.append(e))</script>',
+}
+
+
+class Local(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = ("<!DOCTYPE html><meta charset=utf-8><body>" + PAGES.get(self.path, "")).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
 def probe(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,duration,nb_frames:format=duration,size", "-of", "compact=p=0", path],
                        capture_output=True, text=True)
@@ -59,6 +119,7 @@ def visit(m, name, url, out):
               for (const type of ["mousemove", "mousedown", "mouseup"]) {
                 window.synthesizeMouseEvent(type, ...at, {button: 0, clickCount: type == "mousemove" ? 0 : 1, inputSource: MouseEvent.MOZ_SOURCE_MOUSE}, {isDOMEventSynthesized: false});
               }""", x, y)
+    js(m, WATCH)
     print("page:", js(m, "return short(gBrowser.contentTitle) + ' | ' + gBrowser.currentURI.spec.slice(0, 120);"), "| playing:", playing, flush=True)
     found = js(m, """
       document.getElementById("media-grabber-button").click();
@@ -72,6 +133,22 @@ def visit(m, name, url, out):
           `${s.kind} ${s.mimeType} ${URL.parse(s.url)?.host} ${s.name.slice(0, 40)} ${JSON.stringify(s.info)} ${s.size} ${s.problem} embedded ${s.isEmbedded} used ${s.isUsed} pending ${s.isPending}`),
         kinds: (media?.streams ?? []).length};""")
     print("badge", found["badge"], "| streams", found["kinds"])
+    about = js(m, """
+      return SpecialPowersLike(gBrowser.selectedBrowser);
+      async function SpecialPowersLike(browser) {
+        const {MediaDetector} = load(OWN + "media/MediaDetector.sys.mjs");
+        const efg = (MediaDetector.get(tab())?.streams ?? []).filter(s => /[?&]efg=/.test(s.url)).slice(-6).map(s => {
+          try { return s.kind + " " + atob(new URL(s.url).searchParams.get("efg").replace(/-/g, "+").replace(/_/g, "/")).slice(0, 260); } catch (e) { return String(e); }
+        });
+        return {efg};
+      }""")
+    for line in about["efg"]:
+        print("  efg:", line)
+    if not playing or not found["cards"] or os.environ.get("PICTURES"):
+        try:
+            picture(m, name)
+        except Exception as error:
+            print("  no picture:", str(error)[:200])
     for key in ("cards", "items", "streams"):
         for line in found[key]:
             print(f"  {key}: {line}")
@@ -96,6 +173,9 @@ def visit(m, name, url, out):
           if (!download.stopped) { await MediaDownloads.remove(download); }
           return state;""", wanted, f"{name}-{wanted}")
         print(f"  saved {wanted}: {json.dumps(got)}")
+        if got and "player" in got["choice"]:
+            for line in js(m, "return window.watched;"):
+                print("    piece:", line[:300])
         if got and got["ok"]:
             print(f"  file: {probe(got['path'])}")
         if time.time() - started > 80:
@@ -126,12 +206,15 @@ def main(program):
         m.allow(110)
         m.chrome_js("window.resizeTo(1500, 950);", ())
         print("formats:", js(m, """return ['video/mp4; codecs="avc1.640028"', 'audio/mp4; codecs="mp4a.40.2"', 'video/webm; codecs="vp9"', 'video/mp4; codecs="av01.0.08M.08"'].map(t => `${t} ${MediaSource.isTypeSupported(t)}`);"""))
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Local)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
         only = [x for x in os.environ.get("ONLY", "").split(",") if x]
-        for name, url in SITES.items():
+        part, parts = map(int, os.environ.get("PART", "0/1").split("/"))
+        for name, url in list(SITES.items())[part::parts]:
             if only and name not in only:
                 continue
             try:
-                visit(m, name, url, out)
+                visit(m, name, f"http://127.0.0.1:{server.server_address[1]}{url}" if url.startswith("/") else url, out)
             except Exception as error:
                 print(f"  FAILED: {str(error)[:1200]}", flush=True)
                 try:

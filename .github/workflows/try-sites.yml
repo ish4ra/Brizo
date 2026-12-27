@@ -15,8 +15,12 @@ concurrency:
 
 jobs:
   try:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["0/4", "1/4", "2/4", "3/4"]
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -48,3 +52,4 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x1000x24" python -B -u .github/try-sites/try_sites.py "$PROGRAM"
         env:
           PYTHONIOENCODING: utf-8
+          PART: ${{ matrix.part }}
