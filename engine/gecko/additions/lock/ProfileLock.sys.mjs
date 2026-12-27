@@ -220,6 +220,7 @@ class ProfileLockService {
     this.#notify();
     // At the start, the window comes with the first command line.
     if (this.#windows.count && !this.#isStart) {
+      await this.#windows.goToDesktop();
       await this.#showWindow();
       await this.#windows.hide();
     }

@@ -11,13 +11,17 @@
  * can be seen in it, it takes no input, and it is hidden again.
  */
 
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
+
+const IS_MAC = AppConstants.platform == "macosx";
+const IS_LINUX = AppConstants.platform == "linux";
 
 const IGNORED_INPUT = [
   "auxclick",
@@ -39,9 +43,14 @@ const IGNORED_INPUT = [
   "wheel",
 ];
 // A system may have shown the window again when these arrive.
-const SIGNS_OF_LIFE = ["activate", "sizemodechange"];
+const SIGNS_OF_LIFE = IS_MAC
+  ? ["occlusionstatechange"]
+  : ["activate", "sizemodechange"];
 const FIRST_EVENTS = ["DOMContentLoaded", "load"]; // of a new window
-const MAX_CHANGE = 3000; // milliseconds that leaving the full screen may take
+// What the menus of macOS may still do
+const QUIT = ["cmd_quitApplication", "menu_FileQuitItem"];
+const MAX_CHANGE = 3000; // milliseconds until a window has moved
+const LOOK_AGAIN = [300, 700, 1000, 1500]; // milliseconds between two looks
 
 /** Null for windows that are only in memory. Extensions have such windows. */
 function appWindowOf(win) {
@@ -70,6 +79,13 @@ function ignore(event) {
   event.stopImmediatePropagation();
 }
 
+/** The menus of the program and of its icon in the Dock. */
+function ignoreMenu(event) {
+  if (!QUIT.includes(event.target.id)) {
+    ignore(event);
+  }
+}
+
 function closePopups(win) {
   for (const popup of win.document.querySelectorAll("panel, menupopup")) {
     if (popup.state != "closed") {
@@ -78,27 +94,34 @@ function closePopups(win) {
   }
 }
 
-/** Waits until a window has another size, at most for a moment. */
-function changed(win) {
-  return new Promise(resolve => {
-    win.addEventListener("sizemodechange", resolve, { once: true });
-    lazy.setTimeout(resolve, MAX_CHANGE);
-  });
-}
+const sleep = milliseconds =>
+  new Promise(resolve => lazy.setTimeout(resolve, milliseconds));
+
+/** Waits for an event, at most for a moment. */
+const heard = (win, type) =>
+  Promise.race([
+    new Promise(resolve => win.addEventListener(type, resolve, { once: true })),
+    sleep(MAX_CHANGE),
+  ]);
+
+/** Whether macOS shows a window in full screen now, in a space of its own. */
+const isFullScreenShown = ({ win }) => win.fullScreen && !win.isFullyOccluded;
 
 /** One window, and how it was before. */
 class HiddenWindow {
-  wasFullScreen = false;
-  wasMinimized = false;
   #onReturn;
   #focused = null;
   #place = null;
+  #desktop;
   #isOver = false;
+  #isHidden = false;
 
   constructor(win, onReturn) {
     this.win = win;
+    this.wasMinimized = win.windowState == win.STATE_MINIMIZED;
+    this.#desktop = win.getWorkspaceID();
     this.#onReturn = onReturn;
-    if (lazy.AppConstants.platform == "linux" && isLoaded(win)) {
+    if (IS_LINUX && isLoaded(win)) {
       this.#place = [win.screenX, win.screenY];
     }
     // Text that somebody types now must not reach a page.
@@ -127,23 +150,53 @@ class HiddenWindow {
   /** Takes the window from the screen. */
   async hide() {
     const { win } = this;
-    this.wasMinimized = win.windowState == win.STATE_MINIMIZED;
-    if (lazy.AppConstants.platform == "macosx") {
-      // These have a place of their own that stays when the window is hidden:
-      // a space, and a picture of the content in the Dock.
-      if (win.fullScreen) {
-        this.wasFullScreen = !win.document.fullscreenElement;
-        const isOver = changed(win);
-        win.fullScreen = false;
-        await isOver;
-      } else if (this.wasMinimized) {
-        const isOver = changed(win);
-        win.restore();
-        await isOver;
-      }
+    if (IS_MAC && win.windowState == win.STATE_MINIMIZED) {
+      await this.#leaveDock();
     }
-    if (!this.#isOver && !win.closed) {
-      setVisible(win, false);
+    if (IS_LINUX && win.document.fullscreenElement) {
+      // The window would stay in full screen after the video on its page.
+      const isBack = win.document.exitFullscreen();
+      await Promise.race([isBack.catch(console.error), sleep(MAX_CHANGE)]);
+    }
+    this.takeAway();
+    if (IS_MAC) {
+      this.#lookAgain().catch(console.error);
+    }
+  }
+
+  /** Because the Dock shows a picture of the page. */
+  async #leaveDock() {
+    const { win } = this;
+    const isBack = heard(win, "sizemodechange");
+    win.focus(); // restore() would also change the size of a large window.
+    await isBack;
+    if (win.windowState == win.STATE_MINIMIZED) {
+      win.restore();
+      await heard(win, "sizemodechange");
+    }
+    await sleep(LOOK_AGAIN[0]); // until it has really arrived
+  }
+
+  takeAway() {
+    const { win } = this;
+    if (this.#isOver || win.closed) {
+      return;
+    }
+    if (IS_MAC && this.#isHidden && !win.isFullyOccluded) {
+      // A window that was changing to full screen or back comes to the screen
+      // all the same. But macOS believes that it is hidden, and does nothing.
+      setVisible(win, true);
+    }
+    this.#isHidden = true;
+    setVisible(win, false);
+  }
+
+  async #lookAgain() {
+    for (const milliseconds of LOOK_AGAIN) {
+      await sleep(milliseconds);
+      if (!this.win.closed && !this.win.isFullyOccluded) {
+        this.takeAway();
+      }
     }
   }
 
@@ -154,11 +207,14 @@ class HiddenWindow {
         return;
       }
       this.#cover();
+      setVisible(win, false);
+      return;
     }
-    setVisible(win, false);
-    if (SIGNS_OF_LIFE.includes(type)) {
-      this.#onReturn();
+    if (IS_MAC && (!this.#isHidden || win.isFullyOccluded)) {
+      return;
     }
+    this.takeAway();
+    this.#onReturn();
   }
 
   /** Brings the window back. */
@@ -180,20 +236,18 @@ class HiddenWindow {
       win.moveTo(x + 1, y);
       win.moveTo(x, y);
     }
+    // It would appear on the desktop that somebody looks at now.
+    if (this.#desktop) {
+      win.moveToWorkspace(this.#desktop);
+    }
     setVisible(win, true);
+    if (this.#desktop) {
+      win.moveToWorkspace(this.#desktop);
+    }
     if (this.#focused?.isConnected) {
       Services.focus.setFocus(this.#focused, Services.focus.FLAG_NOSCROLL);
     }
-  }
-
-  /** Minimizes it again, or brings it to full screen, and waits for that. */
-  async changeBack() {
-    const { win } = this;
-    if (this.wasFullScreen) {
-      const isOver = changed(win);
-      win.fullScreen = true;
-      await isOver;
-    } else if (this.wasMinimized && win.windowState != win.STATE_MINIMIZED) {
+    if (IS_MAC && this.wasMinimized) {
       win.minimize();
     }
   }
@@ -204,6 +258,7 @@ export class HiddenWindows {
   #order = []; // the browser windows, the front one first
   #isAllowed;
   #onOpen;
+  #menus = null;
 
   /**
    * @param {object} options
@@ -220,6 +275,11 @@ export class HiddenWindows {
     for (const win of Services.wm.getEnumerator(null)) {
       this.#add(win);
     }
+    if (Services.appShell.hasHiddenWindow) {
+      // Only macOS has it. It is never on the screen, but the menus use it.
+      this.#menus = Services.appShell.hiddenDOMWindow.windowRoot;
+      this.#menus.addEventListener("command", ignoreMenu, true);
+    }
   }
 
   get count() {
@@ -229,6 +289,27 @@ export class HiddenWindows {
   #add(win) {
     if (!this.#isAllowed(win) && !this.#hidden.has(win)) {
       this.#hidden.set(win, new HiddenWindow(win, this.#onOpen));
+    }
+  }
+
+  /**
+   * What appears while macOS shows a window in full screen gets full screen as
+   * well. So if there is a window on a desktop, macOS has to go there before
+   * the lock window opens, and all the others appear again.
+   */
+  async goToDesktop() {
+    if (!IS_MAC || ![...this.#hidden.values()].some(isFullScreenShown)) {
+      return;
+    }
+    const others = this.#order.filter(win => !win.fullScreen);
+    const win =
+      others.find(
+        ({ windowState, STATE_MINIMIZED }) => windowState != STATE_MINIMIZED
+      ) ?? others[0];
+    if (win) {
+      const isThere = heard(win, "occlusionstatechange");
+      win.focus();
+      await isThere;
     }
   }
 
@@ -250,13 +331,14 @@ export class HiddenWindows {
   /** Shows all windows again. Returns the front one, or null. */
   show() {
     Services.ww.unregisterNotification(this);
+    this.#menus?.removeEventListener("command", ignoreMenu, true);
     // What was in front comes last, so that it is in front again.
-    const place = win => {
+    const place = ({ win, wasMinimized }) => {
       const index = this.#order.indexOf(win);
-      return index < 0 ? Infinity : index;
+      return index < 0 || wasMinimized ? Infinity : index;
     };
     const windows = [...this.#hidden.values()].filter(({ win }) => !win.closed);
-    windows.sort((a, b) => place(b.win) - place(a.win) || 0);
+    windows.sort((a, b) => place(b) - place(a) || 0);
     this.#hidden.clear();
     for (const window of windows) {
       try {
@@ -266,20 +348,7 @@ export class HiddenWindows {
       }
     }
     const front = windows.findLast(({ wasMinimized }) => !wasMinimized);
-    this.#changeBack(windows, front).catch(console.error);
-    return (front ?? windows.at(-1))?.win ?? null;
-  }
-
-  /**
-   * Only after all windows are there: what appears while macOS shows a window
-   * in full screen becomes full screen as well.
-   */
-  async #changeBack(windows, front) {
-    const changes = windows.map(window => window.changeBack());
     front?.win.focus();
-    await Promise.all(changes);
-    if (windows.some(window => window.wasFullScreen && window != front)) {
-      front?.win.focus(); // macOS goes to a window that becomes full screen.
-    }
+    return (front ?? windows.at(-1))?.win ?? null;
   }
 }

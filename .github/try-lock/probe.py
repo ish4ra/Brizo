@@ -1,4 +1,4 @@
-"""Temporary: what macOS does with windows that enter and leave full screen, step by step. probe.py <program>"""
+"""Temporary: the PIN lock with windows in full screen, on other desktops and in the Dock, step by step. probe.py <program>"""
 import base64
 import io
 import json
@@ -14,13 +14,20 @@ import check_tools  # noqa: E402
 import smoke_test  # noqa: E402
 from PIL import ImageGrab  # noqa: E402
 
-MAC = sys.platform == "darwin"
+MAC, WIN = sys.platform == "darwin", sys.platform == "win32"
 PROGRAM = os.path.abspath(sys.argv[1])
+PARTS = sys.argv[2:] or ["spaces", "ending"]
+PORT = int(os.environ.get("PORT", 2828))
+FASTER = float(os.environ.get("FASTER", 1))
 T0 = time.time()
-if MAC:
+if MAC or WIN:
     import pyautogui
-    import Quartz
     pyautogui.FAILSAFE = False
+if MAC:
+    import Quartz
+if WIN:
+    import ctypes
+    from ctypes import wintypes
 
 TOOLS = check_tools.TOOLS + r"""
 const { ProfileLock } = load(OWN + "lock/ProfileLock.sys.mjs");
@@ -57,49 +64,50 @@ const open = async (name, x, y) => {
 };
 """
 
-LOCK_WINDOW = """
-  const lock = Services.ww.openWindow(null, "chrome://browser/content/additions/lock/lock.xhtml", "_blank", "chrome,dialog=no,titlebar,close,minimizable,resizable", null);
-  watch(lock, "LOCK");"""
 
-STEPS = [
-    # label, script, seconds afterwards
-    ("two windows", "watch(window, 'FIRST'); await open('BASE', 120, 90); await open('ONE', 200, 150);", 1),
-    ("ONE enters", "W('ONE').fullScreen = true;", 3),
-    ("ONE leaves", "W('ONE').fullScreen = false;", 3),
-    ("ONE enters", "W('ONE').fullScreen = true;", 2.5),
-    ("A: leaves, hidden at the first event", "W('ONE').fullScreen = false; await heard(W('ONE'), 'sizemodechange'); hide(W('ONE'));", 3),
-    ("A: hidden once more", "hide(W('ONE'));", 1),
-    ("A: focus()", "W('ONE').focus();", 1.5),
-    ("A: shown", "show(W('ONE'));", 1),
-    ("A: hidden", "hide(W('ONE'));", 1),
-    ("A: shown", "show(W('ONE'));", 1),
-    ("ONE enters", "W('ONE').fullScreen = true;", 2.5),
-    ("B: leaves, hidden again and again", "W('ONE').fullScreen = false; await heard(W('ONE'), 'sizemodechange'); for (let i = 0; i < 30; i++) { hide(W('ONE')); await sleep(100); }", 1),
-    ("B: shown", "show(W('ONE'));", 1),
-    ("ONE enters", "W('ONE').fullScreen = true;", 2.5),
-    ("C: leaves, hidden after 1.5 s", "W('ONE').fullScreen = false; await sleep(1500); note('hide now'); hide(W('ONE'));", 2),
-    ("C: focus()", "W('ONE').focus();", 1),
-    ("C: shown", "show(W('ONE'));", 1),
-    ("ONE enters", "W('ONE').fullScreen = true;", 2.5),
-    ("D: hidden in full screen", "hide(W('ONE'));", 3),
-    ("D: shown", "show(W('ONE'));", 3),
-    ("D: leaves", "if (W('ONE').fullScreen) { W('ONE').fullScreen = false; }", 3),
-    ("ONE enters", "W('ONE').fullScreen = true;", 2.5),
-    ("E: a lock window", LOCK_WINDOW, 2),
-    ("E: ONE leaves behind it", "W('ONE').fullScreen = false;", 3),
-    ("E: hidden", "hide(W('ONE'));", 1),
-    ("E: ONE comes back to full screen, the lock window closes", "show(W('ONE')); const over = heard(W('ONE'), 'sizemodechange'); W('ONE').fullScreen = true; W('ONE').focus(); await over; W('LOCK').close();", 3),
-    ("E: focus()", "W('ONE').focus();", 1.5),
-    ("F: BASE comes to the front", "W('BASE').focus();", 3),
-    ("F: ONE leaves", "W('ONE').fullScreen = false;", 3),
-    ("F: ONE enters behind BASE, focus at the first event", "W('BASE').focus(); await sleep(300); const over = heard(W('ONE'), 'sizemodechange'); W('ONE').fullScreen = true; await over; W('BASE').focus();", 3),
-    ("F: focus() of BASE again", "W('BASE').focus();", 3),
-    ("F: ONE and BASE leave, both hidden after a while", "W('ONE').fullScreen = false; await sleep(2000); hide(W('ONE')); hide(W('BASE'));", 2),
-    ("F: both are back", "show(W('ONE')); show(W('BASE'));", 1),
-    ("G: BASE minimized", "W('BASE').minimize();", 2),
-    ("G: restored, hidden at the first event", "W('BASE').restore(); await heard(W('BASE'), 'sizemodechange'); hide(W('BASE'));", 2),
-    ("G: shown and minimized", "show(W('BASE')); W('BASE').minimize();", 2),
-    ("G: restored", "W('BASE').restore();", 2),
+LOCK = """
+  ProfileLock.lock().then(() => note("lock() IS OVER"));
+  const lock = await until(() => Services.wm.getMostRecentWindow("profile:lock"));
+  watch(lock, "LOCK");"""
+UNLOCK = """
+  note("unlock", await ProfileLock.unlock("2739"));
+  await until(() => !Services.wm.getMostRecentWindow("profile:lock"));"""
+ALL = "for (const win of Services.wm.getEnumerator('navigator:browser'))"
+
+SPACES = [
+    # label, script or function, seconds afterwards
+    ("two more windows", "await ProfileLock.set('2739'); watch(window, 'FIRST'); window.moveTo(30, 50); window.resizeTo(800, 500); await open('BASE', 120, 90); await open('ONE', 200, 150);", 1),
+    ("1: ONE is in front, in full screen", "W('ONE').fullScreen = true;", 2.5),
+    ("1: locked", LOCK, 3.5),
+    ("1: focus() of all", ALL + " { win.focus(); await sleep(300); }", 1),
+    ("1: unlocked", UNLOCK, 3),
+    ("1: BASE comes to the front", "W('BASE').focus();", 2),
+    ("2: locked, BASE in front, ONE in its space", LOCK, 3.5),
+    ("2: unlocked", UNLOCK, 3),
+    ("3: BASE is large, then minimized, ONE is in front", "W('BASE').focus(); await sleep(1000); W('BASE').maximize(); await sleep(800); W('BASE').minimize(); await sleep(1000); W('ONE').focus();", 2),
+    ("3: locked", LOCK, 5),
+    ("3: unlocked", UNLOCK, 3),
+    ("3: BASE leaves the Dock", "W('BASE').focus();", 2),
+    ("4: locked while ONE leaves the full screen", "W('ONE').focus(); await sleep(1500); W('ONE').fullScreen = false; await sleep(200);" + LOCK, 5),
+    ("4: unlocked", UNLOCK, 3),
+    ("5: locked while ONE enters full screen", "W('ONE').focus(); W('ONE').fullScreen = true; await sleep(200);" + LOCK, 5),
+    ("5: unlocked", UNLOCK, 3),
+    ("6: ONE leaves", "W('ONE').fullScreen = false;", 2.5),
+    ("6: another desktop", "desktop", 1),
+    ("6: TWO on it", "await open('TWO', 60, 80);", 1.5),
+    ("6: locked", LOCK, 3.5),
+    ("6: unlocked", UNLOCK, 3),
+    ("6: BASE hidden, then shown with moveToWorkspace()", "const space = W('BASE').getWorkspaceID(); W('TWO').focus(); await sleep(1500); note('space of BASE', space); hide(W('BASE')); await sleep(700); W('BASE').moveToWorkspace(space); show(W('BASE'));", 2),
+    ("6: back to the first desktop", "back", 1.5),
+    ("7: only FIRST, in full screen", "for (const name of ['ONE', 'BASE', 'TWO']) { W(name).close(); } await sleep(500); window.focus(); window.fullScreen = true;", 3),
+    ("7: locked", LOCK, 3.5),
+    ("7: the lock window is minimized", "Services.wm.getMostRecentWindow('profile:lock').minimize();", 2),
+    ("7: it is back", "Services.wm.getMostRecentWindow('profile:lock').focus();", 2),
+    ("7: unlocked", UNLOCK, 3),
+    ("8: a page in full screen", "window.focus(); window.fullScreen = false; gBrowser.selectedTab = gBrowser.addTrustedTab('data:text/html,<title>FILM</title><body style=\"background:%23063;color:white\"><h1>FILM'); await sleep(2500); gBrowser.selectedBrowser.messageManager.loadFrameScript('data:,' + encodeURIComponent('content.document.notifyUserGestureActivation(); content.document.documentElement.requestFullscreen();'), false); await sleep(2000); note('fullscreenElement', document.fullscreenElement?.localName, ...Services.console.getMessageArray().map(m => String(m.errorMessage ?? m.message ?? m)).filter(m => /fullscreen/i.test(m)));", 3),
+    ("8: locked", LOCK, 3.5),
+    ("8: unlocked", UNLOCK, 3),
+    ("8: Escape", "gBrowser.selectedBrowser.messageManager.loadFrameScript('data:,' + encodeURIComponent('content.document.exitFullscreen();'), false);", 2),
 ]
 
 
@@ -109,7 +117,7 @@ def say(*a):
 
 def picture(name, width=640):
     try:
-        image = (ImageGrab.grab() if MAC else ImageGrab.grab(xdisplay=os.environ.get("DISPLAY"))).convert("RGB")
+        image = (ImageGrab.grab() if MAC or WIN else ImageGrab.grab(xdisplay=os.environ.get("DISPLAY"))).convert("RGB")
         image = image.resize((width, round(image.height * width / image.width)))
         data = io.BytesIO()
         image.save(data, "JPEG", quality=50)
@@ -120,6 +128,22 @@ def picture(name, width=640):
 
 def windows(pid):
     """What is on the screen, the front one first"""
+    if WIN:
+        user, found = ctypes.windll.user32, []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(h, _):
+            name, title, r, cloaked = ctypes.create_unicode_buffer(100), ctypes.create_unicode_buffer(200), wintypes.RECT(), ctypes.c_int()
+            user.GetClassNameW(h, name, 100)
+            if name.value.startswith("Mozilla") and user.IsWindowVisible(h):
+                user.GetWindowTextW(h, title, 200)
+                user.GetWindowRect(h, ctypes.byref(r))
+                ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(h), 14, ctypes.byref(cloaked), 4)
+                if r.right - r.left > 1:
+                    found.append(f"{title.value} {r.left} {r.top} {r.right - r.left} {r.bottom - r.top}" + (" minimized" if user.IsIconic(h) else "") + (" on another desktop" if cloaked.value else "") + (" FRONT" if user.GetForegroundWindow() == h else ""))
+            return True
+        user.EnumWindows(each, 0)
+        return found
     if not MAC:
         out = subprocess.run(["wmctrl", "-l", "-G"], capture_output=True, text=True).stdout
         return [" ".join(line.split()[7:]) + " " + " ".join(line.split()[2:6]) for line in out.splitlines()]
@@ -161,7 +185,7 @@ def connect(profile, *args):
     p = subprocess.Popen([PROGRAM, "--no-remote", "--profile", profile, "--marionette", *args], stdout=log, stderr=subprocess.STDOUT, env=smoke_test.automation_env(dict(os.environ)))
     for _ in range(90):
         try:
-            m = smoke_test.Marionette(2828)
+            m = smoke_test.Marionette(PORT)
             break
         except Exception:  # noqa: BLE001
             time.sleep(1)
@@ -178,100 +202,168 @@ def timeline(m, sampler, start):
         print(f"      {at - start:+6.2f} {text}", flush=True)
 
 
-def full_screen(profile):
+def another_desktop():
+    """In Mission Control, with the button in the corner"""
+    if WIN:
+        pyautogui.hotkey("win", "ctrl", "d")
+        time.sleep(1.5)
+        return
+    if not MAC:
+        subprocess.run(["wmctrl", "-s", "1"], check=False)
+        return
+    width, height = pyautogui.size()
+    pyautogui.hotkey("ctrl", "up")
+    time.sleep(1.5)
+    pyautogui.moveTo(width * 0.967, height * 0.05, 0.4)
+    time.sleep(1)
+    pyautogui.click(width * 0.967, height * 0.0944)
+    time.sleep(1)
+    picture("desktops")
+    pyautogui.press("esc")
+    time.sleep(1.2)
+    pyautogui.hotkey("ctrl", "right")
+    time.sleep(1)
+
+
+def first_desktop():
+    if MAC:
+        pyautogui.hotkey("ctrl", "left")
+    elif WIN:
+        pyautogui.hotkey("win", "ctrl", "left")
+    else:
+        subprocess.run(["wmctrl", "-s", "0"], check=False)
+
+
+def do(m, sampler, name, label, script, wait):
+    start, wait = time.time(), wait * FASTER
+    say(f"--- {label}")
+    try:
+        if script == "desktop":
+            another_desktop()
+        elif script == "back":
+            first_desktop()
+        elif callable(script):
+            script()
+        else:
+            js(m, script)
+    except Exception as e:  # noqa: BLE001
+        say("FAILED:", str(e)[:600])
+    time.sleep(wait)
+    try:
+        timeline(m, sampler, start)
+        for line in js(m, "return Object.entries(probe.windows).filter(([, win]) => !win.closed).map(([name, win]) => name + ' ' + state(win));"):
+            print("      =", line, flush=True)
+        print("      = SCREEN", " | ".join(sampler.last or []), flush=True)
+    except Exception as e:  # noqa: BLE001
+        say("NO ANSWER:", str(e)[:300])
+    if ":" in label:
+        picture(name)
+
+
+def spaces(profile):
     p, m = connect(profile, "about:license")
     sampler = Sampler(p.pid)
     sampler.start()
     time.sleep(2)
-    for i, (label, script, wait) in enumerate(STEPS):
-        start = time.time()
-        say(f"--- {label}")
-        try:
-            js(m, script)
-        except Exception as e:  # noqa: BLE001
-            say("FAILED:", str(e)[:600])
-        time.sleep(wait)
-        timeline(m, sampler, start)
-        if ":" in label:
-            picture(f"p{i:02d}")
+    for i, (label, script, wait) in enumerate(SPACES):
+        if os.environ.get("ONLY") and i and label[0] not in os.environ["ONLY"]:
+            continue
+        do(m, sampler, f"s{i:02d}", label, script, wait)
     m.quit("eAttemptQuit")
     p.wait(30)
 
 
-KEYS = """
-  watch(window, 'FIRST');
-  await ProfileLock.set("2739");
-  ProfileLock.lock();
-  await sleep(2500);
+WATCH_ALL = """
   const lock = Services.wm.getMostRecentWindow("profile:lock");
-  watch(lock, "LOCK");
-  for (const [name, win] of [["hidden", keeper], ["FIRST", window], ["LOCK", lock]]) {
-    for (const type of ["command", "keydown", "keypress", "close"]) {
-      for (const isCapture of [true, false]) {
-        win.addEventListener(type, e => note(name, type, isCapture ? "capture" : "bubble", e.target?.id || e.target?.localName, e.key ?? "", e.metaKey ? "meta" : "", e.defaultPrevented ? "PREVENTED" : ""), isCapture);
-      }
+  const all = [["hidden", keeper], ["LOCK", lock], ...Object.entries(probe.windows)];
+  for (const [name, win] of new Map(all)) {
+    for (const type of ["command", "keydown", "close"]) {
+      win.addEventListener(type, e => note(name, type, e.target?.id || e.target?.localName, e.key ?? "", e.metaKey ? "meta" : ""), true);
     }
   }
-  probe.observer = { observe(subject, topic) { let c = ""; try { c = subject.QueryInterface(Ci.nsISupportsPRBool).data; } catch {} note("NOTIFICATION", topic, c); } };
+  probe.observer = { observe(subject, topic) { let c = ""; try { c = subject.QueryInterface(Ci.nsISupportsPRBool).data; } catch {} note("NOTIFICATION", topic, c); dump(`NOTIFICATION ${Date.now()} ${topic} ${c}\\n`); } };
   for (const topic of ["quit-application-requested", "quit-application-granted", "quit-application", "domwindowopened", "domwindowclosed"]) { Services.obs.addObserver(probe.observer, topic); }
-  for (const id of ["menu_FileQuitItem", "menu_preferences", "aboutName", "macDockMenuNewWindow", "cmd_quitApplication"]) {
-    note("in the hidden window:", id, !!keeper.document.getElementById(id), "in the browser window:", !!document.getElementById(id));
+"""
+
+FLUSH = """
+  const { TabStateFlusher } = ChromeUtils.importESModule("moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs");
+  for (const win of Services.wm.getEnumerator("navigator:browser")) {
+    for (const browser of win.gBrowser.browsers) {
+      const start = Date.now();
+      const isDone = await Promise.race([TabStateFlusher.flush(browser).then(() => true, e => String(e)), sleep(3000)]);
+      note("flush", browser.currentURI.spec, browser.remoteType, browser.isConnected ? "" : "lazy", isDone, Date.now() - start);
+    }
   }
-  note("warnOnQuit", Services.prefs.getBoolPref("browser.warnOnQuit"), "shortcut", Services.prefs.getBoolPref("browser.warnOnQuitShortcut", null), "disabled", Services.prefs.getBoolPref("browser.quitShortcut.disabled", null));
 """
 
 
-def keys(profile):
-    """Keys of the application's menu at the lock window"""
+def click_middle(p):
+    found = [w for w in windows(p.pid) if "Brizo" in w]
+    x, y, w, h = map(int, found[0].split()[-4:]) if found else (0, 31, 1000, 600)
+    pyautogui.click(x + w // 2, y + h // 5)
+
+
+def ending(profile):
+    """The same as in try_lock.py, where Cmd+Q did not end the browser"""
+    with open(os.path.join(profile, "user.js"), "a", encoding="utf-8") as f:
+        f.write('user_pref("browser.sessionstore.loglevel", "Trace");\nuser_pref("browser.sessionstore.log.appender.dump", "Trace");\nuser_pref("browser.dom.window.dump.enabled", true);\n'
+                'user_pref("browser.startup.page", 3);\n')
     p, m = connect(profile, "about:license")
     sampler = Sampler(p.pid)
     sampler.start()
     time.sleep(2)
-
-    def step(label, action, wait=2):
-        start = time.time()
-        say(f"--- {label}")
-        try:
-            action()
-        except Exception as e:  # noqa: BLE001
-            say("no answer:", str(e)[:200])
-        time.sleep(wait)
-        if p.poll() is not None:
-            say("THE BROWSER ENDED WITH", p.poll())
-            return
-        timeline(m, sampler, start)
-    step("locked", lambda: js(m, KEYS))
+    steps = [
+        ("windows", "await ProfileLock.set('2739'); watch(window, 'FIRST'); await open('BASE', 120, 90); await W('BASE').openPreferences(); await sleep(1500); W('BASE').minimize(); await sleep(900); await open('ONE', 200, 150); W('ONE').fullScreen = true; await sleep(2500); W('ONE').fullScreen = false;", 2.5),
+        ("Q: locked", LOCK, 4),
+        ("Q: listeners", WATCH_ALL, 0.5),
+        ("Q: focus() and restore() of all", ALL + " { win.focus(); win.restore(); await sleep(500); }", 1),
+        ("Q: tabs", FLUSH, 0.5),
+    ]
+    for i, (label, script, wait) in enumerate(steps):
+        do(m, sampler, f"q{i}", label, script, wait)
+    if MAC and not os.environ.get("NO_KEYS"):
+        do(m, sampler, "q5", "Q: Cmd+,", lambda: (click_middle(p), time.sleep(0.4), pyautogui.hotkey("command", ",")), 2)
+        do(m, sampler, "q6", "Q: Cmd+N", lambda: pyautogui.hotkey("command", "n"), 2)
+        do(m, sampler, "q7", "Q: About, by the menu", lambda: js(m, "keeper.document.getElementById('aboutName').doCommand(); keeper.document.getElementById('macDockMenuNewWindow').doCommand();"), 2)
+    start = time.time()
+    say("--- Q: Cmd+Q")
     if MAC:
-        x, y, w, h = (0, 0, 0, 0)
-        for text in windows(p.pid):
-            x, y, w, h = map(int, text.split(" alpha")[0].split()[-4:])
-            break
-        step("a click", lambda: pyautogui.click(x + w // 2, y + h // 5))
-        step("Cmd+,", lambda: pyautogui.hotkey("command", ","))
-        step("Cmd+H", lambda: pyautogui.hotkey("command", "h"))
-        step("a click in the Dock", lambda: subprocess.run(["open", "-a", PROGRAM[:PROGRAM.index(".app") + 4]], check=False), 3)
-        step("Cmd+Q", lambda: pyautogui.hotkey("command", "q"), 8)
-        picture("q1")
-        if p.poll() is None:
-            step("Cmd+Q, slowly", lambda: (pyautogui.keyDown("command"), time.sleep(0.2), pyautogui.press("q"), time.sleep(0.2), pyautogui.keyUp("command")), 8)
-    if p.poll() is None:
-        step("goQuitApplication() in the hidden window", lambda: js(m, "keeper.goQuitApplication({ metaKey: true });"), 6)
-    if p.poll() is None:
-        step("ProfileLock.quit()", lambda: js(m, "ProfileLock.quit();"), 6)
-    if p.poll() is None:
-        say("IT STILL RUNS")
-        p.kill()
+        click_middle(p)
+        time.sleep(0.4)
+        pyautogui.hotkey("command", "q")
+    else:
+        js(m, "setTimeout(() => window.goQuitApplication({}), 100);")
+    try:
+        code = p.wait(12)
+        say(f"THE BROWSER ENDED WITH {code} after {time.time() - start:.1f} s")
+    except subprocess.TimeoutExpired:
+        say("IT DOES NOT END", windows(p.pid))
+        picture("q8")
+        try:
+            timeline(m, sampler, start)
+        except Exception as e:  # noqa: BLE001
+            say("NO ANSWER:", str(e)[:300])
+        try:
+            code = p.wait(60)
+            say(f"THE BROWSER ENDED WITH {code} after {time.time() - start:.1f} s")
+        except subprocess.TimeoutExpired:
+            say("AND STILL NOT")
+            p.kill()
+    for at, text in sampler.log:
+        print(f"      {at - start:+6.2f} {text}", flush=True)
 
 
-for part in (full_screen, keys):
+for part in [globals()[name] for name in PARTS]:
     profile = tempfile.mkdtemp(prefix="probe-")
     with open(os.path.join(profile, "user.js"), "w", encoding="utf-8") as f:
-        for k, v in {"marionette.port": 2828, "remote.prefs.recommended": False, "datareporting.policy.dataSubmissionPolicyBypassNotification": True, "browser.shell.checkDefaultBrowser": False,
-                     "browser.aboutwelcome.enabled": False, "app.normandy.enabled": False}.items():
+        for k, v in {"marionette.port": PORT, "remote.prefs.recommended": False, "datareporting.policy.dataSubmissionPolicyBypassNotification": True, "browser.shell.checkDefaultBrowser": False,
+                     "browser.aboutwelcome.enabled": False, "app.normandy.enabled": False, "full-screen-api.warning.timeout": 0}.items():
             f.write(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n")
+    say(f"===== {part.__name__}")
     try:
         part(profile)
     except Exception as e:  # noqa: BLE001
         say("FAILED:", type(e).__name__, str(e)[:900])
-    subprocess.run(["pkill", "-f", profile], check=False)
-    time.sleep(2)
+    if part is ending:
+        print(open(os.path.join(profile, "log.txt"), errors="replace").read()[-9000:])
+    time.sleep(3)

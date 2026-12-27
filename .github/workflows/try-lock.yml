@@ -25,6 +25,7 @@ jobs:
       matrix:
         include:
           - { name: macos, platform: macos-arm64, runner: macos-latest }
+          - { name: windows, platform: windows-x64, runner: windows-latest }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -79,3 +80,11 @@ jobs:
           python -B -u .github/try-lock/probe.py "$PROGRAM"
         env:
           PYTHONIOENCODING: utf-8
+      - name: The check for every pull request
+        if: ${{ !cancelled() }}
+        run: python -B -u engine/gecko/lock_screen_check.py --composed "$PROGRAM" "$METRICS/lock"
+        env:
+          PYTHONIOENCODING: utf-8
+      - name: Pictures of it
+        if: ${{ !cancelled() }}
+        run: python -B -u .github/try-lock/try_lock.py "$PROGRAM" "$METRICS/lock"

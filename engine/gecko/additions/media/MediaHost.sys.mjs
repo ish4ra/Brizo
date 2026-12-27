@@ -304,7 +304,7 @@ export const MediaHost = {
   _users: new Set(),
   _timer: null,
 
-  /** Which programs are installed. `again`: the user may have installed something. */
+  /** Which programs there are. `again`: somebody may have installed one. */
   check({ again = false } = {}) {
     if (again || !this._state) {
       this._state = look();
