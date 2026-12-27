@@ -8,7 +8,17 @@
  * the pictures: the parameter sets.
  */
 
-import { BitReader, concat, isEqual, u16, u32, u8, zeros } from "./bytes.mjs";
+import {
+  BitReader,
+  MAX_WAITING,
+  assert,
+  concat,
+  isEqual,
+  u16,
+  u32,
+  u8,
+  zeros,
+} from "./bytes.mjs";
 import { box } from "./mp4-writer.mjs";
 
 /** The entry of a video track for 'stsd'. */
@@ -320,7 +330,7 @@ export const PICTURES = { avc: AVC, hevc: HEVC };
 export class PictureTrack {
   #rules;
   #sets; // for each kind of parameter set, the units that are in use
-  #open = null; // the last part: {bytes, decoded, shown}
+  #open = null; // the last part: {bytes, size, decoded, shown}
   #samples = [];
   #runs = [];
   #last = 0;
@@ -344,10 +354,15 @@ export class PictureTrack {
    */
   add(data, decoded, shown) {
     const start = shown === null ? data.length : findUnit(data);
-    this.#open?.bytes.push(data.subarray(0, start));
+    if (this.#open) {
+      this.#open.bytes.push(data.subarray(0, start));
+      this.#open.size += start;
+      assert(this.#open.size <= MAX_WAITING, "has a picture that is too large");
+    }
     if (start < data.length) {
       this.#endPart(decoded);
-      this.#open = { bytes: [data.subarray(start)], decoded, shown };
+      const size = data.length - start;
+      this.#open = { bytes: [data.subarray(start)], size, decoded, shown };
     }
   }
 

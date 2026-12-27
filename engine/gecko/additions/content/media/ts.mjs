@@ -7,7 +7,13 @@
  * consist of small packets, and every packet belongs to one numbered stream.
  */
 
-import { Protected, Unsupported, concat } from "./bytes.mjs";
+import {
+  MAX_WAITING,
+  Protected,
+  Unsupported,
+  assert,
+  concat,
+} from "./bytes.mjs";
 import { PictureTrack } from "./pictures.mjs";
 import { SoundTrack } from "./sound.mjs";
 
@@ -128,8 +134,11 @@ export class TsReader {
       if (isFirst) {
         this.#endPart(stream);
         stream.parts = [];
+        stream.size = 0;
       }
       stream.parts?.push(content);
+      stream.size += content.length;
+      assert(stream.size <= MAX_WAITING, "has a part that is too large");
     } else if (isFirst && number == 0) {
       this.#readPrograms(content.subarray(1 + content[0]));
     } else if (isFirst && this.#tables.has(number)) {
@@ -192,7 +201,8 @@ export class TsReader {
         if (/^[a-z]{3}$/.test(language) && language != "und") {
           content.track.language = language;
         }
-        this.#streams.set(number, { content, isPicture, parts: null });
+        const stream = { content, isPicture, parts: null, size: 0 };
+        this.#streams.set(number, stream);
       }
       at = next;
     }

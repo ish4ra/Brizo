@@ -17,6 +17,7 @@ const AT_ONCE = 6; // requests
 const FIRST_PART = 1024 ** 2; // bytes of a file
 const PART = 4 * 1024 ** 2;
 const MAX_TABLE = 128 * 1024 ** 2;
+const MAX_BOXES = 100; // in front of the table
 const KEY_LENGTH = 16;
 
 /** The header of the box at the beginning of `data`: {type, size}. */
@@ -98,7 +99,7 @@ class FileSource {
     }
     let position = 0;
     let isLate = false;
-    while (position + 16 <= size) {
+    for (let i = 0; i < MAX_BOXES && position + 16 <= size; i++) {
       const header =
         position + 16 <= start.byteLength
           ? start.slice(position, position + 16)

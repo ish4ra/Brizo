@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  Missing, Protected, TsReader, Unsupported, inPieces, nameOf, onlyPictures, packTs, picturesOf, readMp4, remux, sample, soundsOf,
-  unitsInMp4,
+  Damaged, Missing, Mp4Reader, Protected, TsReader, Unsupported, ascii, box, inPieces, nameOf, onlyPictures, packTs, picturesOf, readMp4,
+  remux, sample, soundsOf, u32, unitsInMp4, zeros,
 } from "./helpers.mjs";
 
 const PICTURES = picturesOf(sample("pictures.h264"));
@@ -86,13 +86,17 @@ test("another clock after an advertisement", async () => {
   assert.ok(Math.abs(frames[second].time - frames[20].time - 3) < 0.05, `${frames[second].time - frames[20].time} s later`);
 });
 
+async function checkWebm(data, size) {
+  const tracks = await remux(BOTH, inPieces(data, size).map(piece => [0, piece]));
+  const [video, audio] = ["video", "audio"].map(kind => tracks.find(track => track.kind == kind));
+  assert.deepEqual([video.format, video.frames.length], ["vp09", 20]);
+  assert.equal(audio.format, "Opus");
+  assert.ok(audio.frames.length >= 100, `${audio.frames.length} pieces of sound`);
+}
+
 test("WebM with VP9 and Opus", async () => {
   for (const size of [500, 1e6]) {
-    const tracks = await remux(BOTH, inPieces(sample("film.webm"), size).map(data => [0, data]));
-    const [video, audio] = ["video", "audio"].map(kind => tracks.find(track => track.kind == kind));
-    assert.deepEqual([video.format, video.frames.length], ["vp09", 20]);
-    assert.equal(audio.format, "Opus");
-    assert.ok(audio.frames.length >= 100, `${audio.frames.length} pieces of sound`);
+    await checkWebm(sample("film.webm"), size);
   }
 });
 
@@ -182,4 +186,62 @@ test("a file that only has sound when somebody wants the video", async () => {
 
 test("something that isn't a video", async () => {
   await assert.rejects(remux(BOTH, [[0, Buffer.from("<!DOCTYPE html><title>Please sign in</title>")]]), Unsupported);
+});
+
+// --- Files that say something wrong about themselves -----------------------------------------------------------
+
+const join = (...parts) => new Uint8Array(Buffer.concat(parts.map(part => Buffer.from(part))));
+
+/** Other numbers in every box of a type. The first one is its version. */
+function change(data, type, ...numbers) {
+  const copy = Buffer.from(data);
+  let at = -1;
+  while ((at = copy.indexOf(type, at + 1)) >= 0) {
+    numbers.forEach((number, i) => number !== null && copy.writeUInt32BE(number, at + 4 + i * 4));
+  }
+  return new Uint8Array(copy);
+}
+
+test("many pictures without any content", async () => {
+  const film = sample("fragments.mp4");
+  const header = film.subarray(0, Buffer.from(film).indexOf("moof") - 4);
+  const track = box("traf", box("tfhd", u32(0x20010), u32(1), u32(0)), box("trun", u32(0), u32(4_000_000)));
+  await assert.rejects(remux(BOTH, [[0, join(header, box("moof", box("mfhd", zeros(8)), track), box("mdat", zeros(100)))]]), Damaged);
+  await assert.rejects(remux(BOTH, [[0, change(sample("film.mp4"), "stsz", 0, 1, 3_000_000)]]), /too many samples/);
+});
+
+test("a list that says it is much longer", async () => {
+  const start = performance.now();
+  checkPictures(await remux(BOTH, [[0, change(sample("film.mp4"), "stss", 0, 0xffffffff)]]));
+  assert.ok(performance.now() - start < 2000, `it took ${performance.now() - start} ms`);
+});
+
+test("parts that would never fit into the memory", async () => {
+  const film = sample("film.mp4");
+  await assert.rejects(remux(BOTH, [[0, join(film.subarray(0, 32), u32(3e9), ascii("moov"), zeros(100))]]), Damaged);
+  const webm = sample("film.webm");
+  const end = Buffer.from(webm).indexOf(Buffer.from("1f43b675", "hex")); // where the pictures begin
+  const size = number => [1, 0, 0, ...u32(number), 0]; // times 256
+  const cut = (id, number) => join(webm, [id, ...size(number)], zeros(100));
+  await assert.rejects(remux(BOTH, [[0, cut(0xa3, 4e6)]]), Damaged);
+  // Nobody needs these two: empty space, and one that ends far behind the end of the file.
+  await checkWebm(join(webm.subarray(0, end), [0xec, ...size(20)], zeros(20 * 256), webm.subarray(end)), 500);
+  await checkWebm(cut(0xec, 4e6), 1e6);
+});
+
+test("a film in one chunk doesn't have to be there as a whole", () => {
+  const [count, size] = [5, 3 * 1024 ** 2];
+  const table = (type, ...numbers) => box(type, u32(0), ...numbers.map(u32));
+  const stbl = box("stbl", box("stsd", u32(0), u32(1), box("avc1", zeros(78))), table("stts", 1, count, 1), table("stsz", size, count),
+    table("stsc", 1, 1, count, 1), table("stco", 1, 0));
+  const mdia = box("mdia", box("mdhd", zeros(12), u32(10), u32(count), zeros(4)), box("hdlr", zeros(8), ascii("vide"), zeros(12)),
+    box("minf", stbl));
+  const reader = new Mp4Reader(["video"], () => {});
+  reader.open(box("moov", box("mvhd", zeros(12), u32(10), u32(count), zeros(80)), box("trak", box("tkhd", zeros(12), u32(1), zeros(68)), mdia)));
+  const content = new Uint8Array(count * size).map((_, i) => Math.floor(i / size));
+  const runs = inPieces(content, 1024 ** 2).map(piece => reader.read(piece));
+  assert.ok(runs.findIndex(({ length }) => length) < 7, "the first picture comes long before the end");
+  const all = runs.flat();
+  assert.deepEqual(all.flatMap(({ times }) => [...times]), [0, 1, 2, 3, 4]);
+  assert.equal(nameOf(join(...all.flatMap(({ data }) => data))), nameOf(content));
 });

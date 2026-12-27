@@ -18,11 +18,19 @@
  *   data     the content of all samples, in one or more parts
  */
 
-import { assert, concat, letters, number, viewOf } from "./bytes.mjs";
+import {
+  MAX_WAITING,
+  assert,
+  concat,
+  letters,
+  number,
+  viewOf,
+} from "./bytes.mjs";
 
 const KINDS = { vide: "video", soun: "audio" };
 const NOT_KEY = 0x10000; // in the flags of a sample
-const MAX_SAMPLES = 5_000_000; // in one table: a whole day of pictures
+const MAX_SAMPLES = 5_000_000; // in all tables: a whole day of pictures
+const MAX_CHUNK = 4 * 1024 ** 2; // bytes that are read together
 
 /** The boxes between two positions: {type, start, content, end}. */
 export function* boxes(data, start = 0, end = data.length) {
@@ -194,14 +202,16 @@ function spread(data, box, target, readValue) {
   return filled;
 }
 
+const countSamples = (data, { stbl }) =>
+  number(data, need(data, stbl, "stsz").content + 8, 4);
+
 /** All samples of a track, and the chunks of the file that they are in. */
 function readTable(data, track) {
   const view = viewOf(data);
   const { stbl } = track;
   const stsz = need(data, stbl, "stsz").content;
   const constant = number(data, stsz + 4, 4);
-  const count = number(data, stsz + 8, 4);
-  assert(count <= MAX_SAMPLES, "has too many samples");
+  const count = countSamples(data, track);
   assert(constant || stsz + 12 + count * 4 <= data.length, "is cut off");
   const sizes = new Uint32Array(count);
   const keys = new Uint8Array(count);
@@ -224,11 +234,11 @@ function readTable(data, track) {
   }
   const stss = find(data, stbl, "stss");
   if (stss) {
-    for (let i = number(data, stss.content + 4, 4); i > 0; i--) {
-      const position = stss.content + 4 + i * 4;
-      if (position + 4 <= stss.end) {
-        keys[view.getUint32(position) - 1] = 1;
-      }
+    const start = stss.content + 8;
+    const rest = Math.floor((stss.end - start) / 4);
+    const length = Math.min(number(data, start - 4, 4), rest);
+    for (let i = 0; i < length; i++) {
+      keys[view.getUint32(start + i * 4) - 1] = 1;
     }
   } else {
     keys.fill(1);
@@ -256,20 +266,21 @@ function readTable(data, track) {
       rule++;
     }
     const position = stsc.content + 8 + rule * 12;
-    const end = Math.min(first + number(data, position + 4, 4), count);
-    let size = 0;
-    for (let i = first; i < end; i++) {
-      size += sizes[i];
+    const entry = track.entries[number(data, position + 8, 4) - 1];
+    const last = Math.min(first + number(data, position + 4, 4), count);
+    let offset = number(data, stco.content + 8 + (chunk - 1) * width, width);
+    // Some programs put a whole film into one chunk.
+    while (first < last) {
+      let end = first;
+      let size = 0;
+      while (end < last && size < MAX_CHUNK) {
+        size += sizes[end++];
+      }
+      assert(size <= MAX_WAITING, "has a sample that is too large");
+      chunks.push({ table, offset, size, first, end, entry });
+      offset += size;
+      first = end;
     }
-    chunks.push({
-      table,
-      offset: number(data, stco.content + 8 + (chunk - 1) * width, width),
-      size,
-      first,
-      end,
-      entry: track.entries[number(data, position + 8, 4) - 1],
-    });
-    first = end;
   }
   return chunks;
 }
@@ -300,6 +311,7 @@ function runOf(chunks, data) {
 function* readFragment(data, moof, tracks, position) {
   const view = viewOf(data);
   let previousEnd = moof.start;
+  let total = 0; // samples
   for (const traf of boxes(data, moof.content, moof.end)) {
     if (traf.type != "traf") {
       continue;
@@ -360,8 +372,9 @@ function* readFragment(data, moof, tracks, position) {
         at += 4;
       }
       const width = [0x100, 0x200, 0x400, 0x800].filter(f => has & f).length;
+      total += count;
       assert(
-        count <= MAX_SAMPLES && at + count * width * 4 <= trun.end,
+        at + count * width * 4 <= trun.end && total <= data.length,
         "has a fragment that is cut off"
       );
       let size = 0;
@@ -440,9 +453,15 @@ export class Mp4Reader {
     const { tracks, fragments } = readHeader(header);
     this.tracks = tracks;
     if (!fragments) {
-      const chunks = [...tracks.values()]
-        .filter(({ kind }) => this.#kinds.includes(kind))
-        .flatMap(track => readTable(header, track));
+      const wanted = [...tracks.values()].filter(({ kind }) =>
+        this.#kinds.includes(kind)
+      );
+      const count = wanted.reduce(
+        (sum, track) => sum + countSamples(header, track),
+        0
+      );
+      assert(count <= MAX_SAMPLES, "has too many samples");
+      const chunks = wanted.flatMap(track => readTable(header, track));
       // Some files with fragments don't say that they have them.
       if (chunks.length) {
         this.#chunks = chunks.sort((a, b) => a.offset - b.offset);
@@ -540,6 +559,7 @@ export class Mp4Reader {
             this.#ahead = used + size - data.length;
             return data.length;
           }
+          assert(size <= MAX_WAITING, "has a part that is too large");
           break; // The rest comes later.
         }
         assert(type == "mdat" && moof, "is cut off");

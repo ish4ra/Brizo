@@ -8,6 +8,7 @@
  */
 
 import {
+  MAX_WAITING,
   Protected,
   Unsupported,
   assert,
@@ -33,6 +34,7 @@ const SIMPLE_BLOCK = 0xa3;
 const BLOCK_GROUP = 0xa0;
 const BLOCK = 0xa1;
 const REFERENCE = 0xfb;
+const NEEDED = [INFO, TRACKS, CLUSTER_TIME, SIMPLE_BLOCK, BLOCK_GROUP];
 
 const KINDS = { 1: "video", 2: "audio" };
 
@@ -240,6 +242,7 @@ function readTrack(data) {
 export class WebmReader {
   tracks = new Map();
   #rest = new Uint8Array(0);
+  #ahead = 0; // bytes that nobody needs, before the next element
   #unit = 0.001; // seconds
   #time = 0; // of the cluster
   #samples = new Map(); // track -> [{time, key, content}]
@@ -247,6 +250,9 @@ export class WebmReader {
   static fits = data => data.length >= 4 && number(data, 0, 4) == EBML;
 
   read(data) {
+    const skipped = Math.min(this.#ahead, data.length);
+    this.#ahead -= skipped;
+    data = data.subarray(skipped);
     data = this.#rest.length ? concat([this.#rest, data]) : data;
     let at = 0;
     while (at < data.length) {
@@ -258,15 +264,19 @@ export class WebmReader {
         at = element.content; // Go inside.
         continue;
       }
-      assert(element.end < Infinity, "has an element without an end");
-      if (element.end > data.length) {
+      const { id, end } = element;
+      assert(end < Infinity, "has an element without an end");
+      if (end > data.length) {
+        if (NEEDED.includes(id)) {
+          assert(end - at <= MAX_WAITING, "has an element that is too large");
+        } else {
+          this.#ahead = end - data.length;
+          at = data.length;
+        }
         break;
       }
-      this.#readElement(
-        element.id,
-        data.subarray(element.content, element.end)
-      );
-      at = element.end;
+      this.#readElement(id, data.subarray(element.content, end));
+      at = end;
     }
     this.#rest = data.slice(at);
     return this.#take();
@@ -277,6 +287,7 @@ export class WebmReader {
   /** Forget an element that is incomplete. */
   restart() {
     this.#rest = new Uint8Array(0);
+    this.#ahead = 0;
   }
 
   #readElement(id, data) {

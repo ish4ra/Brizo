@@ -375,7 +375,9 @@ export class Mp4Writer {
     };
     writer.runs.push(own);
     this.#pendingRuns.push(own);
-    this.#pending.push(...run.data);
+    for (const part of run.data) {
+      this.#pending.push(part);
+    }
     this.#size += sizeOf(run.data);
     if (this.#size >= FLUSH_AT) {
       await this.#flush();

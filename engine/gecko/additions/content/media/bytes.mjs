@@ -4,6 +4,12 @@
 
 /** Numbers and texts in media files. The first byte of a number counts most. */
 
+/**
+ * Most parts of a file have to be complete before they can be read. More than
+ * this never waits in the memory, whatever a file says about its parts.
+ */
+export const MAX_WAITING = 512 * 1024 ** 2; // bytes
+
 /** The file is broken, or cut off. */
 export class Damaged extends Error {
   name = "Damaged";

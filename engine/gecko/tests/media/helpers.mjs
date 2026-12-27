@@ -21,7 +21,9 @@ import { readFileSync } from "node:fs";
 
 const ENGINE = "../../additions/content/media";
 const { Remuxer } = await import(`${ENGINE}/remuxer.mjs`);
-export const { Missing, Protected, Unsupported } = await import(`${ENGINE}/bytes.mjs`);
+export const { Damaged, Missing, Protected, Unsupported, ascii, u32, zeros } = await import(`${ENGINE}/bytes.mjs`);
+export const { Mp4Reader } = await import(`${ENGINE}/mp4.mjs`);
+export const { box } = await import(`${ENGINE}/mp4-writer.mjs`);
 export const { TsReader } = await import(`${ENGINE}/ts.mjs`);
 const { checkMedia } = await import("../../additions/media/Drm.sys.mjs");
 
