@@ -17,6 +17,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   CommandLines:
     "moz-src:///browser/components/additions/lock/CommandLines.sys.mjs",
+  CustomizableUI:
+    "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   HiddenWindows:
     "moz-src:///browser/components/additions/lock/HiddenWindows.sys.mjs",
   IdleLock: "moz-src:///browser/components/additions/lock/IdleLock.sys.mjs",
@@ -107,6 +109,9 @@ class ProfileLockService {
     });
     if (this.isSet) {
       this.#isStart = true;
+      // Only a window knows all the buttons of the toolbars. If the browser
+      // saved them before, most of them would be gone at the next start.
+      lazy.CustomizableUI.beginBatchUpdate();
       // An empty window, if the browser didn't know yet that it is locked
       Services.wm.getMostRecentWindow("navigator:blank")?.close();
       this.#onSet();
@@ -257,7 +262,7 @@ class ProfileLockService {
   }
 
   #onLine(line) {
-    if (isHeadless()) {
+    if (this.#isStart && isHeadless()) {
       dump("This profile has a PIN. Without a window, it stays locked.\n");
       Services.startup.quit(Ci.nsIAppStartup.eForceQuit, 1);
       return;
@@ -277,9 +282,15 @@ class ProfileLockService {
     }
     if (this.#isLocked) {
       const lockWindow = this.#window;
+      const wasStart = this.#isStart;
       this.#open()
         .catch(console.error)
-        .finally(() => lockWindow?.close());
+        .finally(() => {
+          lockWindow?.close();
+          if (wasStart) {
+            lazy.CustomizableUI.endBatchUpdate();
+          }
+        });
     }
     return true;
   }

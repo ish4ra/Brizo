@@ -128,6 +128,7 @@ class HiddenWindow {
   /** Takes the window from the screen. */
   async hide() {
     const win = this.#win;
+    this.#wasMinimized = win.windowState == win.STATE_MINIMIZED;
     if (lazy.AppConstants.platform == "macosx") {
       // These have a place of their own that stays when the window is hidden:
       // a space, and a picture of the content in the Dock.
@@ -136,8 +137,7 @@ class HiddenWindow {
         const isOver = changed(win);
         win.fullScreen = false;
         await isOver;
-      } else if (win.windowState == win.STATE_MINIMIZED) {
-        this.#wasMinimized = true;
+      } else if (this.#wasMinimized) {
         const isOver = changed(win);
         win.restore();
         await isOver;
@@ -182,10 +182,10 @@ class HiddenWindow {
       win.moveTo(x, y);
     }
     setVisible(win, true);
-    if (this.#wasMinimized) {
-      win.minimize();
-    } else if (this.#wasFullScreen) {
+    if (this.#wasFullScreen) {
       win.fullScreen = true;
+    } else if (this.#wasMinimized && win.windowState != win.STATE_MINIMIZED) {
+      win.minimize();
     }
     if (this.#focused?.isConnected) {
       Services.focus.setFocus(this.#focused, Services.focus.FLAG_NOSCROLL);
