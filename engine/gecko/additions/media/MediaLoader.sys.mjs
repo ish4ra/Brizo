@@ -47,6 +47,9 @@ const sleep = (milliseconds, signal) =>
  * token, only goes to the server that has got it from the page.
  */
 export function adjustChannel(channel, source) {
+  // The player of the page may load the same file, and stop in the middle of it
+  // for as long as nobody watches. Without this, the request would wait for it.
+  channel.loadFlags |= Ci.nsICachingChannel.LOAD_BYPASS_LOCAL_CACHE_IF_BUSY;
   channel.loadInfo.isInThirdPartyContext = !!source.isThirdParty;
   const isSameServer = channel.URI.prePath == source.origin;
   for (const [name, value] of source.headers ?? []) {
