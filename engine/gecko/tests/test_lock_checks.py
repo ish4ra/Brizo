@@ -189,13 +189,13 @@ class OnTheScreen(unittest.TestCase):
 
     OPEN, LOCKED = [(1, "a"), (2, "b")], [(3, "lock")]
     RIGHT = [OPEN, LOCKED, LOCKED, OPEN]  # what the system says while it is open, locked, brought back and unlocked
-    LARGE = {"title": "a", "state": "maximized", "place": [0, 25, 1400, 830], "desktop": "1", "isInFront": True}
-    SMALL = {"title": "b", "state": "minimized", "place": [], "desktop": "1", "isInFront": False}
+    LARGE = {"title": "a", "state": "maximized", "place": [0, 25, 1400, 830], "hasFilm": False, "desktop": "1", "isInFront": True}
+    SMALL = {"title": "b", "state": "minimized", "place": [], "hasFilm": False, "desktop": "1", "isInFront": False}
     PLACES = [LARGE, SMALL]
 
-    def run_check(self, session=(*RIGHT, *RIGHT), start=None, code=0, after=(PLACES, PLACES)):
-        """`session`: for a window in full screen in front, and for another one. `after`: what the browser says about its
-        windows after each of them. `start`: one state after the other of the screen."""
+    def run_check(self, session=RIGHT * 3, start=None, code=0, after=(PLACES,) * 3):
+        """`session`: for a window in full screen in front, for another one, and for a film. `after`: what the browser says
+        about its windows after each of them. `start`: one state after the other of the screen."""
         browser = unittest.mock.Mock(pid=1)
         ended = {"it": False}
         browser.ended.side_effect = lambda: ended["it"]
@@ -210,8 +210,8 @@ class OnTheScreen(unittest.TestCase):
                 return last["windows"]
             return next(seen)
         m = unittest.mock.Mock()
-        answers = {screen.OPEN: lambda: self.PLACES, screen.CHANGE_FRONT: lambda: self.PLACES, screen.UNLOCK: lambda: next(after)}
-        answers = {screen.script(body): answer for body, answer in answers.items()}
+        answers = {screen.script(body): lambda: self.PLACES for body in (screen.OPEN, screen.CHANGE_FRONT, screen.FILM)}
+        answers[screen.script(screen.UNLOCK)] = lambda: next(after)
         m.chrome_js.side_effect = lambda script, args=(): answers.get(script, lambda: None)()
         close = unittest.mock.Mock(side_effect=lambda *_: ended.update(it=True))
         with unittest.mock.patch.multiple(screen, visible=visible, close=close, START=1, LOCKED_START=0.2), \
@@ -228,10 +228,11 @@ class OnTheScreen(unittest.TestCase):
         two = [(1, "a"), (3, "lock")]
         wrong = [[two, two, self.LOCKED, two], [two, self.LOCKED, two, two], [two, [], self.LOCKED, two],
                  [[], self.LOCKED, self.LOCKED, []]]
-        for change in (*({"session": [*session, *self.RIGHT]} for session in wrong),
-                       *({"session": [*self.RIGHT, *session]} for session in wrong),
+        right, other = self.PLACES, [{**self.LARGE, "hasFilm": True}, self.SMALL]
+        for change in (*({"session": self.RIGHT * n + session + self.RIGHT * (2 - n)} for n in range(3) for session in wrong),
                        {"start": [[(1, "a")], self.LOCKED]}, {"start": [self.LOCKED, two]}, {"start": [[]]},
-                       {"after": ([self.SMALL], self.PLACES)}, {"after": (self.PLACES, False)}, {"code": 1}):
+                       {"after": ([self.SMALL], right, right)}, {"after": (right, False, right)}, {"after": (right, right, other)},
+                       {"code": 1}):
             result, errors, _ = self.run_check(**change)
             self.assertEqual((result, len(errors)), (1, 1), (change, errors))
 
@@ -242,7 +243,8 @@ class OnTheScreen(unittest.TestCase):
                 self.assertTrue(is_right())
                 self.assertTrue(screen.is_as_before(self.SMALL, self.SMALL))
                 for change in ({"place": [0, 25, 1400, 828]}, {"state": "normal"}, {"place": [0, 25, 1400, 820]}, {"state": "full screen"},
-                               {"state": "minimized", "place": []}, {"desktop": "0"}, {"isInFront": False}, {"title": "c"}):
+                               {"state": "minimized", "place": []}, {"desktop": "0"}, {"isInFront": False}, {"title": "c"},
+                               {"hasFilm": True}):
                     self.assertEqual(bool(is_right(**change)), change in changes, (near, change))
 
     def test_linux(self):

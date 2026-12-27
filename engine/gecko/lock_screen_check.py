@@ -38,6 +38,7 @@ TOOLS = """
     state: ["", "maximized", "minimized", "normal", "full screen"][win.windowState],
     // A minimized window has no place on the screen.
     place: win.windowState == win.STATE_MINIMIZED ? [] : [win.screenX, win.screenY, win.outerWidth, win.outerHeight],
+    hasFilm: !!win.document.fullscreenElement, // a page fills the screen, and not only the window
     desktop: win.getWorkspaceID(),
     isInFront: win == Services.focus.activeWindow,
   });
@@ -76,6 +77,21 @@ OPEN = """
 # The normal window comes to the front, and on macOS its space as well.
 CHANGE_FRONT = "window.focus(); await sleep(2500); return state();"
 
+# A page of this window fills the screen, like a video. On Linux, the lock ends that, so the window is as it was before.
+FILM = """
+  gBrowser.selectedTab = gBrowser.addTrustedTab("data:text/html,<title>Film</title>");
+  await until(() => gBrowser.contentTitle == "Film");
+  await sleep(500);
+  const before = state();
+  const start = "content.document.notifyUserGestureActivation(); content.document.documentElement.requestFullscreen();";
+  gBrowser.selectedBrowser.messageManager.loadFrameScript(`data:,${encodeURIComponent(start)}`, false);
+  if (!(await until(() => document.fullscreenElement && window.fullScreen))) {
+    throw new Error("the page doesn't fill the screen");
+  }
+  await sleep(2500);
+  return AppConstants.platform == "linux" ? before : state();
+"""
+
 LOCK = "await ProfileLock.lock(); await sleep(1500); return ProfileLock.isLocked;"
 
 BRING_BACK = """
@@ -105,7 +121,7 @@ def is_as_before(now, before):
     """For one window"""
     is_near = [abs(a - b) <= NEAR for a, b in zip(now["place"], before["place"])]
     states = {now["state"], before["state"]}
-    return (all(now[name] == before[name] for name in ("title", "desktop", "isInFront"))
+    return (all(now[name] == before[name] for name in ("title", "hasFilm", "desktop", "isInFront"))
             and (len(states) == 1 or (NEAR and states == {"maximized", "normal"}))
             and len(now["place"]) == len(before["place"]) and all(is_near))
 
@@ -198,7 +214,7 @@ class Screen:
             m.cmd("WebDriver:NewSession", {"capabilities": {}})
             m.cmd("Marionette:SetContext", {"value": "chrome"})
             m.allow(60)
-            for name, change in (("full-screen", OPEN), ("window", CHANGE_FRONT)):  # what is in front
+            for name, change in (("full-screen", OPEN), ("window", CHANGE_FRONT), ("film", FILM)):  # what is in front
                 self.lock(m, browser, name, m.chrome_js(script(change), [lock_checks.PIN]))
             m.quit("eAttemptQuit")
         finally:

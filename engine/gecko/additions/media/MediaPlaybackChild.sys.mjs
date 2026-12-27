@@ -87,7 +87,7 @@ export class MediaPlaybackChild extends JSWindowActorChild {
       this.contentWindow
     );
     if (!MediaSource) {
-      return; // Pages without https:// don't have it.
+      return; // Somebody has turned media.mediasource.enabled off.
     }
     if (MediaSource.isTypeSupported(COMMON)) {
       const refuse = answer => (_, args, call) =>
