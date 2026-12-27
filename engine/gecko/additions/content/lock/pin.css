@@ -1,0 +1,50 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* The dialog that sets, changes or removes the PIN */
+
+#pin-dialog {
+  min-width: 30em;
+}
+
+#fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-large);
+}
+
+#message {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xsmall);
+  /* One line has its place, so that the dialog keeps its size. */
+  min-height: 1.5em;
+  margin-block: var(--space-small);
+  line-height: 1.5;
+
+  &:not(:empty)::before {
+    content: "";
+    flex: none;
+    width: var(--icon-size);
+    height: var(--icon-size);
+    background: url("chrome://global/skin/icons/info.svg") center / contain
+      no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+
+  &.error {
+    color: var(--text-color-error);
+
+    &::before {
+      background-image: url("chrome://global/skin/icons/error.svg");
+      fill: var(--icon-color-critical);
+    }
+  }
+}
+
+#warning {
+  margin-block: 0 var(--space-small);
+  color: var(--text-color-deemphasized);
+}

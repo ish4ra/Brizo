@@ -55,8 +55,8 @@ CHAT = "chrome://browser/content/firefoxview/view-chats.svg"  # a speech bubble
 # Brizo's own pages in Settings: id, sign, groups, and the entry of the list that it comes after. The
 # file additions/content/<id>.mjs describes the page, and its texts are pane-<id>-title and <id>-header.
 CONTENT = "chrome://browser/content/additions/"
-BRIDGE = ('const { ChromeExtensions } = ChromeUtils.importESModule(\n'
-          '  "moz-src:///browser/components/additions/ChromeExtensions.sys.mjs"\n);\n')
+MODULES = "moz-src:///browser/components/additions/"
+BRIDGE = f'const {{ ChromeExtensions }} = ChromeUtils.importESModule(\n  "{MODULES}ChromeExtensions.sys.mjs"\n);\n'
 PAGES = (("grabber", "media", ("grabberMain", "grabberFacts", "grabberExtra"), "downloads"),
          ("support", "heart", ("supportIntro", "supportFunds"), "about-firefox"))
 
@@ -192,7 +192,21 @@ def edits(v):
             ("});\n\nvar gLastCategory = ", "".join(
                 f'  {name}: {{\n    l10nId: "{name}-header",\n    iconSrc: "{CONTENT}icons/{sign}.svg",\n'
                 f'    groupIds: {json.dumps(groups)},\n    module: "{CONTENT}{name}.mjs",\n  }},\n'
-                for name, sign, groups, _ in PAGES) + "});\n\nvar gLastCategory = ")],
+                for name, sign, groups, _ in PAGES) + "});\n\nvar gLastCategory = "),
+            ('      "securityPrivacyWarnings",\n', '      "securityPrivacyWarnings",\n      "pinLock",\n')],
+        # Copies of a profile keep its PIN: after "Refresh", in a backup, and in a second profile.
+        "browser/components/migration/FirefoxProfileMigrator.sys.mjs": [
+            ("      telemetry,\n      favicons,\n    ].filter(r => r);",
+             "      telemetry,\n      favicons,\n    ]\n      .filter(r => r)\n      .map(r =>\n"
+             f'        ChromeUtils.importESModule("{MODULES}lock/LockFile.sys.mjs").LockFile.keep(\n'
+             "          r,\n          sourceProfileDir,\n          currentProfileDir\n        )\n      );")],
+        "browser/components/backup/resources/PreferencesBackupResource.sys.mjs": [
+            ('      "chrome",\n      // Every saved wallpaper',
+             '      "pin-lock.json",\n      "chrome",\n      // Every saved wallpaper'),
+            ('      "chrome",\n      CUSTOM_WALLPAPER_FOLDER,\n    ];',
+             '      "pin-lock.json",\n      "chrome",\n      CUSTOM_WALLPAPER_FOLDER,\n    ];')],
+        "browser/components/preferences/config/privacy.mjs": [
+            ('import { SettingGroupManager } from ', f'import "{CONTENT}lock/settings.mjs";\nimport {{ SettingGroupManager }} from ')],
         "browser/components/preferences/preferences.xhtml": [
             ('  <link rel="localization" href="browser/aiFeatures.ftl"/>\n',
              '  <link rel="localization" href="browser/aiFeatures.ftl"/>\n  <link rel="localization" href="browser/additions.ftl"/>\n'),

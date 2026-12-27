@@ -190,6 +190,95 @@ grabber-program-yt-dlp =
     .description = Websites change, so keep it up to date.
 grabber-installed = Installed
 
+## The PIN lock: the window that asks for the PIN
+
+lock-window = { -brand-short-name }
+# For people who have given their profile no name
+lock-default-profile = Default profile
+lock-enter-pin = Enter your PIN to open { -brand-short-name }
+lock-unlock =
+    .title = Unlock
+    .aria-label = Unlock
+# Variables:
+#   $tries (number) - wrong PINs that are left before somebody has to wait
+lock-wrong =
+    { $tries ->
+        [one] Wrong PIN. After one more, you have to wait.
+       *[other] Wrong PIN. Please try again.
+    }
+# Variables:
+#   $time (string) - minutes and seconds, such as 0:29
+lock-wait = Too many wrong PINs. You can try again in { $time }.
+lock-damaged = The file of this lock is damaged, so no PIN can open the profile.
+lock-forgot = Forgot your PIN?
+# Below this text is the address of a page that says more.
+lock-forgot-text = Nobody can look up or reset your PIN, and no other PIN opens this profile. You can go on with another profile, or remove the lock if you can open the files of this computer. Read how:
+lock-other-profile = Use another profile
+
+## The PIN lock: menus
+
+lock-menu-item =
+    .label = Lock { -brand-short-name }
+    .accesskey = L
+lock-app-menu-item =
+    .label = Lock { -brand-short-name }
+
+## Settings, "Privacy and security": the PIN lock
+
+pin-lock-group =
+    .label = PIN lock
+    .description = Keeps other people at this computer out of this profile. Disk encryption and a Primary Password protect the files themselves.
+pin-lock-none =
+    .label = This profile has no PIN
+    .description = Everybody at this computer can open it.
+pin-lock-set = Set a PIN
+# Variables:
+#   $keys (string) - the keyboard shortcut, such as Ctrl+Shift+L
+pin-lock-on =
+    .label = PIN lock is on
+    .description = { -brand-short-name } asks for your PIN when it starts, and after you have locked it ({ $keys }).
+pin-lock-now = Lock now
+pin-lock-change =
+    .label = Change PIN
+pin-lock-remove =
+    .label = Turn off PIN lock
+pin-lock-idle =
+    .label = Lock automatically
+    .description = When nobody has used this computer for a while. A video that plays keeps the profile open.
+pin-lock-idle-never =
+    .label = Never
+# Variables:
+#   $minutes (number) - 5, 15 or 30
+pin-lock-idle-minutes =
+    .label = After { $minutes } minutes
+pin-lock-forgot =
+    .label = If you forget your PIN
+    .description = Nobody can look it up or reset it. Read what you can do then.
+
+pin-dialog-set-window =
+    .title = Set a PIN
+pin-dialog-set =
+    .label = Set PIN
+pin-dialog-change-window =
+    .title = Change PIN
+pin-dialog-change =
+    .label = Change PIN
+pin-dialog-remove-window =
+    .title = Turn off PIN lock
+pin-dialog-remove =
+    .label = Turn off
+pin-dialog-current =
+    .label = Current PIN
+pin-dialog-new =
+    .label = New PIN
+    .description = 4 to 8 digits
+pin-dialog-repeat =
+    .label = Repeat the new PIN
+pin-dialog-different = The two PINs are not the same.
+pin-dialog-easy = This PIN is easy to guess.
+pin-dialog-failed = The PIN could not be saved. Please check whether your disk is full.
+pin-dialog-warning = Remember this PIN well. Nobody can look it up or reset it, and there is no other PIN that opens the profile.
+
 ## Extensions for Chrome: about:chrome-extensions
 
 bridge-title = Chrome extensions

@@ -12,6 +12,12 @@ class PinLock(NodeTests):
     def test_wrong_pins_and_waits(self):
         self.run_file("lock", "guard.test.mjs")
 
+    def test_time_without_use(self):
+        self.run_file("lock", "idle.test.mjs", at_least=7)
+
+    def test_copies_of_a_profile(self):
+        self.run_file("lock", "file.test.mjs", at_least=3)
+
 
 if __name__ == "__main__":
     unittest.main()

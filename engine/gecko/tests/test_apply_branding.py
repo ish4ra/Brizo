@@ -172,6 +172,21 @@ class Overlay(unittest.TestCase):
             icon = self.text(f"browser/components/additions/content/icons/{sign}.svg")
             self.assertIn('viewBox="0 0 24 24"', icon)  # drawn for the size that the page shows
 
+    def test_pin_lock(self):
+        ab.apply(self.tree)
+        self.assertIn('      "securityPrivacyWarnings",\n      "pinLock",\n      "etpStatus",\n',
+                      self.text("browser/components/preferences/preferences.js"))
+        self.assertTrue(self.text("browser/components/preferences/config/privacy.mjs").startswith(
+            'import "chrome://browser/content/additions/lock/settings.mjs";\nimport { SettingGroupManager } from '))
+        self.assertIn("\n  pinLock: {\n", self.text(ab.ADDITIONS + "content/lock/settings.mjs"))
+        self.assertIn("additions/lock/ProfileLock.sys.mjs ProfileLock.init\n", self.text(ab.ADDITIONS + "additions.manifest"))
+        # A copy of a profile that opens without the PIN would be a way around the lock.
+        name = re.search(r'NAME = "(.*?)"', self.text(ab.ADDITIONS + "lock/LockFile.sys.mjs")).group(1)
+        backup = self.text("browser/components/backup/resources/PreferencesBackupResource.sys.mjs")
+        lists = re.findall(r"simpleCopyFiles = \[(.*?)\]", backup, re.S)
+        self.assertEqual([f'"{name}"' in files for files in lists], [True, True])  # when it is made and when it comes back
+        self.assertIn("LockFile.keep(\n", self.text("browser/components/migration/FirefoxProfileMigrator.sys.mjs"))
+
     def test_chrome_extensions(self):
         ab.apply(self.tree)
         for name in ("gecko_api.json", "rules.json"):  # the same knowledge as in the command line tool
@@ -218,13 +233,13 @@ class Overlay(unittest.TestCase):
     def test_every_text_of_the_additions_exists_and_is_used(self):
         """A missing text leaves a button without a name, and nothing else would notice."""
         ab.apply(self.tree)
-        folder, texts = os.path.join(mock.GECKO, "additions"), {".mjs": "", ".html": "", ".css": "", ".ftl": ""}
+        folder, texts = os.path.join(mock.GECKO, "additions"), {".mjs": "", ".html": "", ".xhtml": "", ".css": "", ".ftl": ""}
         for name in ab.files_below(folder):
             kind = os.path.splitext(name)[1]
             if kind in texts:
                 with open(os.path.join(folder, *name.split("/")), encoding="utf-8") as f:
                     texts[kind] += f.read()
-        code = texts[".mjs"] + texts[".html"] + self.text("toolkit/mozapps/extensions/content/components/categories-box.mjs")
+        code = texts[".mjs"] + texts[".html"] + texts[".xhtml"] + self.text("toolkit/mozapps/extensions/content/components/categories-box.mjs")
         defined = re.findall(r"^([a-z][\w-]*) =", texts[".ftl"], re.M)
         self.assertEqual(len(defined), len(set(defined)))
         asked = {f"pane-{page[0]}-title" for page in ab.PAGES} | {f"{page[0]}-header" for page in ab.PAGES}

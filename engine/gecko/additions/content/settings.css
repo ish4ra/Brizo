@@ -180,6 +180,15 @@
   }
 }
 
+/* Settings: the PIN lock */
+
+#pinLockOff,
+#pinLockOn {
+  moz-button {
+    white-space: nowrap;
+  }
+}
+
 /* Settings: the Media Grabber */
 
 .grabber-facts {
