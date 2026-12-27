@@ -15,8 +15,11 @@ MOZ_SRC_FILES += [
     "media/MediaHost.sys.mjs",
     "media/MediaKeysChild.sys.mjs",
     "media/MediaKeysParent.sys.mjs",
+    "media/MediaLoader.sys.mjs",
     "media/MediaPanel.sys.mjs",
     "media/MediaShared.sys.mjs",
+    "media/Pieces.sys.mjs",
+    "media/StreamJob.sys.mjs",
     "media/Streams.sys.mjs",
 ]
 

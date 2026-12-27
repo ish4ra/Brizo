@@ -19,7 +19,10 @@ import {
 } from "resource://gre/modules/DownloadCore.sys.mjs";
 import { Protected, checkFile } from "./Drm.sys.mjs";
 import { HostError, MediaHost } from "./MediaHost.sys.mjs";
-import { MediaError, attempt, loadText } from "./MediaShared.sys.mjs";
+import { isBetter } from "./Manifests.sys.mjs";
+import { loadText } from "./MediaLoader.sys.mjs";
+import { MediaError, attempt } from "./MediaShared.sys.mjs";
+import { StreamJob } from "./StreamJob.sys.mjs";
 import {
   address,
   extensionOf,
@@ -30,6 +33,7 @@ import {
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   DownloadLastDir: "resource://gre/modules/DownloadLastDir.sys.mjs",
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
@@ -38,7 +42,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const ASK_EVERY = 500; // milliseconds
-const MAX_ROUNDS = 3; // playlists that a stream may still need
+const MAX_ROUNDS = 3; // playlists that lead to other playlists
+const MIN_HEIGHT = 360; // of a video whose sound is good enough
 
 /** Everything that can go wrong, as an error with a text for the user. */
 export function toMediaError(error) {
@@ -99,6 +104,19 @@ async function choosePath(window, name, ending, isPrivate) {
   return picker.file.path;
 }
 
+/** The same, but no other download can get the same name afterwards. */
+async function reservePath(window, name, ending, isPrivate) {
+  const path = await choosePath(window, name, ending, isPrivate);
+  if (
+    !path ||
+    !Services.prefs.getBoolPref("browser.download.useDownloadDir", true)
+  ) {
+    return path;
+  }
+  const file = new lazy.FileUtils.File(path);
+  return lazy.DownloadPaths.createNiceUniqueFile(file).path;
+}
+
 // --- Files that the browser loads by itself --------------------------------
 
 async function checkSavedFile(path) {
@@ -139,6 +157,149 @@ function addCheck(download) {
     // From now on, the browser may remember it like any other download.
     delete source.allowHttpStatus;
   };
+}
+
+// --- Streams and separate files, put together by StreamJob.sys.mjs ----------
+
+const unfinished = new Set(); // savers whose files are of no use later
+
+class StreamSaver extends DownloadSaver {
+  #job;
+  #part;
+  #stop = null;
+  #isComplete = false;
+
+  constructor(part, sources, options) {
+    super();
+    this.#part = part;
+    this.#job = new StreamJob(part, sources, options);
+  }
+
+  async execute(setBytes, setProperties) {
+    const { download } = this;
+    download.problem = null;
+    this.#stop = new AbortController();
+    unfinished.add(this);
+    try {
+      await this.#job.run(this.#stop.signal, (done, all) =>
+        setBytes(done, all, true)
+      );
+      await checkSavedFile(this.#part);
+      await IOUtils.move(this.#part, download.target.path);
+      this.#isComplete = true;
+      await this.#forget();
+      setProperties({ hasPartialData: false });
+      this.addToHistory();
+    } catch (error) {
+      if (this.#stop.signal.aborted) {
+        throw new DownloadError({ message: "The user has stopped it." });
+      }
+      download.problem = toMediaError(error);
+      if (error instanceof Protected) {
+        setProperties({ hasPartialData: false });
+        await this.#forget();
+      }
+      throw error;
+    }
+  }
+
+  async #forget() {
+    unfinished.delete(this);
+    await this.#job.close(this.#isComplete);
+  }
+
+  cancel() {
+    this.#stop?.abort();
+  }
+
+  async removeData(canRemoveFinalTarget = false) {
+    await this.#forget();
+    if (canRemoveFinalTarget || !this.#isComplete) {
+      const { path } = this.download.target;
+      await IOUtils.remove(path, { ignoreAbsent: true });
+    }
+  }
+
+  /** What has arrived is of no use when the browser has been closed. */
+  toSerializable() {
+    return null;
+  }
+
+  static async removeAll() {
+    for (const saver of unfinished) {
+      saver.cancel();
+      await saver.removeData();
+    }
+  }
+}
+
+/** The smallest quality with a good sound, when only that is wanted. */
+function smallest(tracks) {
+  const size = ({ height, bandwidth }) => (height ?? 0) * 1e9 + (bandwidth ?? 0);
+  const sorted = tracks.toSorted((a, b) => size(a) - size(b));
+  return sorted.find(({ height }) => height >= MIN_HEIGHT) ?? sorted.at(-1);
+}
+
+/** The sources of a job, and the playlists that it needs, from a stream. */
+function sourcesOf(stream, { video, audio, audioOnly }) {
+  const { kind: type, source, tracks, duration } = stream;
+  const find = id => tracks.find(track => track.id == id);
+  const sounds = tracks.filter(({ kind }) => kind == "audio");
+  const videos = tracks.filter(({ kind }) => kind == "video");
+  const toSource = (track, kinds) => ({
+    kinds,
+    type,
+    source,
+    url: track?.playlist || stream.url,
+    id: track?.id,
+    size: track?.bandwidth && duration && (track.bandwidth * duration) / 8,
+  });
+  const both = ["video", "audio"];
+  if (!tracks.length) {
+    return [toSource(null, audioOnly ? ["audio"] : both)];
+  }
+  if (audioOnly) {
+    const sound = find(audio) ?? sounds.find(isBetterThanAll);
+    return [toSource(sound ?? smallest(videos), ["audio"])];
+  }
+  const picture = find(video) ?? videos.find(isBetterThanAll);
+  const sound = find(audio) ?? find(picture?.sound);
+  if (!picture) {
+    return [toSource(sound ?? sounds[0], ["audio"])];
+  }
+  return sound
+    ? [toSource(picture, ["video"]), toSource(sound, ["audio"])]
+    : [toSource(picture, both)];
+}
+
+const isBetterThanAll = (track, _, tracks) =>
+  !tracks.some(other => isBetter(other, track));
+
+/** Load the playlists that are still missing, and check them for DRM. */
+async function loadManifests(page, stream, options) {
+  const { source, mimeType } = stream;
+  let sources;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    sources = stream.manifest ? sourcesOf(stream, options) : [];
+    const missing = stream.unchecked(...sources.map(({ url }) => url));
+    if (!missing.length) {
+      break;
+    }
+    for (const url of missing) {
+      const text = await loadText(url, source);
+      page.add({ url, text, contentType: mimeType, source });
+    }
+    if (stream.protectedBy) {
+      throw new Protected(stream.protectedBy);
+    }
+    if (stream.problem) {
+      throw new MediaError(`media-error-manifest-${stream.problem}`);
+    }
+  }
+  return sources.map(wanted => ({
+    ...wanted,
+    text: stream.contents.get(address(wanted.url)).text,
+  }));
 }
 
 // --- Files that the program in MediaHost.sys.mjs saves -----------------------
@@ -265,54 +426,6 @@ async function refuseProxy(url) {
   }
 }
 
-let lastTab = 0;
-
-/** Starts a stream in the program, and loads the playlists that it still needs. */
-async function enqueueStream(page, stream, options) {
-  const tab = ++lastTab;
-  const wanted = [stream.url];
-  const { source, mimeType } = stream;
-  try {
-    for (let round = 0; ; round++) {
-      for (const url of stream.unchecked(...wanted)) {
-        const text = await loadText(url, source);
-        page.add({ url, text, contentType: mimeType, source });
-      }
-      if (stream.protectedBy) {
-        throw new Protected(stream.protectedBy);
-      }
-      if (stream.problem) {
-        throw new MediaError(`media-error-manifest-${stream.problem}`);
-      }
-      const { streams } = await MediaHost.ask("detect_streams", {
-        tab,
-        new_page: true,
-        responses: wanted.map(url => ({
-          url,
-          text: stream.contents.get(address(url)).text,
-          content_type: mimeType,
-          referer: source.referrerInfo?.computedReferrerSpec ?? "",
-          user_agent: source.userAgent,
-        })),
-      });
-      const { id } = streams.find(({ url }) => url == stream.url);
-      try {
-        return await MediaHost.ask("enqueue_download", {
-          stream: id,
-          ...options,
-        });
-      } catch (error) {
-        if (error.code != "content_needed" || round >= MAX_ROUNDS) {
-          throw error;
-        }
-        wanted.push(...error.urls);
-      }
-    }
-  } finally {
-    MediaHost.tell("detect_streams", { tab, new_page: true });
-  }
-}
-
 // -----------------------------------------------------------------------------
 
 const started = { true: [], false: [] }; // in private windows, and in others
@@ -387,26 +500,16 @@ export const MediaDownloads = {
       throw new Protected(stream.protectedBy);
     }
     const source = sourceOf(stream);
+    const { isPrivate } = source;
     if (isManifest(stream.kind)) {
-      await startWithHelper(window, name, source, options =>
-        enqueueStream(page, stream, {
-          ...options,
-          video: video ?? "",
-          audio: audio ?? "",
-          audio_only: !!audioOnly,
-        })
-      );
+      const options = { video, audio, audioOnly };
+      const sources = await loadManifests(page, stream, options);
+      await this.saveTogether(window, sources, { name, isPrivate });
       return;
     }
-    const { isPrivate } = source;
-    let path = await choosePath(window, name, endingFor(stream), isPrivate);
+    const path = await reservePath(window, name, endingFor(stream), isPrivate);
     if (!path) {
       return;
-    }
-    if (Services.prefs.getBoolPref("browser.download.useDownloadDir", true)) {
-      // This creates the file, so no other download gets the same name.
-      const file = new lazy.FileUtils.File(path);
-      ({ path } = lazy.DownloadPaths.createNiceUniqueFile(file));
     }
     const download = await lazy.Downloads.createDownload({
       source,
@@ -414,6 +517,28 @@ export const MediaDownloads = {
     });
     download.tryToKeepPartialData = true;
     addCheck(download);
+    await start(download, isPrivate);
+  },
+
+  /**
+   * Make one file from several sources, which StreamJob.sys.mjs describes: the
+   * pieces of a stream, or a file with pictures and another one with sound.
+   */
+  async saveTogether(window, sources, { name, isPrivate }) {
+    const isSound = sources.every(({ kinds }) => !kinds.includes("video"));
+    const ending = isSound ? "m4a" : "mp4";
+    const path = await reservePath(window, name, ending, isPrivate);
+    if (!path) {
+      return;
+    }
+    const [{ url, source }] = sources;
+    const download = await lazy.Downloads.createDownload({
+      source: sourceOf({ url, source }),
+      target: { path, partFilePath: `${path}.part` },
+    });
+    download.tryToKeepPartialData = true;
+    download.saver = new StreamSaver(`${path}.part`, sources, { title: name });
+    download.saver.download = download;
     await start(download, isPrivate);
   },
 
