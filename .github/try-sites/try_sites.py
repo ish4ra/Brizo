@@ -103,6 +103,34 @@ def probe(path):
     return " | ".join(r.stdout.split()) + (f" PROBE {r.stderr[:300]}" if r.stderr else "") + (f" DECODE {check.stderr[:400]}" if check.stderr else " decodes without errors")
 
 
+def compare(m, name, url):
+    """Does the page play its sound, without and with the Media Grabber?"""
+    print(f"\n##### {name}: {url}", flush=True)
+    for enabled in (False, True, False, True):
+        print("  Media Grabber", enabled, "|", json.dumps(js(m, """
+          const [url, enabled] = arguments;
+          Services.prefs.setBoolPref("browser.mediagrabber.enabled", enabled);
+          gBrowser.selectedTab = gBrowser.addTab(url, {triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({})});
+          await sleep(9000);
+          const run = code => {
+            const mm = gBrowser.selectedBrowser.messageManager;
+            const {promise, resolve} = Promise.withResolvers();
+            mm.addMessageListener("try:text", function got({data}) { mm.removeMessageListener("try:text", got); resolve(data); });
+            mm.loadFrameScript("data:," + encodeURIComponent(`{ const d = content.document; sendAsyncMessage("try:text", (() => { ${code} })()); }`), false);
+            return Promise.race([promise, sleep(3000).then(() => "no answer")]);
+          };
+          const state = `const text = d.body.innerText; return [d.querySelector(".playbackTimeline__timePassed")?.innerText, d.querySelector(".playControl")?.className,
+            d.querySelector(".playbackSoundBadge__titleLink")?.title, /can.t be played/.test(text)].map(String).join(" | ").replace(/\\s+/g, " ");`;
+          const before = await run(state);
+          await run(`(d.querySelector(".fullHero__playButton, .heroPlayButton, .sc-button-play, .playButton") ?? d.body).click(); return "";`);
+          const during = [];
+          for (let i = 0; i < 4; i++) { await sleep(3000); during.push(await run(state)); }
+          const sound = gBrowser.selectedTab.hasAttribute("soundplaying");
+          closeTabs();
+          return {before, during, sound};""", url, enabled)), flush=True)
+    js(m, 'Services.prefs.clearUserPref("browser.mediagrabber.enabled");')
+
+
 def visit(m, name, url, out):
     print(f"\n##### {name}: {url}", flush=True)
     js(m, """
@@ -144,7 +172,7 @@ def visit(m, name, url, out):
         session: (() => { try { const {title, artist} = tab().mediaController.getMetadata(); return `${title} / ${artist}`; } catch (e) { return "none"; } })(),
         items: items().slice(0, 8).map(describe),
         streams: (media?.streams ?? []).filter(s => !["image", "archive"].includes(s.kind)).slice(-14).map(s =>
-          `${s.kind} ${s.mimeType} ${URL.parse(s.url)?.host} ${s.name.slice(0, 40)} ${JSON.stringify(s.info)} ${s.size} ${s.problem} embedded ${s.isEmbedded} used ${s.isUsed} pending ${s.isPending} [${[...s.assets]}] "${short(s.pageTitle)}"`),
+          `${s.kind} ${s.mimeType} ${URL.parse(s.url)?.host} ${s.name.slice(0, 40) + " " + URL.parse(s.url)?.pathname.slice(0, 60)} ${JSON.stringify(s.info)} ${s.size} ${s.problem} embedded ${s.isEmbedded} used ${s.isUsed} pending ${s.isPending} [${[...s.assets]}] "${short(s.pageTitle)}"`),
         kinds: (media?.streams ?? []).length};""")
     print("badge", found["badge"], "| streams", found["kinds"], "| folds", found["folds"], "| session", found["session"])
     about = js(m, """
@@ -158,6 +186,16 @@ def visit(m, name, url, out):
       }""")
     for line in about["efg"]:
         print("  efg:", line)
+    for line in js(m, """
+      const {loadData} = load(OWN + "media/MediaLoader.sys.mjs");
+      const tiny = (MediaDetector.get(tab())?.streams ?? []).filter(s => s.kind == "video" && !s.info && s.source).slice(0, 4);
+      return Promise.all(tiny.map(async s => {
+        try {
+          const data = new Uint8Array(await loadData(s.url, s.source, {range: [0, 95]}));
+          return `${s.size} ${s.mimeType} ${s.url.slice(0, 200)} | ${data.length} ${String.fromCharCode(...data.subarray(0, 96)).replace(/[^ -~]/g, ".")}`;
+        } catch (e) { return `${s.size} ${s.url.slice(0, 200)} | ${e}`; }
+      }));"""):
+        print("  unread:", line)
     if not playing or not found["cards"] or os.environ.get("PICTURES"):
         try:
             picture(m, name)
@@ -228,6 +266,9 @@ def main(program):
             if only and name not in only:
                 continue
             try:
+                if name.startswith("compare"):
+                    compare(m, name, url)
+                    continue
                 visit(m, name, f"http://127.0.0.1:{server.server_address[1]}{url}" if url.startswith("/") else url, out)
             except Exception as error:
                 print(f"  FAILED: {str(error)[:1200]}", flush=True)
@@ -240,4 +281,5 @@ def main(program):
         shutil.rmtree(profile, ignore_errors=True)
 
 
-main(sys.argv[1])
+if __name__ == "__main__":
+    main(sys.argv[1])
