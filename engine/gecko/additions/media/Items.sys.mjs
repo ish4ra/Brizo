@@ -342,17 +342,38 @@ function isSame(a, b) {
 const canBeMerged = ({ kind, isLive, problem, protectedBy }) =>
   kind == "video" && !isLive && !problem && !protectedBy;
 
+const offersSound = ({ choices }) => choices.some(({ isSound }) => isSound);
+
+/** Pictures alone, together with the sound of the same video from elsewhere. */
+const addSound = (choice, sound) => ({
+  ...choice,
+  size: choice.size && sound.size && choice.size + sound.size,
+  isEstimate: choice.isEstimate || sound.isEstimate,
+  sources: [
+    ...choice.sources.map(source => ({ ...source, kinds: ["video"] })),
+    ...sound.sources,
+  ],
+});
+
 function merge(items) {
-  const choices = items.flatMap(({ id, choices: own }) =>
-    own.map(choice => ({ ...choice, id: `${id}-${choice.id}` }))
+  const choices = items.flatMap(item =>
+    item.choices.map(choice => ({
+      ...choice,
+      id: `${item.id}-${choice.id}`,
+      isSilent: !offersSound(item),
+    }))
   );
   const isExact = ({ size, isEstimate }) => !!size && !isEstimate;
-  const videos = choices.filter(({ isSound }) => !isSound);
-  const known = videos.filter(({ height }) => height);
   // A file that has only the sound is the best one to load.
   const sound =
     choices.find(choice => choice.isSound && isExact(choice)) ??
     choices.find(({ isSound }) => isSound);
+  const videos = choices
+    .filter(({ isSound }) => !isSound)
+    .map(choice =>
+      choice.isSilent && sound ? addSound(choice, sound) : choice
+    );
+  const known = videos.filter(({ height }) => height);
   const firstOf = name => items.find(item => item[name])?.[name];
   const orderOf = ({ streams }) =>
     Math.min(...streams.map(({ order }) => order));
@@ -453,16 +474,22 @@ function compare({ duration, streams }, element) {
   return streams.some(({ kind }) => isManifest(kind)) ? points : 0;
 }
 
+/** Whether it can be saved, but without the sound that people hear. */
+const lacksSound = (item, element) =>
+  element.hasSound && !item.problem && !item.protectedBy && !offersSound(item);
+
 /** The item that a player gives to the browser in pieces, or undefined. */
 function findPieces(items, element) {
-  const all = items.map(item => ({
-    item,
-    points: compare(item, element),
-    // From a stream, or from separate files
-    isInPieces:
-      item.streams.some(({ kind }) => isManifest(kind)) ||
-      item.choices.some(({ sources }) => sources.length > 1),
-  }));
+  const all = items
+    .filter(item => !lacksSound(item, element))
+    .map(item => ({
+      item,
+      points: compare(item, element),
+      // From a stream, or from separate files
+      isInPieces:
+        item.streams.some(({ kind }) => isManifest(kind)) ||
+        item.choices.some(({ sources }) => sources.length > 1),
+    }));
   const [first] = all
     .filter(({ points, isInPieces }) => isInPieces && points > 2)
     .sort((a, b) => b.points - a.points || !!a.item.element - !!b.item.element);

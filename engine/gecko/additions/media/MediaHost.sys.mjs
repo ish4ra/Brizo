@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * The connection to the program that saves streams and the videos of pages. It
- * lies in the folder media-grabber next to the browser, needs Python, and runs
- * tools that the user has installed: yt-dlp, FFmpeg and aria2c. Without them,
- * the browser still saves ordinary files by itself.
+ * The connection to the program in the folder media-grabber, next to the
+ * browser. For people who have installed yt-dlp, it asks yt-dlp for the video
+ * of a page. It needs Python for that, and FFmpeg and aria2c as well. Nobody has
+ * to install anything: the browser saves media without this program.
  *
  * The program starts when it is needed for the first time, and ends when it has
  * nothing to do. It speaks the protocol of native messaging.

@@ -212,6 +212,27 @@ test("Facebook: a reel, and the next ones of the list", () => {
   assert.ok(more.every(({ isAside }) => isAside));
 });
 
+test("a video that people hear is not saved without its sound", () => {
+  const page = new Page();
+  const own = efg(777001, 888001);
+  const url = `https://a.fbcdn.net/720.mp4?${own}`;
+  page.addEmbedded(mpd(15, representation(url, 720, 1280, 8e5)), "https://www.instagram.com/reel/abc/");
+  page.piece(url, undefined, 15e5);
+  const element = { isPlaying: true, duration: 15, width: 720, height: 1280 };
+  assert.deepEqual(page.items({ ...element, hasSound: false }).map(choicesOf), ["720"]);
+  // The page plays more than its manifest says. Then only its player has everything.
+  const [player] = page.items(element).filter(item => item.element);
+  assert.equal(choicesOf(player), "video sound");
+  assert.deepEqual(player.choices.map(({ sources }) => sources), [[], []]);
+  // A complete file of the same video has the sound as well.
+  page.file(`https://b.fbcdn.net/480.mp4?${efg(0, 888001)}`, info(["video", "audio"], 15, 480, 854), 9e5);
+  const [item] = page.items(element);
+  assert.equal(choicesOf(item), "720 480 sound");
+  const [best, complete] = item.choices;
+  assert.deepEqual(best.sources.map(({ stream, kinds }) => [stream.kind, ...kinds]), [["dash", "video"], ["video", "audio"]]);
+  assert.deepEqual(complete.sources.map(({ kinds }) => kinds), [["video", "audio"]]);
+});
+
 test("a few videos more stay on the first page of the list", () => {
   const page = new Page();
   for (const name of ["one", "two", "three"]) {
