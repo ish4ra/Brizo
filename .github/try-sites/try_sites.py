@@ -3,6 +3,7 @@ import base64
 import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -76,6 +77,7 @@ def picture(m, name, width=900):
 PAGES = {
     "/youtube": '<iframe width=1100 height=620 allow="autoplay; encrypted-media" src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?autoplay=1&mute=1"></iframe>',
     "/youtube2": '<iframe width=1100 height=620 allow="autoplay; encrypted-media" src="https://www.youtube.com/embed/jNQXAC9IVRw?autoplay=1&mute=1"></iframe>',
+    "/vimeo": '<iframe width=1100 height=620 allow="autoplay; encrypted-media" src="https://player.vimeo.com/video/1084537?autoplay=1&muted=1"></iframe>',
     "/redditdash": '<title>A small heart attack</title><p>Reddit\'s own files</p><script>fetch("https://v.redd.it/zv89llsvexdz/DASHPlaylist.mpd").then(r => r.text()).then(t => document.body.append(t.length), e => document.body.append(e))</script>',
     "/reddithls": '<title>A small heart attack</title><p>Reddit\'s own files</p><script>fetch("https://v.redd.it/zv89llsvexdz/HLSPlaylist.m3u8").then(r => r.text()).then(t => document.body.append(t.length), e => document.body.append(e))</script>',
 }
@@ -120,6 +122,16 @@ def visit(m, name, url, out):
                 window.synthesizeMouseEvent(type, ...at, {button: 0, clickCount: type == "mousemove" ? 0 : 1, inputSource: MouseEvent.MOZ_SOURCE_MOUSE}, {isDOMEventSynthesized: false});
               }""", x, y)
     js(m, WATCH)
+    for line in js(m, """
+      const mm = gBrowser.selectedBrowser.messageManager;
+      const {promise, resolve} = Promise.withResolvers();
+      mm.addMessageListener("try:meta", ({data}) => resolve(data));
+      mm.loadFrameScript("data:," + encodeURIComponent(`{ const d = content.document;
+        sendAsyncMessage("try:meta", [...d.querySelectorAll('meta[property^="og:"], meta[name=description], meta[name^="twitter:t"], link[rel=canonical], h1')]
+          .map(e => (e.getAttribute("property") ?? e.getAttribute("name") ?? e.localName) + ": " + (e.content ?? e.href ?? e.textContent).slice(0, 160)).slice(0, 24)); }`), false);
+      return Promise.race([promise, sleep(2000).then(() => ["no answer"])]);"""):
+        if not re.match(r"og:(image|locale|site_name|video:(type|width|height|tag))", line):
+            print("  meta:", " ".join(line.split()))
     print("page:", js(m, "return short(gBrowser.contentTitle) + ' | ' + gBrowser.currentURI.spec.slice(0, 120);"), "| playing:", playing, flush=True)
     found = js(m, """
       document.getElementById("media-grabber-button").click();
