@@ -371,6 +371,7 @@ class Overlay(unittest.TestCase):
         self.assertIn('href: "https://github.com/ish4ra/Brizo/issues",\n', settings)
         self.assertNotIn("mozilla.org", settings)
 
+    @unittest.mock.patch.dict(os.environ, {"MOZ_BUILD_DATE": "20261226075707"})  # or a second could pass between two trees
     def test_a_browser_that_updates_itself(self):
         key, folder = mock.throwaway()
         with open(os.path.join(folder, "beta.der"), "rb") as f:
