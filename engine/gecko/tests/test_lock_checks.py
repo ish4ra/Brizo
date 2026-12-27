@@ -42,7 +42,8 @@ class Browser:
     def try_(self, address):
         if self.changes.get("opens_links"):
             urllib.request.urlopen(address, timeout=10).close()
-        return {"before": "3, 3 closed", "after": "3, 3 closed", "opacity": ["0", "0", "0"], "front": True, "tools": 0}
+        return {"before": "3, 3 closed", "after": "3, 3 closed", "opacity": ["0", "0", "0"], "front": True, "tools": 0,
+                "quits": 2, "menus": 2}
 
     def wrong(self, pins, _right):
         answers = [["lock-wrong", 4 - i, 0] for i in range(len(pins) - 1)] + [["lock-wait", 0, 30]]
@@ -80,7 +81,7 @@ class PinLock(unittest.TestCase):
             "set_pin": [{"before": {"isSet": True, "commands": []}}, {"notTheSame": None}, {"wasSet": True}, {"commands": []},
                         {"settings": SETTINGS[:-1]}],
             "lock": [{"isLocked": False}, {"windows": 2}, {"focus": ""}, {"title": "Holiday plans — Brizo"}, {"texts": "Holiday plans"}],
-            "try": [{"after": "3, 4 closed"}, {"opacity": ["0", "1", "0"]}, {"front": False}, {"tools": 1}],
+            "try": [{"after": "3, 4 closed"}, {"opacity": ["0", "1", "0"]}, {"front": False}, {"tools": 1}, {"quits": 1}],
             "wrong": [{"answers": wrong[:-1]}, {"answers": [*wrong[:-1], ["lock-wait", 0, 5]]}, {"isRight": True}, {"isLocked": False},
                       {"isOff": False}, {"says": ""}, {"says": "Too many wrong PINs."}],
             "unlock": [{"isLocked": True}, {"opacity": ["1", "0"]}, {"keysWork": False}, {"titles": ["Holiday plans"]}, {"titles": ["A link"]}],
@@ -224,10 +225,14 @@ class OnTheScreen(unittest.TestCase):
     def test_only_the_lock_window(self):
         self.assertEqual(self.run_check(), (0, [], unittest.mock.call(3, 1)))
 
+    def test_macos_adds_windows_without_a_title(self):
+        with_more = [[*self.OPEN, (4, ""), (5, "")], self.LOCKED, self.LOCKED, [*self.OPEN, (6, "")]]
+        self.assertEqual(self.run_check(session=with_more * 3)[:2], (0, []))
+
     def test_other_windows(self):
         two = [(1, "a"), (3, "lock")]
         wrong = [[two, two, self.LOCKED, two], [two, self.LOCKED, two, two], [two, [], self.LOCKED, two],
-                 [[], self.LOCKED, self.LOCKED, []]]
+                 [[], self.LOCKED, self.LOCKED, []], [two, self.LOCKED, self.LOCKED, [(2, "b")]]]
         right, other = self.PLACES, [{**self.LARGE, "hasFilm": True}, self.SMALL]
         for change in (*({"session": self.RIGHT * n + session + self.RIGHT * (2 - n)} for n in range(3) for session in wrong),
                        {"start": [[(1, "a")], self.LOCKED]}, {"start": [self.LOCKED, two]}, {"start": [[]]},

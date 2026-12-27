@@ -2,7 +2,7 @@
 
   pin_lock        Somebody sets a PIN in Settings, locks the browser, tries wrong PINs, has to wait, opens it with
                   the right PIN, changes the PIN and turns the lock off, all with the keyboard. While the browser is
-                  locked, its windows and menus do nothing, and nothing opens, whatever other programs ask for.
+                  locked, its windows and menus do nothing but quit, and nothing opens, whatever other programs ask for.
                   feature_checks.py calls this one.
   locked_start    A profile with a PIN gets an address at the start and doesn't load it, or anything else. This start
                   has no screen, so nobody could enter a PIN, and it ends at once. Without the file of the lock, the
@@ -154,6 +154,15 @@ TRY = """
   for (const [win, ids] of items) {
     ids.forEach(id => win.document.getElementById(id).doCommand());
   }
+  // Only "Quit" works. macOS can take it from the menu of any window.
+  let quits = 0;
+  const refuse = subject => {
+    subject.QueryInterface(Ci.nsISupportsPRBool).data = true;
+    quits++;
+  };
+  Services.obs.addObserver(refuse, "quit-application-requested");
+  items.forEach(([win]) => win.document.getElementById("menu_FileQuitItem").doCommand());
+  Services.obs.removeObserver(refuse, "quit-application-requested");
   // Another program opens a link, somebody starts the browser once more, and an extension opens a window.
   const run = (...words) => {
     // The browser does the same with a command line. Scripts can't call that part of it.
@@ -174,7 +183,8 @@ TRY = """
   const opacity = [...browsers, third].map(win => win.getComputedStyle(win.document.documentElement).opacity);
   const front = Services.focus.activeWindow == lockWindow();
   third.close();
-  return {before, after, opacity, front, tools: windowsOf("devtools:toolbox").length + windowsOf("devtools:webconsole").length};
+  return {before, after, opacity, front, quits, menus: items.length,
+          tools: windowsOf("devtools:toolbox").length + windowsOf("devtools:webconsole").length};
 """
 
 # Wrong PINs, until somebody has to wait. Then the right one doesn't help either.
@@ -311,6 +321,7 @@ def pin_lock(m, shoot):
         expect("what can be seen of the windows behind the lock", set(tried["opacity"]), {"0"})
         expect("the lock window is in front", tried["front"], True)
         expect("windows with developer tools", tried["tools"], 0)
+        expect("menus in which Quit works", tried["quits"], tried["menus"])
         expect("pages that were loaded meanwhile", site.asked, ["/"])
 
         wrong = m.chrome_js(script(WRONG), [list(WRONG_PINS), PIN])

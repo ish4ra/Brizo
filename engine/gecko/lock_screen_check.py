@@ -127,7 +127,13 @@ def is_as_before(now, before):
 
 
 # --------------------------------------------------------------------------------- what is on the screen
-# Each returns [(number, title)] of the windows that somebody can see. macOS may keep the titles for itself.
+# Each returns [(number, title)] of the windows that somebody can see. macOS may keep the titles for itself. It only
+# tells about the space that it shows, so this is also how the check knows whether that is the right one.
+
+def titles(windows):
+    """Without the windows that macOS adds to one in full screen. They have no title."""
+    return sorted(title for _, title in windows if title)
+
 
 def windows_on_linux(_pid):
     found = subprocess.run(["wmctrl", "-l"], capture_output=True, text=True, check=False).stdout  # number desktop computer title
@@ -233,8 +239,11 @@ class Screen:
         self.picture(f"lock-{name}-3-brought-back")
         self.expect_one("after focus() and restore()", visible(browser.pid))
         after = m.chrome_js(script(UNLOCK), [lock_checks.PIN])
-        print(f"unlocked: {visible(browser.pid)}, {after}", flush=True)
+        now = visible(browser.pid)
+        print(f"unlocked: {now}, {after}", flush=True)
         self.picture(f"lock-{name}-4-unlocked")
+        if titles(now) != titles(seen):
+            self.problems.append(f"the screen shows {titles(now)}, not {titles(seen)} as before")
         if not after or len(after) != len(before) or not all(map(is_as_before, after, before)):
             self.problems.append(f"the windows are not as before: {after}, not {before}")
 

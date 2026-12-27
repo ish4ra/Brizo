@@ -189,11 +189,13 @@ class ProfileLockService {
       Services.prefs.setBoolPref(BLANK_WINDOW, false);
       this.#idle ??= new lazy.IdleLock(() => this.lock());
       lazy.LockCommands.add(() => this.lock());
+      lazy.HiddenWindows.watch();
     } else {
       Services.prefs.clearUserPref(BLANK_WINDOW);
       this.#idle?.stop();
       this.#idle = null;
       lazy.LockCommands.remove();
+      lazy.HiddenWindows.unwatch();
     }
   }
 
