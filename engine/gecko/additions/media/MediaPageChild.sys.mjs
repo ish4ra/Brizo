@@ -83,6 +83,7 @@ export class MediaPageChild extends JSWindowActorChild {
   }
 
   #report() {
+    lazy.clearTimeout(this.#timer); // The panel doesn't wait for it.
     this.#timer = null;
     if (!this.contentWindow) {
       return;
