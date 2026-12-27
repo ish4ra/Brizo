@@ -8,13 +8,15 @@ They bring a small website, which does what makes the large ones difficult:
   /stream     The same as HLS: a playlist of playlists, and pieces that are parts of files.
   /film       The same as DASH.
   /lesson     HLS with pieces of H.264 and AAC that are encrypted with AES-128, HLS's own simple encryption.
+  /radio      HLS with only sound. The playlist doesn't say so, but its first piece does.
   /clip       A player with a protocol of its own, which nobody else can read. YouTube works like this.
   /song       A sound, an image, and a playlist with two languages and qualities for old and new players.
   /slow       A download that stops in the middle, for the buttons to pause and to cancel it.
   /drm-...    Media with DRM: FairPlay, Widevine, a protected file, and a player that asks for keys.
 
-Every page is opened like any other one. A click on the first button in the panel has to be enough, and the new
-file is played in the browser and compared with the original, picture by picture. No tool of the system takes part.
+Every page is opened like any other one. The panel has to show the right buttons. A click on the first one has to be
+enough, and the new file is played in the browser and compared with the original, picture by picture. No tool of the
+system takes part.
 
 The third check comes last: the browser ends in the middle of two downloads, and nothing of them may stay behind.
 
@@ -49,9 +51,9 @@ def sample(name):
 
 # ------------------------------------------------------------------------------- what the browser does
 
-# Open a page, wait for a button in the panel, click it, and wait for the file.
+# Open a page, wait until the panel has something with exactly these buttons, click one, and wait for the file.
 SAVE = """
-  const [address, wanted] = arguments;
+  const [address, names, wanted = names[0]] = arguments;
   const {MediaDownloads} = load(`${OWN}media/MediaDownloads.sys.mjs`);
   openTab(address);
   const button = document.getElementById("media-grabber-button");
@@ -59,15 +61,17 @@ SAVE = """
   button.click();
   const view = await until(() => shown(document, "#media-grabber-panel")[0]);
   const nameOf = choice => words(choice.querySelector(".media-choice-name"));
-  const choice = await until(() => shown(view, ".media-choice").find(choice => nameOf(choice) == wanted));
+  const namesOf = card => shown(card, ".media-choice").map(nameOf);
+  // It takes a moment until the browser knows what is in a file.
+  const card = await until(() => shown(view, ".media-card").find(card => namesOf(card).join() == names.join()));
+  const choice = card && shown(card, ".media-choice").find(choice => nameOf(choice) == wanted);
   const result = {
     badge: button.getAttribute("badge"),
     toolbar: button.closest("toolbar")?.id,
     cards: shown(view, ".media-card").map(card => ({
       title: words(card.querySelector(".media-name")),
       details: words(card.querySelector(".media-details")),
-      choices: shown(card, ".media-choice").map(nameOf),
-      isFirst: card.querySelector(".media-choice") == choice,
+      choices: namesOf(card),
       languages: [...card.querySelectorAll(".media-languages menuitem")].map(item => item.getAttribute("label")),
     })),
   };
@@ -501,6 +505,7 @@ def pages(port):
         "/stream": page("The harbour at night", player("stream", lists)),
         "/film": page("A walk along the cliffs", player("stream", fetching("/media/film.mpd"))),
         "/lesson": page("Reading the wind", f"<script>(async () => {{ {fetching('/media/lesson.m3u8')} }})();</script>"),
+        "/radio": page("News from the lighthouse", f"<script>(async () => {{ {fetching('/hls/sound.m3u8')} }})();</script>"),
         "/clip": page("How to tie a bowline", player("clip")),
         "/song": page("Waves and gulls", '<audio src="/media/gulls.wav" preload="auto" controls></audio><img src="/media/gull.png">'
                       f"<script>(async () => {{ {fetching('/hls/languages.m3u8')} }})();</script>"),
@@ -635,15 +640,17 @@ class Website(Server):
 # The originals for the comparison: (name, type, seconds)
 WEB = ("web.mp4", 'video/mp4; codecs="vp09.00.10.08, opus"', SECONDS)
 H264 = ("film.mp4", 'video/mp4; codecs="avc1.4D400A, mp4a.40.2"', 3)
-# page: (name of the button, name of the new file, original)
+# page: (names of the buttons, name of the new file, original)
 FILMS = {
-    "/post": ("180p", "Sunset at the sea.mp4", WEB),
-    "/reel": ("180p", "Surfing before breakfast.mp4", WEB),
-    "/stream": ("180p", "The harbour at night.mp4", WEB),
-    "/film": ("180p", "A walk along the cliffs.mp4", WEB),
-    "/lesson": ("Save", "Reading the wind.mp4", H264),
-    "/clip": ("Save", "How to tie a bowline.mp4", WEB),
+    "/post": (["180p", "Sound"], "Sunset at the sea.mp4", WEB),
+    "/reel": (["180p", "Sound"], "Surfing before breakfast.mp4", WEB),
+    "/stream": (["180p", "Sound"], "The harbour at night.mp4", WEB),
+    "/film": (["180p", "Sound"], "A walk along the cliffs.mp4", WEB),
+    "/lesson": (["Save", "Sound"], "Reading the wind.mp4", H264),
+    "/clip": (["Save", "Sound"], "How to tie a bowline.mp4", WEB),
 }
+# For the last button of each page
+SOUNDS = {"/reel": (["180p", "Sound"], "Surfing before breakfast.m4a"), "/radio": (["Save"], "News from the lighthouse.m4a")}
 HALF_A_TONE = 13  # Hz, for the tone of 440 Hz in all samples
 
 
@@ -700,14 +707,14 @@ def missing_parts(film, expected):
 
 def save_film(m, site, path):
     """(problems, short description)."""
-    label, name, (original, kind, seconds) = FILMS[path]
-    found = m.chrome_js(script(SAVE), [site.address + path, label])
+    names, name, (original, kind, seconds) = FILMS[path]
+    found = m.chrome_js(script(SAVE), [site.address + path, names])
     card = found["cards"][0] if len(found["cards"]) == 1 else None
     if not card or found["badge"] != "1" or found["toolbar"] != "nav-bar":
         return [f"the button counts {found['badge']}, and the panel shows {found['cards']}"], ""
     if not found.get("path"):
         return [f"nothing was saved: {found.get('state')} {found.get('error')}; the panel shows {card}"], ""
-    problems = [] if card["isFirst"] else [f"{label} is not the first choice: {card['choices']}"]
+    problems = []
     if os.path.basename(found["path"]) != name or card["title"] != name.rpartition(".")[0]:
         problems.append(f"{card['title']!r} was saved as {os.path.basename(found['path'])!r}")
     with open(found["path"], "rb") as f:
@@ -756,19 +763,22 @@ def media_grabber(m, shoot, folder):
 
 
 def only_sound(m, site, folder):
-    """The sound of a film that has it in a file of its own."""
-    found = m.chrome_js(script(SAVE), [site.address + "/reel", "Sound"])
-    if not found.get("path"):
-        return [f"only the sound: {found}"], ""
-    name = os.path.basename(found["path"])
-    with open(found["path"], "rb") as f:
-        problems = missing_parts(f.read(), parts_of_sound())
-    if name != "Surfing before breakfast.m4a":
-        problems.append(f"it is called {name}")
-    result = compare(m, site, "web-sound.mp4", name, 'audio/mp4; codecs="opus"', SECONDS)
-    if not result.get("cannotPlay"):
-        problems += differences(result)
-    return [f"only the sound: {problem}" for problem in problems], f"only the sound: {name}"
+    """The sound of a film that has it in a file of its own, and a stream that has nothing else."""
+    problems = []
+    for path, (names, name) in SOUNDS.items():
+        found = m.chrome_js(script(SAVE), [site.address + path, names, names[-1]])
+        if not found.get("path"):
+            problems.append(f"only the sound of {path}: {found}")
+            continue
+        with open(found["path"], "rb") as f:
+            wrong = missing_parts(f.read(), parts_of_sound())
+        if os.path.basename(found["path"]) != name:
+            wrong.append(f"it is called {os.path.basename(found['path'])}")
+        result = compare(m, site, "web-sound.mp4", os.path.basename(found["path"]), 'audio/mp4; codecs="opus"', SECONDS)
+        if not result.get("cannotPlay"):
+            wrong += differences(result)
+        problems += [f"only the sound of {path}: {problem}" for problem in wrong]
+    return problems, "only the sound: " + ", ".join(name for _, name in SOUNDS.values())
 
 
 def sound_and_image(m, site, folder):
@@ -776,7 +786,7 @@ def sound_and_image(m, site, folder):
     found, problems = m.chrome_js(script(SAVE_IMAGE), [site.address + "/song"]), []
     if found.get("choices") != ["1080p", "720p", "Sound"] or found.get("languages") != ["Usual language", "English", "French (Canada)"]:
         problems.append(f"the qualities and languages are {found.get('choices')} and {found.get('languages')}")
-    song = m.chrome_js(script(SAVE), [site.address + "/song", "Save"])
+    song = m.chrome_js(script(SAVE), [site.address + "/song", ["Save"]])
     for what, path, name in (("image", found["path"], "gull.png"), ("sound", song.get("path"), "gulls.wav")):
         content = None
         if path:

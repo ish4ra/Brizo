@@ -31,6 +31,16 @@ export class MediaError extends Error {
   }
 }
 
+/**
+ * For what goes wrong on websites and is no news to anybody. Mistakes in this
+ * code still go to the console, where people and tests can find them.
+ */
+export function ignore(error) {
+  if (error instanceof ReferenceError || error instanceof TypeError) {
+    console.error(error);
+  }
+}
+
 export const attempt = (read, fallback) => {
   try {
     return read();

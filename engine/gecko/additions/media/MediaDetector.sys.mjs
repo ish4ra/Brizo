@@ -14,12 +14,13 @@
 import { readFileInfo } from "./FileInfo.sys.mjs";
 import { itemsOf } from "./Items.sys.mjs";
 import { loadData, loadText } from "./MediaLoader.sys.mjs";
-import { attempt, copyStart, copyText } from "./MediaShared.sys.mjs";
+import { attempt, copyStart, copyText, ignore } from "./MediaShared.sys.mjs";
 import { findManifests } from "./PageData.sys.mjs";
 import { hlsPieces } from "./Pieces.sys.mjs";
 import {
   PageStreams,
   VAGUE_TYPES,
+  address,
   classify,
   isManifest,
   kindOfText,
@@ -194,12 +195,12 @@ function notePage(window) {
 function titleOfFrame(frame) {
   const { documentURI, documentTitle } = frame;
   const known = descriptions.get(frame);
-  const address = documentURI?.spec ?? "";
+  const page = documentURI?.spec ?? "";
   return titleOfPage({
-    address,
+    address: page,
     host: hostOf(frame),
     title: documentTitle ?? "",
-    ...(known?.page == address && known),
+    ...(known?.page == page && known),
   });
 }
 
@@ -329,7 +330,7 @@ export const MediaDetector = {
         .filter(stream => stream.source && condition(stream))
         .sort((a, b) => b.seen - a.seen)
         .slice(0, MAX_REQUESTS);
-    const files = latest(
+    const unread = latest(
       ({ kind, info, size, wasRead }) =>
         ["video", "audio"].includes(kind) &&
         !wasRead &&
@@ -341,7 +342,7 @@ export const MediaDetector = {
         kind == "hls" && manifest && !tracks.length && info === undefined
     );
     await Promise.all([
-      ...files.map(stream => this._readHead(tab, window, stream)),
+      ...unread.map(stream => this._readHead(tab, window, stream)),
       ...manifests.map(stream => this._readManifest(tab, window, stream)),
       ...playlists.map(stream => this._readPiece(tab, stream)),
       // Only websites that keep pictures and sound apart need more.
@@ -359,8 +360,9 @@ export const MediaDetector = {
       const answer = await loadData(url, source, { range: HEAD });
       start = new Uint8Array(answer.data);
       ({ total } = answer);
-    } catch {
+    } catch (error) {
       // The server doesn't want that. The file can be saved all the same.
+      ignore(error);
     }
     this._add(tab, window, {
       url,
@@ -384,8 +386,9 @@ export const MediaDetector = {
         stream.info = readPieceInfo(new Uint8Array(data));
         this._onChange?.(tab);
       }
-    } catch {
+    } catch (error) {
       // It stays unknown until somebody saves it.
+      ignore(error);
     }
   },
 
@@ -414,8 +417,9 @@ export const MediaDetector = {
     try {
       const text = await loadText(url, source);
       this._add(tab, window, { url, contentType: mimeType, text });
-    } catch {
+    } catch (error) {
       // The download will say what is wrong.
+      ignore(error);
     }
   },
 

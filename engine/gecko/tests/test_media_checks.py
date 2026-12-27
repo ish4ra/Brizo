@@ -62,11 +62,15 @@ class Browser:
     def encrypt(self, _key, _first, pieces):
         return pieces
 
-    def save(self, address, wanted):
+    def save(self, address, names, wanted=None):
         page = urllib.parse.urlparse(address).path
-        name, content = {("/reel", "Sound"): ("Surfing before breakfast.m4a", sound_file()), ("/song", "Save"): ("gulls.wav", checks.silence())}.get(
-            (page, wanted)) or (checks.FILMS[page][1], h264_film() if page == "/lesson" else sample("web.mp4"))
-        card = {"title": name.rpartition(".")[0], "details": "", "choices": [wanted], "isFirst": True, "languages": []}
+        if wanted:
+            name, content = checks.SOUNDS[page][1], sound_file()
+        elif page == "/song":
+            name, content = "gulls.wav", checks.silence()
+        else:
+            name, content = checks.FILMS[page][1], h264_film() if page == "/lesson" else sample("web.mp4")
+        card = {"title": name.rpartition(".")[0], "details": "", "choices": names, "languages": []}
         return {"badge": "1", "toolbar": "nav-bar", "cards": [card], "count": 1, "state": "", "error": None,
                 "path": os.path.join(self.folder, name), "content": content}
 
@@ -123,10 +127,8 @@ class Decisions(unittest.TestCase):
             with self.subTest(change):
                 [problem] = self.problems_with({("SAVE", "/stream"): change})
                 self.assertTrue(problem.startswith("/stream: "), problem)
-        for name, value in (("isFirst", False), ("title", "master")):
-            def wrong(answer, name=name, value=value):
-                return {**answer, "cards": [{**answer["cards"][0], name: value}]}
-            self.assertEqual(len(self.problems_with({("SAVE", "/film"): wrong})), 1, name)
+        other_title = lambda answer: {**answer, "cards": [{**answer["cards"][0], "title": "master"}]}  # noqa: E731
+        self.assertEqual(len(self.problems_with({("SAVE", "/film"): other_title})), 1)
         twice = lambda answer: {**answer, "cards": answer["cards"] * 2}  # noqa: E731
         self.assertEqual(len(self.problems_with({("SAVE", "/reel"): twice})), 1)
         self.assertIn("media-reel", self.pictures)
@@ -136,20 +138,24 @@ class Decisions(unittest.TestCase):
         half = h264_film()[:len(h264_film()) // 2]
         self.assertEqual(len(self.problems_with({("SAVE", "/lesson"): {"content": half}})), 2, "pictures and sound")
         half = sound_file()[:len(sound_file()) // 2]
-        self.assertEqual(self.problems_with({("SAVE", "/reel"): {"content": half}}), ["only the sound: 2 of 5 parts of the sound have arrived"])
+        for page in checks.SOUNDS:
+            self.assertEqual(self.problems_with({("SAVE", page): {"content": half}}),
+                             [f"only the sound of {page}: 2 of 5 parts of the sound have arrived"])
+        for change in ({"path": None}, lambda answer: {**answer, "path": answer["path"].replace(".m4a", ".mp4")}):
+            self.assertEqual(len(self.problems_with({("SAVE", "/radio"): change})), 1, "a radio has no pictures")
         for page, name in (("/song", "gulls.wav"), ("/slow", None)):
             script = "SAVE" if name else "STOP_AND_GO"
             self.assertEqual(len(self.problems_with({(script, page): {"content": b"another file"}})), 1, page)
         self.assertEqual(len(self.problems(save_image={"content": b"another file"})), 1)
 
     def test_how_the_new_films_play(self):
-        """COMPARE is asked about five films and one sound."""
-        self.assertEqual(len(self.problems(compare={"error": "The media could not be loaded"})), 6)
-        self.assertEqual(len(self.problems(compare={"difference": 11.0})), 6)
+        count = len(checks.FILMS) - 1 + len(checks.SOUNDS)  # /post is the file of the website, byte for byte.
+        self.assertEqual(len(self.problems(compare={"error": "The media could not be loaded"})), count)
+        self.assertEqual(len(self.problems(compare={"difference": 11.0})), count)
         for name, value in (("width", 640), ("height", 90), ("shots", 3), ("duration", 3.2), ("seconds", 5.0), ("hertz", 0), ("hertz", 415)):
             def wrong(answer, name=name, value=value):
                 return {**answer, "saved": {**answer["saved"], name: value}}
-            self.assertEqual(len(self.problems(compare=wrong)), 6, name)
+            self.assertEqual(len(self.problems(compare=wrong)), count, name)
         # Decoders and containers may differ a little.
         almost = lambda answer: {**answer, "difference": 1.2, "saved": {**answer["saved"], "duration": 4.02, "hertz": 441}}  # noqa: E731
         self.assertEqual(self.problems(compare=almost), [])
@@ -177,11 +183,11 @@ class Decisions(unittest.TestCase):
 
     def test_requests_without_the_session(self):
         class Forgetful(Browser):
-            def save(self, address, wanted):
+            def save(self, address, *names):
                 with contextlib.suppress(urllib.error.HTTPError) as _, contextlib.closing(
                         urllib.request.urlopen(urllib.parse.urljoin(address, "/media/film.mpd"), timeout=10)):
                     pass
-                return super().save(address, wanted)
+                return super().save(address, *names)
         [problem] = checks.media_grabber(Forgetful({}), print, self.folder)[0]
         self.assertEqual(problem, "asked without the session or the page: /media/film.mpd")
 

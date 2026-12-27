@@ -9,7 +9,7 @@
  */
 
 import { divide } from "./Items.sys.mjs";
-import { MediaError } from "./MediaShared.sys.mjs";
+import { MediaError, ignore } from "./MediaShared.sys.mjs";
 
 const lazy = {};
 
@@ -424,8 +424,8 @@ class Panel {
     try {
       const actor = frame.getActor("MediaPage");
       answer = await actor.draw({ ...what, ...wanted });
-    } catch {
-      // The page is gone.
+    } catch (error) {
+      ignore(error); // The page is gone.
     }
     const size = wanted.width * wanted.height * 4;
     if (answer?.pixels?.length !== size) {

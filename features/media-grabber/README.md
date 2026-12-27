@@ -168,6 +168,7 @@ ones difficult:
 | A post | One file, which the server only gives to a browser that has signed in and comes from the page |
 | A reel, as on Facebook, Instagram and Reddit | Pictures and sound in two files on another host, loaded in parts |
 | Three streams | HLS and DASH with several qualities, and HLS with AES-128 |
+| A radio | HLS with only sound: the playlist doesn't say so, but its first piece does |
 | A clip, as on YouTube | A player with a protocol that nobody else can read |
 | A song | Two languages, qualities for old and new players, and "only the sound" |
 | Four pages with DRM | FairPlay, Widevine, a protected file, and a player that asks for keys: nothing may be offered or saved |
