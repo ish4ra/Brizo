@@ -6,7 +6,8 @@
 lock_checks.py uses the lock from inside the browser. But the browser can't tell which of its windows are on the
 screen: for a hidden one, it says the same as for any other. So this asks the system:
   * While the browser is locked, the lock window is the only one, also after somebody has tried to bring the others
-    to the front. With the right PIN, all of them are back in their places.
+    to the front. With the right PIN, all of them are back in their places, minimized, large or in full screen as
+    before, and the same one is in front.
   * After a start with a PIN, no other window appears, not even for a moment. Closing the lock window ends the browser.
 
 --composed: the browser comes from compose.sh. The check needs a screen. On Linux, Xvfb is enough, with a window
@@ -30,38 +31,38 @@ START = 90  # seconds that the first window may take
 LOCKED_START = 6  # seconds in which other windows would have appeared
 
 TOOLS = """
-  // A minimized window has no place on the screen.
-  const placeOf = win => [["", "maximized", "minimized", "normal", "full screen"][win.windowState], ...(
-    win.windowState == win.STATE_MINIMIZED ? [] : [win.screenX, win.screenY, win.outerWidth, win.outerHeight])].join(" ");
-  const places = () => windowsOf("navigator:browser").map(placeOf).sort();
+  // Every window with its place, and which one is in front. A minimized window has no place on the screen.
+  const describe = win => [`${win.gBrowser.contentTitle}:`, ["", "maximized", "minimized", "normal", "full screen"][win.windowState],
+    ...(win.windowState == win.STATE_MINIMIZED ? [] : [win.screenX, win.screenY, win.outerWidth, win.outerHeight]),
+    ...(win == Services.focus.activeWindow ? ["in front"] : [])].join(" ");
+  const state = () => windowsOf("navigator:browser").map(describe).sort();
 """
 
-# A normal window, a minimized one and a large one, all with something that nobody should see
+# A normal window, a minimized one, a large one, and one in full screen, all with something that nobody should see
 OPEN = """
   const [pin] = arguments;
   await ProfileLock.set(pin);
   window.moveTo(120, 90);
   window.resizeTo(900, 600);
-  const open = async address => {
+  const open = async (address, change) => {
     const win = OpenBrowserWindow();
     await until(() => win.gBrowserInit?.delayedStartupFinished);
     win.gBrowser.selectedTab = win.gBrowser.addTrustedTab(address);
     win.moveTo(220, 160);
     win.resizeTo(760, 520);
     await sleep(700);
-    return win;
+    change(win);
+    await sleep(1500);
   };
-  const second = await open("about:mozilla");
-  second.minimize();
-  const third = await open("about:robots");
-  if (AppConstants.platform == "macosx") {
-    third.fullScreen = true; // in a space of its own
-  } else {
-    third.maximize();
-  }
-  await sleep(2500);
-  return places();
+  await open("about:mozilla", win => win.minimize());
+  await open("about:buildconfig", win => win.maximize());
+  await open("about:robots", win => (win.fullScreen = true)); // on macOS, in a space of its own
+  await sleep(1000);
+  return state();
 """
+
+# The normal window comes to the front, and on macOS its space as well.
+CHANGE_FRONT = "window.focus(); await sleep(2500); return state();"
 
 LOCK = "await ProfileLock.lock(); await sleep(1500); return ProfileLock.isLocked;"
 
@@ -79,8 +80,8 @@ BRING_BACK = """
 UNLOCK = """
   const isRight = await ProfileLock.unlock(arguments[0]);
   await until(() => !lockWindow());
-  await sleep(AppConstants.platform == "macosx" ? 3000 : 1500);
-  return isRight && places();
+  await sleep(AppConstants.platform == "macosx" ? 4000 : 1500);
+  return isRight && state();
 """
 
 
@@ -176,26 +177,29 @@ class Screen:
             m.cmd("WebDriver:NewSession", {"capabilities": {}})
             m.cmd("Marionette:SetContext", {"value": "chrome"})
             m.allow(60)
-            before = m.chrome_js(script(OPEN), [lock_checks.PIN])
-            seen = visible(browser.pid)
-            print(f"three windows: {seen}, {before}", flush=True)
-            if not seen:
-                self.problems.append("this check can't see the windows of the browser")
-            self.picture("lock-1-open")
-            m.chrome_js(script(LOCK))
-            self.picture("lock-2-locked")
-            self.expect_one("locked", visible(browser.pid))
-            m.chrome_js(script(BRING_BACK))
-            self.picture("lock-3-brought-back")
-            self.expect_one("after focus() and restore()", visible(browser.pid))
-            after = m.chrome_js(script(UNLOCK), [lock_checks.PIN])
-            print(f"unlocked: {visible(browser.pid)}, {after}", flush=True)
-            self.picture("lock-4-unlocked")
-            if after != before:
-                self.problems.append(f"the windows are not as before: {after}, not {before}")
+            for name, change in (("full-screen", OPEN), ("window", CHANGE_FRONT)):  # what is in front
+                self.lock(m, browser, name, m.chrome_js(script(change), [lock_checks.PIN]))
             m.quit("eAttemptQuit")
         finally:
             browser.stop(wait=30)
+
+    def lock(self, m, browser, name, before):
+        seen = visible(browser.pid)
+        print(f"{name}: {seen}, {before}", flush=True)
+        if not seen:
+            self.problems.append("this check can't see the windows of the browser")
+        self.picture(f"lock-{name}-1-before")
+        m.chrome_js(script(LOCK))
+        self.picture(f"lock-{name}-2-locked")
+        self.expect_one("locked", visible(browser.pid))
+        m.chrome_js(script(BRING_BACK))
+        self.picture(f"lock-{name}-3-brought-back")
+        self.expect_one("after focus() and restore()", visible(browser.pid))
+        after = m.chrome_js(script(UNLOCK), [lock_checks.PIN])
+        print(f"unlocked: {visible(browser.pid)}, {after}", flush=True)
+        self.picture(f"lock-{name}-4-unlocked")
+        if after != before:
+            self.problems.append(f"the windows are not as before: {after}, not {before}")
 
     def locked_start(self):
         browser = self.start("lock-start")
@@ -208,7 +212,7 @@ class Screen:
                     states.append(windows)
                     first = first or time.time()
                 time.sleep(0.05)
-            self.picture("lock-5-start")
+            self.picture("lock-start")
             print(f"a start with a PIN: {states}", flush=True)
             if not states:
                 self.problems.append("a start with a PIN shows no window")

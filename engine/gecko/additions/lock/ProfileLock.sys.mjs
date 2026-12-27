@@ -234,10 +234,11 @@ class ProfileLockService {
       win
         ? win.document.documentElement.getAttribute(name)
         : Services.xulStore.getValue(BROWSER_WINDOW, "main-window", name);
-    return {
-      attributes: PLACE.map(name => [name, valueOf(name)]),
-      point: win && [win.screenX, win.screenY],
-    };
+    const attributes = new Map(PLACE.map(name => [name, valueOf(name)]));
+    if (attributes.get("sizemode") == "fullscreen") {
+      attributes.set("sizemode", "maximized"); // with a button to close it
+    }
+    return { attributes, point: win && [win.screenX, win.screenY] };
   }
 
   /** Opens the lock window, or brings it to the front. */

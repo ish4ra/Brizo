@@ -187,15 +187,18 @@ class OnTheScreen(unittest.TestCase):
         self.out = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.out)
 
-    def run_check(self, session=None, start=None, code=0, places=("normal", "normal")):
-        """`session`: what the system says while it is open, locked, brought back and unlocked. `start`: one state after
-        the other of the screen."""
+    OPEN, LOCKED = [(1, "a"), (2, "b")], [(3, "lock")]
+    RIGHT = [OPEN, LOCKED, LOCKED, OPEN]  # what the system says while it is open, locked, brought back and unlocked
+
+    def run_check(self, session=(*RIGHT, *RIGHT), start=None, code=0, after=("places", "places")):
+        """`session`: for a window in full screen in front, and for another one. `after`: what the browser says about its
+        windows after each of them. `start`: one state after the other of the screen."""
         browser = unittest.mock.Mock(pid=1)
         ended = {"it": False}
         browser.ended.side_effect = lambda: ended["it"]
         browser.process.poll.side_effect = lambda: code if ended["it"] else None
-        seen = iter(session or [[(1, "a"), (2, "b")], [(3, "lock")], [(3, "lock")], [(1, "a"), (2, "b")]])
-        states = iter(start or [[], [(3, "lock")]])
+        seen, after = iter(session), iter(after)
+        states = iter(start or [[], self.LOCKED])
         last = {"windows": []}
 
         def visible(_pid):
@@ -204,8 +207,9 @@ class OnTheScreen(unittest.TestCase):
                 return last["windows"]
             return next(seen)
         m = unittest.mock.Mock()
-        answers = {screen.script(screen.OPEN): [places[0]], screen.script(screen.UNLOCK): [places[1]]}
-        m.chrome_js.side_effect = lambda script, args=(): answers.get(script)
+        answers = {screen.OPEN: lambda: "places", screen.CHANGE_FRONT: lambda: "places", screen.UNLOCK: lambda: next(after)}
+        answers = {screen.script(body): answer for body, answer in answers.items()}
+        m.chrome_js.side_effect = lambda script, args=(): answers.get(script, lambda: None)()
         close = unittest.mock.Mock(side_effect=lambda *_: ended.update(it=True))
         with unittest.mock.patch.multiple(screen, visible=visible, close=close, START=1, LOCKED_START=0.2), \
                 unittest.mock.patch.multiple(screen.smoke_test, Browser=lambda *_, **__: browser, Marionette=lambda _: m,
@@ -219,10 +223,12 @@ class OnTheScreen(unittest.TestCase):
 
     def test_other_windows(self):
         two = [(1, "a"), (3, "lock")]
-        for change in ({"session": [two, two, [(3, "lock")], two]}, {"session": [two, [(3, "lock")], two, two]},
-                       {"session": [two, [], [(3, "lock")], two]}, {"session": [[], [(3, "lock")], [(3, "lock")], []]},
-                       {"start": [[(1, "a")], [(3, "lock")]]}, {"start": [[(3, "lock")], two]}, {"start": [[]]},
-                       {"places": ("normal", "minimized")}, {"code": 1}):
+        wrong = [[two, two, self.LOCKED, two], [two, self.LOCKED, two, two], [two, [], self.LOCKED, two],
+                 [[], self.LOCKED, self.LOCKED, []]]
+        for change in (*({"session": [*session, *self.RIGHT]} for session in wrong),
+                       *({"session": [*self.RIGHT, *session]} for session in wrong),
+                       {"start": [[(1, "a")], self.LOCKED]}, {"start": [self.LOCKED, two]}, {"start": [[]]},
+                       {"after": ("others", "places")}, {"after": ("places", "others")}, {"code": 1}):
             result, errors, _ = self.run_check(**change)
             self.assertEqual((result, len(errors)), (1, 1), (change, errors))
 
