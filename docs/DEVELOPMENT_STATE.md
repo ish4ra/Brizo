@@ -19,16 +19,17 @@ the signing key; owner authorship with no AI co-author trailer (CLAUDE.md §5a).
 
 | Part | Content | Status |
 | --- | --- | --- |
-| 1 | Media Grabber: one click and nothing to install. The browser itself loads streams and puts picture and sound together, for signed-in pages as well. Never anything with DRM | **Works**, tried with about 40 real websites on GitHub's machines (`.github/try-sites/`, temporary). Open: the check in `feature_checks.py`, documents. **YouTube can't be tried from GitHub or from here**: it asks these machines to sign in |
-| 2 | Support Brizo: a new design, and "Star Brizo on GitHub" | **Done** |
-| 3 | A PIN for a profile, off by default | **Works on Linux** (`additions/lock/`, `additions/content/lock/`): lock window, start, menus, shortcut, Settings, idle lock, and a copied, backed up or refreshed profile keeps the PIN. Open: a look at macOS and Windows, the check in `feature_checks.py`, `docs/PIN_LOCK.md` |
-| 4 | Documents, all checks, screenshots, PR, report. Remove `.github/workflows/try-sites.yml` and `.github/try-sites/` before the PR. Then stop | Open |
+| 1 | Media Grabber: one click and nothing to install. The browser itself loads streams and puts picture and sound together, for signed-in pages as well. Never anything with DRM | **Done** (D-034), and tried with real websites on GitHub's Linux, macOS and Windows machines ([test matrix](../features/media-grabber/README.md#test-matrix)). **YouTube can't be tried from GitHub or from here**: it asks these machines to sign in. So it is the first point of the owner's checklist |
+| 2 | Support Brizo: a new design, and "Star Brizo on GitHub" | **Done** (D-036) |
+| 3 | A PIN for a profile, off by default | **Done** (D-035, [PIN_LOCK.md](PIN_LOCK.md)). `lock_screen_check.py` found a fault on a real Mac, with windows in full screen. It is repaired, and `.github/workflows/try-lock.yml` (temporary) looks at it |
+| 4 | Documents, all checks, screenshots, PR, report. Remove `.github/workflows/try-sites.yml`, `.github/workflows/try-lock.yml`, `.github/try-sites/` and `.github/try-lock/` before the PR. Then stop | In progress |
 
 ### Verification levels
 **CI-verified** = automated checks passed on a GitHub-hosted runner.
-**Physical-device tests so far: 3, partial, all on the owner's M1 Mac.** 2026-12-23: a test build. 2026-12-25:
+**Physical-device tests so far: 4, partial, all on the owner's M1 Mac.** 2026-12-23: a test build. 2026-12-25:
 `0.1.0-beta.1` from the Releases page; it installs and runs, and the owner likes the dark ocean-blue look. 2026-12-26:
-the update inside the browser to `0.1.0-beta.2`, with the two faults of Task 006. The rest of the [checklist](OWNER_TEST_CHECKLIST.md) is open. Windows PC: not tested. No platform is supported.
+the update inside the browser to `0.1.0-beta.2`, with the two faults of Task 006. 2026-12-27: its Media Grabber did not work
+properly and asked for other programs, and Support Brizo looked ugly. The rest of the [checklist](OWNER_TEST_CHECKLIST.md) is open. Windows PC: not tested. No platform is supported.
 
 ### Repository
 | Item | State |

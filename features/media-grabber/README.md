@@ -1,15 +1,93 @@
 # Media Grabber
 
-The core of Phase 6, "Download Anything". It recognises videos, sounds, images and archives among the
-network responses of a tab, refuses everything with DRM, and saves the rest with
-[aria2](https://github.com/aria2/aria2), [FFmpeg](https://ffmpeg.org/) and
-[yt-dlp](https://github.com/yt-dlp/yt-dlp). It needs Python 3.12 or newer and no Python packages.
+Phase 6 of Brizo, "Download Anything": one click saves a video, a sound or an image from the page in the current tab.
+There is nothing to install, and nobody needs a second program. Everything with DRM is refused.
 
-**Status: part of the browser from `0.1.0-beta.2` on** ([how](#in-the-browser)). Tried with real programs and real streams
-on GitHub's Linux, macOS and Windows computers ([test matrix](#test-matrix)). No person has used it on a Mac or on Windows
-yet.
+**Status: in the browser from `0.1.0-beta.2` on, without other programs from `0.1.0-beta.3` on**
+([D-034](../../docs/DECISIONS.md)). Tried with real websites on GitHub's Linux, macOS and Windows computers
+([test matrix](#test-matrix)). The new version has not been used by a person yet, and YouTube could not be tried.
 
-## Use
+- [How it works](#how-it-works) · [What counts as DRM](#what-counts-as-drm) · [Other rules](#other-rules) ·
+  [Not possible yet](#not-possible-yet)
+- [The program in this folder](#the-program-in-this-folder), which most people don't need
+- [Tests](#tests) · [Test matrix](#test-matrix)
+
+## How it works
+
+The browser does everything itself. Its part is in
+[`engine/gecko/additions/media/`](../../engine/gecko/additions/media), and
+[`content/media/`](../../engine/gecko/additions/content/media) has the parts that read and write files.
+
+| Step | Files | |
+| --- | --- | --- |
+| Button in the toolbar | `MediaGrabber` | The number of videos, sounds and files that the page shows. Images, protected media, and videos that a page has only loaded in advance don't count |
+| Notice media | `MediaDetector`, `MediaPageChild`, `PageData`, `FileInfo` | Looks at the responses that a page gets anyway, at what plays, and at the manifests that Facebook and Instagram write into their pages. The beginning of a file says whether it has pictures, sound or both |
+| The rules | `Streams`, `Manifests`, `Drm`, `MediaKeysChild` | What is media, and what is protected. The browser itself says when a page uses DRM |
+| The list | `Items`, `Titles` | Turns the many files of a video into one entry with a choice of qualities, and finds a name for it. A video that people hear is never saved without its sound |
+| The panel | `MediaPanel` | What plays now comes first. A button for each quality and one for the sound, and the progress with pause and cancel |
+| Load | `MediaDownloads`, `StreamJob`, `Pieces`, `MediaLoader` | Every file is an ordinary download of the browser. Six pieces at a time, asked for like the page did: with its cookies, its referrer and its container |
+| Players with a protocol of their own | `PlaybackJob`, `MediaPlaybackChild`, `Players` | A hidden browser opens the page once more, in the same session. The page's own player plays the video without sound, and Brizo keeps the pieces that it hands to the browser |
+| Put together | `MediaFile`, `content/media/` | A worker reads MPEG-TS, MP4, WebM, AAC, MP3 and Dolby Digital, and writes one ordinary MP4 file. Pictures and sound are copied, not encoded again |
+| yt-dlp | `MediaHost` | Starts [the program in this folder](#the-program-in-this-folder), if somebody has yt-dlp |
+
+## What counts as DRM
+
+DRM is never removed or worked around. What is protected is refused, and an unknown kind of encryption
+counts as protected.
+
+- **HLS:** every encryption, except `AES-128` with a key that anybody can load over http or https. That one
+  is part of HLS itself, and every player reads it without a DRM system. (To refuse it as well, change
+  `checkHlsKey` in `Drm.sys.mjs` and `check_hls_key` in `drm.py`.)
+- **DASH:** every sign of encryption anywhere in the manifest.
+- **Files:** every file is searched for encrypted tracks while it is saved. If there is one, everything that
+  was loaded is deleted.
+- **The page:** if the browser reports that a page uses DRM, nothing that plays in this tab can be saved, and
+  yt-dlp isn't asked. That lasts until the tab shows another page. The hidden browser stops for the same reason.
+- A stream can only be saved after all its manifests were checked. The download uses exactly the content that
+  was checked.
+
+## Other rules
+
+- **No request can do more than the page itself.** The addresses come from the page, so it also counts as the one who
+  asks. A secret that a script of the page has added, such as a token, only goes to the server that got it from the page.
+- No other program gets cookies or files. Only yt-dlp gets something: the address of the page, if somebody has it and asks it.
+- The browser only looks at what pages load anyway. There is one exception: when somebody opens the panel, it asks for the
+  beginning of files whose size or quality is not known yet.
+- The list lives in the memory, as long as the page. Nothing is written down, and nothing leaves the computer.
+- Names of files are cleaned. The ending comes from the kind of the file, so a video can't arrive as a program.
+  Existing files are never replaced.
+- A small manifest can stand for millions of long addresses. Everything that a website can send has a limit.
+- Unfinished files are removed when the browser closes, paused ones as well.
+
+## Not possible yet
+
+- Live streams, DASH manifests with several periods, and HLS playlists with variables
+- Subtitles
+- Converting to another format. "Sound" gives an `.m4a` file with the sound as the website sent it. If that is Opus, it
+  plays in browsers, but not in every music program
+- Players with a protocol of their own: at most 1080p, and the page has to be able to play the video
+- Going on with a download after the browser was closed
+
+## The program in this folder
+
+These Python files were the first version of the Media Grabber (`0.1.0-beta.2`, D-029). Now they have two uses:
+
+- **For people who have [yt-dlp](https://github.com/yt-dlp/yt-dlp).** If the browser finds yt-dlp, FFmpeg, and Python 3.12
+  or newer, the panel offers to look for the video of a page with yt-dlp, and **Settings › Media Grabber** mentions it.
+  Everybody else sees nothing of it. Brizo doesn't bring these programs along ([licences](../../THIRD_PARTY_NOTICES.md)),
+  and never gives them cookies: yt-dlp only sees what a visitor without an account sees.
+- **As the second version of the rules.** The tests put the same questions to Python and to the browser's JavaScript, and
+  both have to give the same answer.
+
+The files are packaged as `media-grabber/`, next to the browser's program. The browser looks for the programs in the
+`PATH` and where Homebrew, MacPorts, python.org, winget, Scoop and Chocolatey put them. On Windows, it also reads the
+current `PATH` from the registry. The program starts when it is needed, and ends after a minute without work.
+
+yt-dlp has to follow the websites, so it needs updates: `brew upgrade yt-dlp` or `winget upgrade yt-dlp.yt-dlp`. The
+packages of Linux distributions are often older. For YouTube, yt-dlp also needs a JavaScript runtime (winget's package
+brings one along).
+
+### Use without the browser
 
 `python3 features/media-grabber` waits for messages on its standard input, as Firefox sends them: JSON,
 with the length in front. It looks for the three programs in the folders of `PATH`, and saves to
@@ -46,7 +124,10 @@ An error has a sentence for the user and one of these codes: `protected`, `conte
 and send them with `detect_streams`), `unreadable`, `not_supported`, `bad_request`, `program_missing`,
 `not_possible`, `not_found`, `failed`, `internal`.
 
-## What it does
+### Its files
+
+It can also save streams, with [aria2](https://github.com/aria2/aria2) and [FFmpeg](https://ffmpeg.org/). The browser no
+longer uses that part.
 
 | Step | File | |
 | --- | --- | --- |
@@ -57,84 +138,80 @@ and send them with `detect_streams`), `unreadable`, `not_supported`, `bad_reques
 | Queue | [`queue.py`](queue.py) | Three downloads at a time: queued, downloading, merging, completed, and paused, failed or cancelled |
 | Run the programs | [`orchestrator.py`](orchestrator.py) | aria2 loads files, with several connections. FFmpeg puts the pieces, picture and sound together without changing them. yt-dlp handles pages whose video can't be recognised by its requests |
 
-## What counts as DRM
-
-DRM is never removed or worked around. What is protected is refused, and an unknown kind of encryption
-counts as protected.
-
-- **HLS:** every encryption, except `AES-128` with a key that anybody can load over http or https. That one
-  is part of HLS itself, and every player reads it without a DRM system. (To refuse it as well, change
-  `check_hls_key` in `drm.py`.)
-- **DASH:** every sign of encryption anywhere in the manifest.
-- **Files:** every file is searched for encrypted tracks before it is saved. If there is one, everything that
-  was loaded is deleted.
-- **The page:** if the browser reports that a page uses DRM, nothing that plays in this tab can be saved, and
-  yt-dlp isn't asked. That lasts until the tab shows another page.
-- A stream can only be saved after all its manifests were checked. The download uses exactly the content that
-  was checked.
-
-## Other rules
+### Its rules
 
 - Only `http` and `https`. A redirect to something else, or from `https` to `http`, ends the download.
 - There is never a shell. Nothing from a website gets into the arguments of aria2 and FFmpeg; yt-dlp gets the
   page's address and the chosen format and languages, which are checked before.
 - aria2 and yt-dlp check the servers' certificates. FFmpeg doesn't (version 6.1.1 loaded the pieces of a
   playlist from a server with a false certificate, even with `-tls_verify 1`). So FFmpeg only gets local files.
-- Names of files are cleaned. The ending comes from a fixed list, so a video can't arrive as a program.
-  Existing files are never replaced.
-- Cookies are never passed on. Files that need a signed-in user can't be saved.
-- A small manifest can stand for millions of long addresses. Everything that a website can send has a limit.
-- The programs end when the browser closes. Unfinished downloads are deleted, paused ones as well.
-
-## Not possible yet
-
-- Live streams, DASH manifests with several periods, and HLS playlists with variables
-- Subtitles of HLS and DASH streams. For pages, yt-dlp saves them
-- Converting to another format
-- Going on with a download after the browser was closed
 - With yt-dlp, the progress starts again for the sound, and other users of the computer can see the page's
-  address in the list of processes
-- If the program itself is killed, a hidden folder `.media-grabber-…` stays among the downloads
-
-## In the browser
-
-The browser's half is in [`engine/gecko/additions/media/`](../../engine/gecko/additions/media) (D-029).
-
-| Step | File | |
-| --- | --- | --- |
-| Button in the toolbar | `MediaGrabber.sys.mjs` | The number of videos, sounds and files of the tab. Images and protected media don't count |
-| Notice media | `MediaDetector.sys.mjs`, `MediaKeysChild.sys.mjs`, `MediaKeysParent.sys.mjs` | Looks at the responses that a page gets anyway, copies playlists (many servers compress them), and learns from the browser when a page uses DRM |
-| The rules | `Streams.sys.mjs`, `Manifests.sys.mjs`, `Drm.sys.mjs` | The same as in the three Python files, in JavaScript. Most computers have no Python |
-| Panel | `MediaPanel.sys.mjs` | Qualities, languages, downloads, and the notice that people may only save what they are allowed to |
-| Save | `MediaDownloads.sys.mjs` | Every file is an ordinary download of the browser. Single files come from the browser itself, and are checked for DRM when they have arrived |
-| Run this program | `MediaHost.sys.mjs` | Starts it when a stream or the video of a page is saved, and ends it after a minute without work |
-
-This folder's Python files are packaged as `media-grabber/`, next to the browser's program. The browser looks for
-Python, aria2, FFmpeg and yt-dlp in the `PATH` and where Homebrew, MacPorts, python.org, winget, Scoop and Chocolatey
-put them. On Windows, it also reads the current `PATH` from the registry. winget notes FFmpeg only there, and a
-running program doesn't learn of it. **Settings › Media Grabber** shows what the browser has found, and a command that
-installs the rest. It works without a restart of the browser. Without these programs, single files still work.
-
-yt-dlp has to follow the websites, so it needs updates: `brew upgrade yt-dlp` or `winget upgrade yt-dlp.yt-dlp`. The
-packages of Linux distributions are often older. For YouTube, yt-dlp also needs a JavaScript runtime (winget's package
-brings one along).
+  address in the list of processes.
+- If the program itself is killed, a hidden folder `.media-grabber-…` stays among the downloads.
 
 ## Tests
 
 ```bash
-python3 -B -m unittest discover -s features/media-grabber/tests
+python3 -B -m unittest discover -s features/media-grabber/tests    # the rules, in Python and in JavaScript
+python3 -B -m unittest discover -s engine/gecko/tests -p "test_media*.py"
 ```
 
-The tests run on every push. They need neither the network nor the three programs; stand-ins take their
-place. Their DRM samples, playlists and media files are made in memory. `test_browser_side.py` runs the other tests of
-the rules once more, and puts each of their questions to the browser's JavaScript as well (with Node.js). Both sides have
-to give the same answer.
+They run on every push, offline, in a few seconds. The second line tries the parts that need no browser with small films
+and pages like those of real websites.
 
-GitHub's browser check opens a small test page on Linux, macOS and Windows, for every pull request that changes the
-browser. The Media Grabber counts its media, offers the right qualities and languages, saves a sound, refuses a
-protected stream, and starts the Python program. That check does not install the other programs.
+[`media_checks.py`](../../engine/gecko/media_checks.py) is the test in the running browser, on Linux, macOS and Windows, for
+every pull request that changes the browser and for every build. It brings a small website that does what makes the large
+ones difficult:
+
+| Page | What makes it difficult |
+| --- | --- |
+| A post | One file, which the server only gives to a browser that has signed in and comes from the page |
+| A reel, as on Facebook, Instagram and Reddit | Pictures and sound in two files on another host, loaded in parts |
+| Three streams | HLS and DASH with several qualities, and HLS with AES-128 |
+| A clip, as on YouTube | A player with a protocol that nobody else can read |
+| A song | Two languages, qualities for old and new players, and "only the sound" |
+| Four pages with DRM | FairPlay, Widevine, a protected file, and a player that asks for keys: nothing may be offered or saved |
+
+A click on the first button in the panel has to be enough. The browser then plays every new film, and the check compares
+it with the original, picture by picture.
 
 ## Test matrix
+
+### Real websites, `0.1.0-beta.3`
+
+On 2026-12-27 a running Brizo, put together with [`compose.sh`](../../engine/gecko/compose.sh), opened real pages on GitHub's
+computers. Nobody was signed in. The test saved the video that was playing, in its best quality or, if it was long, in a
+smaller one, and then only its sound. FFmpeg decoded the first minute of every file without an error, and in every film,
+pictures and sound had about the same length. An empty field means: not tried there.
+
+| | Saved | Linux | Windows | macOS |
+| --- | --- | --- | --- | --- |
+| Facebook: reels and Watch | 720p with sound | ✅ | ✅ | ✅ |
+| Facebook: a video, embedded on another website | 720p with sound | ✅ | | |
+| Instagram: reels and posts | 640p and 720p with sound | ✅ | ✅ | ✅ |
+| TikTok: a video | 540p with sound | ✅ | ✅ | ✅ |
+| TikTok: the list of a profile, through the hidden browser | 540p and 720p with sound | ✅ | ✅ | |
+| Bluesky | 720p with sound | ✅ | ✅ | ✅ |
+| Reddit's video server | 360p with sound | ✅ | ✅ | ✅ |
+| X | 720p with sound | ✅ | ✅ | |
+| Vimeo: a video, embedded on another website | 360p with sound | ✅ | ✅ | |
+| Dailymotion | 288p with sound | ✅ | ✅ | |
+| VK, a clip on Twitch | 1080p with sound | ✅ | | |
+| Threads, Tumblr, Odysee, Streamable, Wikimedia Commons, TED, archive.org, CNN, Telegram, LinkedIn, 9GAG | 360p to 720p with sound | ✅ | | |
+| Imgur | 390p, a video without sound | ✅ | | |
+| SoundCloud, Bandcamp's player | sound | ✅ | | |
+| Coub | the video and its sound as two files, as the website has them | ✅ | | |
+
+- **YouTube could not be tried.** It asks these computers to sign in, "to confirm you're not a bot". The same goes for
+  bilibili, Rumble, Pinterest, Mixcloud, and the pages of Reddit and Vimeo. YouTube is the first point of the
+  [checklist for the owner](../../docs/OWNER_TEST_CHECKLIST.md).
+- **Not tried: pages that need an account.** The website of the checks has a page like that.
+- Some videos have no sound for visitors without an account. One reel on Facebook was like that. On Instagram, the page itself
+  says so.
+- A video on Vimeo with PlayReady was refused, as it should be.
+- Websites change. This list says what worked on that day.
+
+### `0.1.0-beta.2`, with the other programs
 
 On 2026-12-26 a running Brizo, put together with [`compose.sh`](../../engine/gecko/compose.sh), was tried on GitHub's
 computers. It started without the programs. Then the command from **Settings › Media Grabber** installed them, and
@@ -160,5 +237,3 @@ On Linux also 26 public test streams, each opened by a page of another website, 
 | Not offered, and the panel says why (4) | Shaka Player: Angel One with Widevine · Axinom: with PlayReady · a live stream · a manifest with several periods |
 | Not there any more (4) | Three addresses of Bitmovin, and the playlists of a live stream of Akamai |
 | Blocked by Brizo's strict tracking protection, so the page can't play it either (1) | JW Player: Oceans |
-
-**Not tried yet:** large video websites such as YouTube, and subtitles.

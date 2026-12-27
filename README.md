@@ -78,7 +78,7 @@ Read the full [project vision](docs/PROJECT_VISION.md).
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="assets/readme/static/pillars-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/static/pillars-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/pillars-dark.svg">
-  <img alt="Four capabilities. Private from the first start: uBlock Origin and strict tracking protection are on, telemetry is off. Integrated Media Grabber, new in Beta 2. Two extension worlds: Firefox add-ons natively and a bridge for Chrome extensions, new in Beta 2. Lightweight by design: first steps." src="assets/readme/pillars-light.svg" width="100%">
+  <img alt="Four capabilities. Private from the first start: uBlock Origin and strict tracking protection are on, telemetry is off. Integrated Media Grabber, new in Beta 3: saves the videos and sounds of a page with one click. Two extension worlds: Firefox add-ons natively and a bridge for Chrome extensions. Lightweight by design: first steps." src="assets/readme/pillars-light.svg" width="100%">
 </picture>
 
 <details>
@@ -94,17 +94,31 @@ Read the full [project vision](docs/PROJECT_VISION.md).
 </details>
 
 <details>
-<summary><b>Integrated Media Grabber</b> (from <code>0.1.0-beta.2</code> on)</summary>
+<summary><b>Integrated Media Grabber</b> (without other programs from <code>0.1.0-beta.3</code> on)</summary>
 
-- A button in the toolbar counts the videos, sounds and files of the current tab. Its panel lists them and the images of
-  the page, offers qualities, languages and "sound only", and shows the downloads with pause and continue.
-- Ordinary files need nothing else. Streams (HLS and DASH) and the videos of some pages need free helper programs:
-  yt-dlp, FFmpeg, aria2 and Python. **Settings › Media Grabber** shows what is there, and one command that installs the
-  rest. Brizo doesn't bring them along ([licences](THIRD_PARTY_NOTICES.md)).
+- Play a video, click the button in the toolbar, choose a quality. **There is nothing to install.**
+- It saves single files and streams (HLS and DASH). Many websites, such as Facebook, Instagram and Reddit, keep pictures
+  and sound apart: Brizo puts both together in one ordinary MP4 file, without losing quality. "Sound" saves the sound
+  alone, and images have a list of their own.
+- **Your accounts stay in the browser.** Brizo loads a video the way the page did, so you can also save what you only see
+  when you are signed in. No other program gets your cookies.
 - **Protected media (DRM) is recognised and refused.** Brizo will never work around it. Save only what you are allowed
   to save.
 
+[What was tried](features/media-grabber/README.md#test-matrix) ·
 [What is not possible yet](features/media-grabber/README.md#not-possible-yet)
+</details>
+
+<details>
+<summary><b>A PIN for each profile</b> (from <code>0.1.0-beta.3</code> on)</summary>
+
+- If other people use your computer, a profile can ask for a PIN of 4 to 8 digits: when Brizo starts, after
+  Ctrl+Shift+L (Cmd+Shift+L on a Mac), and after some time without use.
+- Until then, only the lock window is on the screen. It is off until you set a PIN in **Settings › Privacy and security**.
+- It keeps people away from your tabs, not from the files of the computer. Those need a password for your account and an
+  encrypted disk.
+
+[How it works, and what to do if you forget the PIN](docs/PIN_LOCK.md)
 </details>
 
 <details>
@@ -169,7 +183,8 @@ not mean that anyone has used the build on a real computer.
 | Signed updates inside the browser | 🟡 Work on a real Mac ([D-026](docs/DECISIONS.md)). On macOS, `0.1.0-beta.2` offers itself again after every restart; `0.1.0-beta.3` repairs that ([D-032](docs/DECISIONS.md)). Not tried on a real Windows PC |
 | Dark and light ocean-blue themes | ✅ In the Beta ([D-025](docs/DECISIONS.md)) |
 | uBlock Origin and strict protection | ✅ In the Beta, CI-verified |
-| Media Grabber (Phase 6) | 🟡 Part of `0.1.0-beta.2` ([D-029](docs/DECISIONS.md)). Tried with [real streams](features/media-grabber/README.md#test-matrix) on GitHub's Linux, macOS and Windows. Not yet used by a person on a Mac or on Windows |
+| Media Grabber (Phase 6) | 🟡 `0.1.0-beta.2` needed other programs and did not work properly on the owner's Mac. `0.1.0-beta.3` does everything itself ([D-034](docs/DECISIONS.md)): tried with [more than 20 websites](features/media-grabber/README.md#test-matrix) on GitHub's computers, not yet with YouTube, and not yet by a person |
+| PIN lock for profiles | 🟡 New in `0.1.0-beta.3` ([D-035](docs/DECISIONS.md)). CI-verified, not yet used by a person |
 | Bridge for Chrome extensions (Phase 5) | 🟡 Part of `0.1.0-beta.2` ([D-030](docs/DECISIONS.md)). Eight real extensions ran after the conversion. Packages from the Chrome Web Store itself are not tried yet |
 | Licence | ✅ [MPL-2.0](LICENSE) |
 | Logo & name | 🟡 The sailboat is Brizo's permanent icon. Provenance & trademark **unresolved** |
@@ -247,8 +262,9 @@ can support its development:
 [![Ko-fi](assets/readme/support-kofi.svg)](https://ko-fi.com/ish4ra)
 [![GitHub Sponsors](assets/readme/support-github-sponsors.svg)](https://github.com/sponsors/ish4ra)
 
-The same three ways are in the browser, in **Settings › Support Brizo**. Testing a Beta and
-[reporting a problem](https://github.com/ish4ra/Brizo/issues) helps just as much.
+The same ways are in the browser, in **Settings › Support Brizo**. A star at the top of this page is free, and helps
+others to find the project. Testing a Beta and [reporting a problem](https://github.com/ish4ra/Brizo/issues) helps just
+as much.
 
 ## Contributing
 

@@ -72,24 +72,25 @@ Later building block to evaluate: Brave `adblock-rust` (MPL-2.0) as an optional 
 
 ## C. Integrated Media Grabber, "Download Anything" (Phase 6)
 
-The [Media Grabber](../features/media-grabber/) is a part of the browser from `0.1.0-beta.2` on ([D-029](DECISIONS.md)).
-It was tried on GitHub's Linux, macOS and Windows computers, with real programs, websites and public test streams
-([test matrix](../features/media-grabber/README.md#test-matrix)). Large video websites are not tried yet.
+The [Media Grabber](../features/media-grabber/) is a part of the browser from `0.1.0-beta.2` on. From `0.1.0-beta.3` on, it
+does everything itself, and nobody has to install anything ([D-034](DECISIONS.md)). It was tried on GitHub's Linux, macOS and
+Windows computers with real websites, among them Facebook, Instagram, TikTok and X
+([test matrix](../features/media-grabber/README.md#test-matrix)). YouTube could not be tried there.
 
 | ID | Requirement | Priority | Status | Notes |
 | --- | --- | --- | --- | --- |
-| MED-1 | Detect video / audio / image resources on a page | P1 | In the browser | From response types, addresses and contents |
-| MED-2 | Direct file download | P1 | In the browser | An ordinary download of the browser. Needs no other program |
-| MED-3 | HLS & DASH download for authorised, non-DRM media | P1 | In the browser | aria2 loads the pieces, FFmpeg joins them; both have to be installed. **DRM is refused**; [what counts as DRM](../features/media-grabber/README.md#what-counts-as-drm). Live streams: Planned |
-| MED-4 | Quality selection; audio-only extraction | P1 | In the browser | From the manifests, or with yt-dlp for pages |
+| MED-1 | Detect video / audio / image resources on a page | P1 | In the browser | From response types, addresses, contents, what plays, and the data that some websites write into their pages |
+| MED-2 | Direct file download | P1 | In the browser | An ordinary download of the browser, with the session of the page |
+| MED-3 | HLS & DASH download for authorised, non-DRM media | P1 | In the browser | The browser loads the pieces and puts them together. For players with a protocol of their own, a hidden browser plays the video and keeps its pieces. **DRM is refused**; [what counts as DRM](../features/media-grabber/README.md#what-counts-as-drm). Live streams: Planned |
+| MED-4 | Quality selection; audio-only extraction | P1 | In the browser | One entry for a video, with a button for every quality and one for the sound |
 | MED-5 | Bulk image download | P2 | Planned | The panel lists the images of a page. They are saved one by one |
 | MED-6 | Queue with pause / resume / retry | P1 | In the browser | Not across a restart of the browser |
-| MED-7 | Parallel segmented downloads where servers allow | P2 | In progress | For the pieces of streams, with aria2. Single files come through one connection of the browser |
-| MED-8 | Audio + video merge; optional local conversion | P2 | In progress | Merge: FFmpeg. Conversion: Planned |
+| MED-7 | Parallel segmented downloads where servers allow | P2 | In the browser | Six pieces at a time, for streams and for files that are put together. A single file that needs no work comes through one connection |
+| MED-8 | Audio + video merge; optional local conversion | P2 | In progress | Merge: in the browser, without encoding again. Conversion to other formats: Planned |
 
 Hard rule: **no DRM circumvention, no bypassing access controls.** Only non-DRM media
 that the user is entitled to save.
-The tools run as separate programs and are not bundled today
+Only yt-dlp is still a separate program. It is an extra for people who have it, and not bundled
 ([licences](../THIRD_PARTY_NOTICES.md)).
 
 ## D. Lightweight performance
@@ -117,7 +118,7 @@ security protections are **never** reduced to save resources.
 | UX-4 | Workspaces | P2 | Planned |
 | UX-5 | Session management | P1 | Gecko (basic); more is Planned |
 | UX-6 | Bookmarks & history | P0 | Gecko |
-| UX-7 | Profiles | P1 | Gecko |
+| UX-7 | Profiles | P1 | Gecko. In the browser: an optional [PIN lock](PIN_LOCK.md) for each profile ([D-035](DECISIONS.md)) |
 | UX-8 | Password manager | P1 | Gecko |
 | UX-9 | Light & dark themes, customisation | P0 | In the browser: Brizo Dark (default) and Brizo Light ([D-025](DECISIONS.md)). More themes: Gecko |
 | UX-10 | Picture-in-picture | P1 | Gecko |

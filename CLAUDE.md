@@ -119,11 +119,12 @@ Usage limits can end a session at any moment. Therefore:
 | `assets/readme/` | Source-independent README artwork (generated; do not hand-edit) |
 | `scripts/brand/` | Reproducible asset generation & validation (Node ≥ 20) |
 | `engine/gecko/` | Gecko build pipeline: `brand.json` (all names), `VERSION` (Firefox pin), icons and pictures, theme, patches, default settings, updates, smoke test, gate. `update/` holds public certificates only: the private keys belong to the owner (D-026) |
-| `engine/gecko/additions/` | Brizo's own parts of the browser, in JavaScript: Media Grabber, Chrome extension bridge, Settings pages. Tests compare the rules of both features with their Python versions, so change both sides together. `own_files.py` lists the files that every package must have, `feature_checks.py` tries the features in the running browser |
+| `engine/gecko/additions/` | Brizo's own parts of the browser, in JavaScript: Media Grabber, PIN lock, Chrome extension bridge, Settings pages. Tests compare the rules of the Media Grabber and the bridge with their Python versions, so change both sides together. `own_files.py` lists the files that every package must have, `feature_checks.py` tries the features in the running browser, with `media_checks.py` and `lock_checks.py` |
 | `engine/gecko/compose.sh` | A real, running Brizo in minutes, without a compile (D-031). Use it to look at every change of the interface before a build |
+| `engine/gecko/lock_screen_check.py` | Asks Linux, macOS and Windows which windows are on the screen while the PIN lock is on (D-035) |
 | `engine/gecko/dock_check.py` | Looks at the Dock of a real Mac after an update, before a Beta is published (D-033). The values inside the app can all be right while the screen is wrong |
 | `features/crx-bridge/` | Phase 5: checks and converts Chrome extension packages. Command line tool and reference for the page `about:chrome-extensions` (D-030) |
-| `features/media-grabber/` | Phase 6: finds and saves media without DRM. The browser starts it for streams (D-029) |
+| `features/media-grabber/` | Phase 6: the rules of the Media Grabber in Python, and the way to yt-dlp for people who have it. The browser itself saves everything without DRM, and needs no other program (D-034) |
 | `branding-private/` | **Git-ignored.** Private logo master + exports |
 | `.github/workflows/` | `validate.yml` on every push (documents, artwork, all offline tests); `browser-check.yml` puts a running Brizo together on Linux, macOS and Windows for pull requests that change the browser; `gecko-*.yml` are multi-hour browser builds, started by hand only. `try-again.yml` repeats their jobs that got no Mac. `gecko-release-beta.yml` **publishes** a Beta when its switch `rehearsal` is off: only with the owner's explicit approval |
 

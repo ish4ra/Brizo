@@ -33,7 +33,7 @@ build** that has no updater.
 | --- | --- |
 | [`apply-patches.sh`](apply-patches.sh) | Applies the files listed in [`patches/series`](patches/series), described below. An empty list is fine; a patch that doesn't apply completely stops the build |
 | [`apply-branding.py`](apply-branding.py) | Copies Firefox's `unofficial` branding to `browser/branding/brizo`, puts Brizo's texts ([`branding/brizo/`](branding/brizo)) on top, makes a few exact text replacements in build files, and adds the defaults below. It also runs the next three |
-| [`additions/`](additions) | Brizo's own parts of the browser: the Media Grabber (D-029), the page for Chrome extensions (D-030), the pages "Media Grabber" and "Support Brizo" in Settings, and the installation of uBlock Origin. They become the component `browser/components/additions` of the browser |
+| [`additions/`](additions) | Brizo's own parts of the browser: the Media Grabber (D-029, D-034), the PIN lock (D-035), the page for Chrome extensions (D-030), the pages "Media Grabber" and "Support Brizo" in Settings (D-036), and the installation of uBlock Origin. They become the component `browser/components/additions` of the browser |
 | [`generate_icons.py`](generate_icons.py) | Draws the sailboat in every icon format Firefox needs, from the paths in the published hero (D-024, D-028). Python only, no image library. The boat's hash is checked first |
 | [`brizo_pictures.py`](brizo_pictures.py) | Puts the sailboat in place of Firefox's logo and fox on the browser's own pages, and turns purple and orange pictures blue |
 | [`brizo_theme.py`](brizo_theme.py) | Gives Firefox's colour tokens Brizo's values from [`theme/`](theme) (D-025) |
@@ -232,7 +232,8 @@ engine/gecko/compose.sh linux-x64 work/firefox official/firefox composed && comp
 
 The workflow **Browser check** does this for every pull request that changes the browser, on Linux, macOS and Windows. It
 runs all checks that a real build has to pass, except those of the compiled part. So a mistake shows within minutes, and
-not at the end of a build that takes hours. If GitHub had no free Mac, use **Re-run failed jobs**.
+not at the end of a build that takes hours. It also asks the system which windows are really on the screen while the
+browser is locked, in full screen too ([`lock_screen_check.py`](lock_screen_check.py)). If GitHub had no free Mac, use **Re-run failed jobs**.
 
 ## Making a Beta
 
@@ -311,9 +312,9 @@ All names come from `brand.json`. The published files are called
 
 ## What is checked before a build is accepted
 
-[`smoke_test.py`](smoke_test.py) starts the packaged browser three times: under automation, the way a
-user starts it, and once more to read what it says about itself. [`acceptance.py`](acceptance.py)
-then **fails the job** unless every stage succeeded and every required check is present and passed.
+[`smoke_test.py`](smoke_test.py) starts the packaged browser five times: under automation, the way a
+user starts it, with and without the PIN of a lock, and once more to read what it says about itself and to use Brizo's own
+features. [`acceptance.py`](acceptance.py) then **fails the job** unless every stage succeeded and every required check is present and passed.
 A check that never ran counts as failed.
 
 | Group | Required checks |
@@ -324,10 +325,11 @@ A check that never ran counts as failed.
 | Defaults | Every default setting has its value, and the ones against telemetry and studies are locked. Settings doesn't say that an organization manages the browser, and there is no `policies.json` |
 | Look | The final colours in the running browser are Brizo's, dark is the default, the bookmarks toolbar is hidden |
 | Updates | A test build has no updater. A build for a channel asks only its own address, trusts only its own keys and accepts only its own channel |
-| Brizo's own features | The app icon is the boat alone, see-through up to the edge. "AI controls" has the neutral sliders. The Support page has its three links and no other. The Media Grabber counts the media of a page, saves a file and refuses media with DRM. The page for Chrome extensions checks a signed package and converts it, and the browser still refuses to install the unsigned result. Brizo's code reports no error |
+| Brizo's own features | The app icon is the boat alone, see-through up to the edge. "AI controls" has the neutral sliders. The Support page has its four links and no other. The Media Grabber saves the films of a website that is as difficult as the large ones, and each new film plays like the original. It refuses media with DRM, and leaves nothing unfinished behind when the browser ends. The PIN lock can be set, changed and removed, nobody gets past it with keys, clicks, links or wrong PINs, and a start with a PIN loads nothing. The page for Chrome extensions checks a signed package and converts it, and the browser still refuses to install the unsigned result. Brizo's code reports no error |
 
-[`feature_checks.py`](feature_checks.py) holds the last group. It opens its own small website and a package made for the
-test, so it needs no other computer.
+[`feature_checks.py`](feature_checks.py) holds the last group, with [`media_checks.py`](media_checks.py) and
+[`lock_checks.py`](lock_checks.py). It opens its own small websites and a package made for the test, so it needs no other
+computer.
 
 Two checks may end as "not verified", because they need addons.mozilla.org: whether uBlock Origin installs itself, and
 whether Brizo finds the Firefox edition of an extension for Chrome. A package whose security checks did not all pass is uploaded
@@ -380,9 +382,10 @@ only under the name `…-DIAGNOSTIC-security-unverified`.
 | `fetch-source.sh`, `fetch-official-binary.sh` | Download and verify Mozilla's source, or Mozilla's Firefox as a stand-in |
 | `prepare-source.sh`, `apply-patches.sh`, `apply-branding.py`, `generate_icons.py`, `brizo_pictures.py`, `brizo_theme.py` | Turn the source into Brizo |
 | `mac_package.sh`, `win_package.py` | Sign, pack and check the package |
-| `smoke_test.py`, `feature_checks.py`, `acceptance.py`, `install-apparmor-profile.sh`, `host-sandbox-facts.sh` | Test the package and decide |
+| `smoke_test.py`, `feature_checks.py`, `media_checks.py`, `lock_checks.py`, `check_tools.py`, `own_files.py`, `acceptance.py`, `install-apparmor-profile.sh`, `host-sandbox-facts.sh` | Test the package and decide |
+| `compose.sh`, `lock_screen_check.py` | [A running Brizo without a compile](#browser-check), and what is on its screen while it is locked |
 | `build-updater.sh`, `stand-in.sh` | Rehearsal |
-| `updates.py`, `mar.py`, `prove_update.py`, `publish_update.py`, `update/` | [Updates](#updates) and their public certificates |
+| `updates.py`, `mar.py`, `prove_update.py`, `dock_check.py`, `publish_update.py`, `update/` | [Updates](#updates) and their public certificates |
 | `step.sh`, `budget.sh`, `compile-state.sh`, `win-mach.sh` | Time each step, stop a compile at its time budget, tell how it ended, run mach inside MozillaBuild |
 | `monitor.sh` / `monitor.py`, `write_env.py`, `summarize.py` | Memory, disk and load during the build; results and job summary |
 | `tests/` | Offline tests, run on every push: `python3 -B -m unittest discover -s engine/gecko/tests` |
