@@ -122,7 +122,7 @@ class FileSource {
 export class StreamJob {
   #path;
   #wanted;
-  #title;
+  #options;
   #file = null;
   #items = null;
   #position = 0; // of the next item for the file
@@ -131,14 +131,16 @@ export class StreamJob {
   #running = 0; // bytes that have arrived for items that are not complete
 
   /**
-   * `wanted` are the sources: {kinds, source, url, type}, where `type` is "hls",
-   * "dash" (with `text` and `id`) or "file". `kinds` are the tracks to take from
-   * it. `size` is how many bytes it will probably have, if somebody knows.
+   * `wanted` are the sources: {kinds, source, url, type}, where `type` is
+   * "hls", "dash" (with `text` and `id`) or "file". `kinds` are the tracks to
+   * take from it. `size` is how many bytes it will probably have, if somebody
+   * knows.
+   * `options` are {title, needs}: see MediaFile.sys.mjs.
    */
-  constructor(path, wanted, { title = "" } = {}) {
+  constructor(path, wanted, options) {
     this.#path = path;
     this.#wanted = wanted;
-    this.#title = title;
+    this.#options = options;
   }
 
   get #paths() {
@@ -165,7 +167,7 @@ export class StreamJob {
         this.#items = items;
       }
       await this.#work(both, report);
-      return await this.#file.finish({ title: this.#title });
+      return await this.#file.finish(this.#options);
     } finally {
       stop.abort();
       this.#running = 0;
@@ -184,7 +186,7 @@ export class StreamJob {
     }
   }
 
-  // --- What has to be loaded ---------------------------------------------------
+  // --- What has to be loaded -------------------------------------------------
 
   async #plan(options) {
     const lists = await Promise.all(
@@ -216,7 +218,9 @@ export class StreamJob {
   async #planPieces({ type, url, text, id, source }, copyPath, { signal }) {
     text ??= await loadText(url, source, signal);
     const { pieces, file, offset, isLive } =
-      type == "hls" ? hlsPieces(text, url) : dashPieces(text, url, id, parseXML);
+      type == "hls"
+        ? hlsPieces(text, url)
+        : dashPieces(text, url, id, parseXML);
     if (file) {
       const wanted = { url: file, source, offset };
       return this.#planFile(wanted, copyPath, { signal });
@@ -230,7 +234,15 @@ export class StreamJob {
     const items = [];
     let last = null;
     for (const piece of pieces) {
-      const { url: address, range, start, duration, header, key, clock } = piece;
+      const {
+        url: address,
+        range,
+        start,
+        duration,
+        header,
+        key,
+        clock,
+      } = piece;
       const times = type == "hls" ? { start } : { offset };
       if (header && (!sameFile(header, last?.header) || clock != last.clock)) {
         items.push({
@@ -261,7 +273,12 @@ export class StreamJob {
     const items = [];
     const table = await file.findTable(size, start, options);
     if (table) {
-      items.push({ file, range: table, weight: 0, options: { offset, isHeader: true } });
+      items.push({
+        file,
+        range: table,
+        weight: 0,
+        options: { offset, isHeader: true },
+      });
     }
     for (let first = 0; first < size; ) {
       const length = first ? PART : start.byteLength;
@@ -277,7 +294,7 @@ export class StreamJob {
     return items;
   }
 
-  // --- Loading -----------------------------------------------------------------
+  // --- Loading ---------------------------------------------------------------
 
   async #work(signal, report) {
     const loading = new Map(); // position -> promise

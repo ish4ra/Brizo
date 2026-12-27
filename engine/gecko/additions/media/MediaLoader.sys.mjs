@@ -122,7 +122,11 @@ export async function request(url, source, options) {
         onStart({
           status,
           size: size >= 0 ? size : null,
-          total: total ? Number(total) : status == 200 && size > 0 ? size : null,
+          total: total
+            ? Number(total)
+            : status == 200 && size > 0
+              ? size
+              : null,
         });
       } catch (error) {
         fail(channel, error);

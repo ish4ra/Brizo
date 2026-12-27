@@ -324,7 +324,7 @@ class Card {
     this.panel.showDownloads();
   }
 
-  /** A list of the languages, [{value, label | l10nId}], the usual one first. */
+  /** A list of languages, [{value, label | l10nId}], the usual one first. */
   setLanguages(options) {
     if (this.languages) {
       return;
@@ -414,8 +414,8 @@ class Panel {
   }
 
   /**
-   * A small picture of something in a frame, as a canvas, or null. The process of
-   * the page sends pixels, so nothing has to be decoded here.
+   * A small picture of something in a frame, as a canvas, or null. The process
+   * of the page sends pixels, so nothing has to be decoded here.
    */
   async draw(frame, what, [width, height]) {
     const scale = Math.min(Math.ceil(this.window.devicePixelRatio), 3);
@@ -478,13 +478,7 @@ class Panel {
 
     const body = this.document.createXULElement("vbox");
     body.className = "panel-subview-body";
-    body.append(
-      this.empty,
-      this.cards,
-      this.images,
-      this.search,
-      this.others
-    );
+    body.append(this.empty, this.cards, this.images, this.search, this.others);
     this.view.setAttribute("mainview-with-header", "true");
     this.view.setAttribute("closemenu", "none"); // when a button is clicked
     this.view.append(
@@ -721,7 +715,7 @@ class Panel {
     return button;
   }
 
-  // --- The video that yt-dlp finds, if it is installed ------------------------
+  // --- The video that yt-dlp finds, if it is installed -----------------------
 
   async #showSearch() {
     this.search.replaceChildren();
@@ -768,7 +762,8 @@ class Panel {
       ),
       ({ height }) => height
     );
-    const isPlain = ({ video_codec }) => /^(?:avc|h264)/.test(video_codec ?? "");
+    const isPlain = ({ video_codec }) =>
+      /^(?:avc|h264)/.test(video_codec ?? "");
     const choices = [...heights]
       .sort(([a], [b]) => b - a)
       .map(([height, formats]) => {
@@ -800,7 +795,7 @@ class Panel {
 
   // --- Downloads ------------------------------------------------------------
 
-  /** Those of this page are in the cards of what they save, the others below. */
+  /** Those of this page are in the cards of what they save, others below. */
   showDownloads() {
     this.window.clearTimeout(this.#timer);
     const downloads = lazy.MediaDownloads.list(this.isPrivate);

@@ -3,9 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * Runs only in the hidden browser of PlaybackJob.sys.mjs. There, a page plays its
- * video without sound, and this copies what the player of the page gives to the
- * browser: the pieces that everybody gets who watches the video.
+ * Runs only in the hidden browser of PlaybackJob.sys.mjs. There, a page plays
+ * its video without sound, and this copies what the player of the page gives to
+ * the browser: the pieces that everybody gets who watches the video.
  *
  * Players load a little more than they need at the moment. As soon as something
  * has arrived, the video jumps to its end, so the player goes on at once.
@@ -34,6 +34,7 @@ export class MediaPlaybackChild extends JSWindowActorChild {
   #elements = new Set(); // that can play something
   #element = null; // that plays the video
   #buffers = new WeakMap(); // SourceBuffer -> {media, index, isRestart}
+  #count = 0; // of them
   #waiting = []; // pieces, until it is clear what they belong to
   #reached = 0; // seconds of the video, without a gap
   #timer = null;
@@ -66,9 +67,9 @@ export class MediaPlaybackChild extends JSWindowActorChild {
     }
   }
 
-  // --- What the player gives to the browser -----------------------------------
+  // --- What the player gives to the browser ----------------------------------
 
-  /** Put `action(object, args, call)` in the place of a function of the page. */
+  /** Put `action(object, args, call)` in the place of a page's function. */
   #wrap(owner, name, action) {
     const original = owner[name];
     Cu.exportFunction(
@@ -97,9 +98,9 @@ export class MediaPlaybackChild extends JSWindowActorChild {
       this.#elements.add(element); // Not all of them are a part of the page.
       return call();
     });
-    this.#wrap(MediaSource.prototype, "addSourceBuffer", (media, args, call) => {
+    this.#wrap(MediaSource.prototype, "addSourceBuffer", (media, _, call) => {
       const buffer = call();
-      const index = /^\s*audio/i.test(args[0]) ? 1 : 0;
+      const index = this.#count++;
       const key = Cu.unwaiveXrays(buffer);
       this.#buffers.set(key, { media, index, isRestart: true });
       return buffer;
@@ -134,7 +135,7 @@ export class MediaPlaybackChild extends JSWindowActorChild {
     }
   }
 
-  /** Send the pieces of the video. Forget those of something else, like an ad. */
+  /** Send the pieces of the video. Forget those of others, like an ad. */
   #sort() {
     let size = 0;
     this.#waiting = this.#waiting.filter(({ media, piece }) => {
@@ -155,7 +156,7 @@ export class MediaPlaybackChild extends JSWindowActorChild {
     return !wanted || Math.abs(duration - wanted) <= SAME_DURATION;
   }
 
-  // --- Going through the video --------------------------------------------------
+  // --- Going through the video -----------------------------------------------
 
   #drive() {
     if (!this.#wanted || !this.contentWindow) {

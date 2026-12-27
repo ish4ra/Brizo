@@ -81,7 +81,8 @@ function cleanEntry(entry) {
     { hev1: ["hvc1", "hvcC", 22], avc3: ["avc1", "avcC", 5] }[
       letters(entry, 4)
     ] ?? [];
-  const found = name && boxes(entry, 86).find(({ type }) => type == description);
+  const found =
+    name && boxes(entry, 86).find(({ type }) => type == description);
   if (found && entry[found.content + countAt] & 31) {
     entry = entry.slice();
     entry.set(ascii(name), 4);
@@ -266,7 +267,9 @@ class TrackWriter {
         u16(0),
         ...(display ? [shape] : shape)
       ),
-      ...(edits.length ? [box("edts", fullBox("elst", 0, 0, table(edits, 3)))] : []),
+      ...(edits.length
+        ? [box("edts", fullBox("elst", 0, 0, table(edits, 3)))]
+        : []),
       box(
         "mdia",
         fullBox(
@@ -301,7 +304,7 @@ class TrackWriter {
   }
 }
 
-/** The title, in the form that Apple's programs invented and all others read. */
+/** The title, in the form that Apple has invented and all programs read. */
 function titleBox(title) {
   const text = new TextEncoder().encode(title);
   return box(
@@ -318,7 +321,7 @@ function titleBox(title) {
 
 export class Mp4Writer {
   #write;
-  #tracks = new Map(); // key -> TrackWriter
+  #tracks = new Map(); // kind -> TrackWriter
   #pending = []; // parts of the content that are not written yet
   #pendingRuns = [];
   #size = 0; // of the pending parts
@@ -332,22 +335,29 @@ export class Mp4Writer {
   /** `isSound`: there will be no pictures. */
   async open({ isSound }) {
     const brand = isSound ? "M4A " : "isom";
-    const kinds = ["isom", "iso2", "mp41", ...(isSound ? ["mp42", "M4A "] : [])];
+    const kinds = [
+      "isom",
+      "iso2",
+      "mp41",
+      ...(isSound ? ["mp42", "M4A "] : []),
+    ];
     const start = box("ftyp", ascii(brand), u32(512), ascii(kinds.join("")));
     this.#position = start.length;
     await this.#write([start]);
   }
 
+  has = kind => this.#tracks.has(kind);
+
   /**
-   * Add a run to the track with the name `key`. `start` is when its first sample
-   * is decoded, in seconds. Runs can come in any order.
+   * Add a run to the track of its kind. `start` is when its first sample is
+   * decoded, in seconds. Runs can come in any order.
    */
-  async add(key, run, start) {
+  async add(run, start) {
     const { track } = run;
-    let writer = this.#tracks.get(key);
+    let writer = this.#tracks.get(track.kind);
     if (!writer) {
       writer = new TrackWriter(track);
-      this.#tracks.set(key, writer);
+      this.#tracks.set(track.kind, writer);
     }
     // All runs of a track count with the clock of its first run.
     const factor = writer.track.timescale / track.timescale;

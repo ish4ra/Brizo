@@ -80,8 +80,22 @@ function unescape(unit) {
 }
 
 const ASPECTS = [
-  [1, 1], [1, 1], [12, 11], [10, 11], [16, 11], [40, 33], [24, 11], [20, 11],
-  [32, 11], [80, 33], [18, 11], [15, 11], [64, 33], [160, 99], [4, 3], [3, 2],
+  [1, 1],
+  [1, 1],
+  [12, 11],
+  [10, 11],
+  [16, 11],
+  [40, 33],
+  [24, 11],
+  [20, 11],
+  [32, 11],
+  [80, 33],
+  [18, 11],
+  [15, 11],
+  [64, 33],
+  [160, 99],
+  [4, 3],
+  [3, 2],
   [2, 1],
 ];
 
@@ -94,7 +108,7 @@ function readAspect(bits) {
   return aspect?.every(value => value) ? aspect : ASPECTS[0];
 }
 
-// --- H.264 ---------------------------------------------------------------------
+// --- H.264 -------------------------------------------------------------------
 
 const DETAILED = [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134];
 
@@ -172,7 +186,14 @@ function avcEntry([sps, pps]) {
         u8(pps.length),
         ...list(pps),
         ...(DETAILED.includes(sps[0][1])
-          ? [u8(0xfc | size.chroma, 0xf8 | size.depths[0], 0xf8 | size.depths[1], 0)]
+          ? [
+              u8(
+                0xfc | size.chroma,
+                0xf8 | size.depths[0],
+                0xf8 | size.depths[1],
+                0
+              ),
+            ]
           : [])
       ),
       ...shapeBoxes(size.aspect)
@@ -198,7 +219,7 @@ const AVC = {
   describe: avcEntry,
 };
 
-// --- H.265 ---------------------------------------------------------------------
+// --- H.265 -------------------------------------------------------------------
 
 function readHevcSize(unit) {
   const data = unescape(unit);
@@ -208,7 +229,10 @@ function readHevcSize(unit) {
   const nesting = bits.read(1);
   const profile = data.subarray(3, 15); // the 12 bytes that hvcC needs as well
   bits.skip(96);
-  const has = Array.from({ length: layers }, () => [bits.read(1), bits.read(1)]);
+  const has = Array.from({ length: layers }, () => [
+    bits.read(1),
+    bits.read(1),
+  ]);
   bits.skip(layers ? (8 - layers) * 2 : 0);
   for (const [hasProfile, hasLevel] of has) {
     bits.skip((hasProfile ? 88 : 0) + (hasLevel ? 8 : 0));
@@ -245,11 +269,14 @@ function hevcEntry(sets) {
         u8(1),
         size.profile,
         u8(
-          0xf0, 0, 0xfc,
+          0xf0,
+          0,
+          0xfc,
           0xfc | size.chroma,
           0xf8 | size.depths[0],
           0xf8 | size.depths[1],
-          0, 0,
+          0,
+          0,
           (size.layers << 3) | (size.nesting << 2) | 3,
           sets.length
         ),
@@ -273,7 +300,7 @@ const HEVC = {
   describe: hevcEntry,
 };
 
-// ---------------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 
 export const PICTURES = { avc: AVC, hevc: HEVC };
 
@@ -288,7 +315,13 @@ export class PictureTrack {
   constructor(format, id) {
     this.#rules = PICTURES[format];
     this.#sets = this.#rules.sets.map(() => []);
-    this.track = { id, kind: "video", timescale: 90000, language: "", shift: 0 };
+    this.track = {
+      id,
+      kind: "video",
+      timescale: 90000,
+      language: "",
+      shift: 0,
+    };
   }
 
   /** `decoded` and `shown` count in 1/90000 seconds. */

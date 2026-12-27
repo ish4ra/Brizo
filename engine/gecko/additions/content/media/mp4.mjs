@@ -180,13 +180,13 @@ export function readHeader(data) {
 function spread(data, box, target, readValue) {
   let filled = 0;
   const entries = number(data, box.content + 4, 4);
-  assert(box.content + 8 + entries * 8 <= box.end, "has a table that is cut off");
+  assert(
+    box.content + 8 + entries * 8 <= box.end,
+    "has a table that is cut off"
+  );
   for (let i = 0; i < entries && filled < target.length; i++) {
     const position = box.content + 8 + i * 8;
-    const count = Math.min(
-      number(data, position, 4),
-      target.length - filled
-    );
+    const count = Math.min(number(data, position, 4), target.length - filled);
     const value = readValue(position + 4);
     target.fill(value, filled, filled + count);
     filled += count;
@@ -552,7 +552,8 @@ export class Mp4Reader {
         }
       } else if (type == "moof" || type == "pssh") {
         this.#check(data.subarray(used, used + size));
-        moof = type == "moof" ? boxes(data, used, used + size).next().value : moof;
+        moof =
+          type == "moof" ? boxes(data, used, used + size).next().value : moof;
       } else if (type == "mdat" && moof) {
         const end = data.subarray(0, used + size);
         runs.push(...readFragment(end, moof, this.tracks, this.#position));

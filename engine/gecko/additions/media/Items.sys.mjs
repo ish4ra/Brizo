@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * Turns what a page has loaded into what people see on it. Many websites keep
+ * Turns what a page has loaded into what people see on it. Many websites have
  * the qualities of a video, its pictures and its sound in different files. Here
  * they become one item with a choice of qualities.
  *
@@ -12,7 +12,7 @@
  *   kind         "video", "audio", "archive" or "image"
  *   title        for people, or "" if only the page has one
  *   duration, isLive, protectedBy, problem
- *   element      what plays it on the page (see MediaPageChild.sys.mjs), or null
+ *   element      what plays it on the page, or null: see MediaPageChild.sys.mjs
  *   choices      what can be saved, the best first. Each of them has:
  *     id, height, size (in bytes, or null), isEstimate
  *     isSound    without the pictures
@@ -30,8 +30,11 @@ const HEIGHTS = [144, 240, 360, 480, 540, 720, 1080, 1440, 2160, 4320];
 const GOOD_SOUND = 360; // the height of a video whose sound is good enough
 const ROUNDING = 0.03; // between the height of a video and the usual one
 const SAME_DURATION = 1.5; // seconds between the pictures and sound of a video
+const EXACT = 0.1; // seconds between two files that were made from one video
 const MIN_DURATION = 1; // seconds
+const MIN_SILENT = 3; // seconds, for a file without sound that nothing plays
 const SMALL_SOUND = 64 * 1024; // bytes: pages have little sounds for messages
+const SMALL_FILE = 100 * 1024;
 const SMALL_IMAGE = 4 * 1024;
 const MAX_TITLE = 120;
 const MAX_PLAYED = 1080; // the best height of films for every player
@@ -64,17 +67,36 @@ export function assetOf(url) {
 
 const USUAL_NAME =
   /^(?:(?:audio|clip|default|dash|download|file|film|hls|index|init|main|manifest|master|media|movie|mp4|output|play|player|playlist|reels?|sound|source|story|stream|track|video)|\d+[kp]|[\W\d_])*$/i;
+const SOUND_CODEC = /mp4a|opus|vorbis|ac-?[34]|flac|mp3/i;
 const CODE = /^(?:\d{6,}|(?=\S*\d)(?=\S*[a-z])\S{8,}|\S{25,})$/i;
 
-/** A title from the name of a file, or "" if it only means something to machines. */
+const FORMAT =
+  /^(?:\d{3,4}p\d*|\d+x\d+p?|\d+(?:fps|k|kbps)|av1|avc\d?|dash|fhd|fmp4|h26[45]|hd|hevc|high|hls|hq|index|low|lq|m3u8|m4v|manifest|master|medium|mobile|mov|mp4|mpd|ogv|playlist|sd|uhd|vp\d+|webm)$/i;
+
+/** What the names of the same video have in common, whatever the quality is. */
+const coreOf = name =>
+  name
+    .split(/[\s._-]+/)
+    .filter(word => word && !FORMAT.test(word))
+    .join(" ")
+    .toLowerCase();
+
+/** A title from the name of a file, or "" if only machines understand it. */
 export function titleFrom(name) {
-  const text = name
-    .replace(/\.[A-Za-z0-9]{1,5}$/, "")
+  const parts = name.replace(/^.*[\\/]/, "").split(".");
+  if (/^[a-z0-9]{1,5}$/i.test(parts.at(-1))) {
+    parts.pop();
+  }
+  while (FORMAT.test(parts.at(-1))) {
+    parts.pop();
+  }
+  const text = parts
+    .join(".")
     .replace(/[_+\s]+/g, " ")
     .trim();
   const words = text.split(/[ .-]+/);
   const codes = words.filter(word => CODE.test(word)).length;
-  return USUAL_NAME.test(text) || codes * 3 > words.length
+  return text.length < 3 || USUAL_NAME.test(text) || codes * 3 > words.length
     ? ""
     : text.slice(0, MAX_TITLE);
 }
@@ -129,7 +151,8 @@ function bestOfEach(choices, isBetterThan) {
   return [...winners.values()].sort((a, b) => b.height - a.height);
 }
 
-const best = tracks => tracks.reduce((a, b) => (isBetter(b, a) ? b : a), tracks[0]);
+const best = tracks =>
+  tracks.reduce((a, b) => (isBetter(b, a) ? b : a), tracks[0]);
 
 // --- Streams ----------------------------------------------------------------
 
@@ -178,7 +201,12 @@ function itemOfStream(stream) {
       sources: [{ stream, track: null, kinds: BOTH }],
     });
   }
-  if (sounds.length || choices.length) {
+  // In DASH, the formats of a picture without sound are complete.
+  const isSilent =
+    kind == "dash" &&
+    videos.length &&
+    videos.every(({ codecs }) => codecs && !SOUND_CODEC.test(codecs));
+  if (sounds.length || (choices.length && !isSilent)) {
     const track = best(sounds) ?? soundOf(videos) ?? null;
     choices.push({
       id: "sound",
@@ -294,7 +322,8 @@ function itemOfFile(stream) {
     size,
     sources: [{ stream, track: null, kinds }],
   });
-  const canBeRead = info || /mp4|webm|quicktime/.test(mimeType);
+  const canBeRead =
+    info || /mp4|webm|quicktime/.test(mimeType) || extensionOf(name) == "mp4";
   if (stream.kind == "video" && kinds == BOTH && canBeRead) {
     choices.push({
       id: "sound",
@@ -316,18 +345,105 @@ function itemOfFile(stream) {
   });
 }
 
+// --- The same video, several times -------------------------------------------
+
+/** Names that only the files of one video have. */
+function namesOf({ streams }) {
+  const names = new Set();
+  for (const stream of streams) {
+    const { url, size } = stream;
+    const name = stream.name || fileName({ url });
+    const asset = assetOf(url);
+    if (asset) {
+      names.add(`asset ${asset}`);
+    }
+    if (size >= SMALL_FILE && !isManifest(stream.kind)) {
+      names.add(`file ${size} ${name}`); // on several servers
+    }
+  }
+  return names;
+}
+
+/** Some websites offer a video as a stream and as files, side by side. */
+function hasSameName(a, b) {
+  const [first, second] = [a, b].map(({ streams: [{ url }] }) => ({
+    host: URL.parse(url)?.host,
+    core: coreOf(fileName({ url })),
+  }));
+  return (
+    first.host == second.host &&
+    first.core == second.core &&
+    !USUAL_NAME.test(first.core) &&
+    isClose(a.duration, b.duration, MIN_DURATION)
+  );
+}
+
+const isSame = (a, b) =>
+  !namesOf(a).isDisjointFrom(namesOf(b)) || hasSameName(a, b);
+
+const canBeMerged = ({ kind, isLive, problem, protectedBy }) =>
+  kind == "video" && !isLive && !problem && !protectedBy;
+
+function merge(items) {
+  const choices = items.flatMap(({ id, choices: own }) =>
+    own.map(choice => ({ ...choice, id: `${id}-${choice.id}` }))
+  );
+  const isExact = ({ size, isEstimate }) => !!size && !isEstimate;
+  const videos = choices.filter(({ isSound }) => !isSound);
+  const known = videos.filter(({ height }) => height);
+  // A file that has only the sound is the best one to load.
+  const sound =
+    choices.find(choice => choice.isSound && isExact(choice)) ??
+    choices.find(({ isSound }) => isSound);
+  const firstOf = name => items.find(item => item[name])?.[name];
+  const orderOf = ({ streams }) =>
+    Math.min(...streams.map(({ order }) => order));
+  return newItem({
+    id: items.toSorted((a, b) => orderOf(a) - orderOf(b))[0].id,
+    kind: "video",
+    title: firstOf("title") ?? "",
+    ending: items[0].ending,
+    duration: firstOf("duration") ?? null,
+    streams: items.flatMap(({ streams }) => streams),
+    choices: [
+      ...(known.length
+        ? bestOfEach(known, (a, b) => isExact(a) && !isExact(b))
+        : videos.slice(0, 1)),
+      ...(sound ? [{ ...sound, id: "sound" }] : []),
+    ],
+    languages: items.find(({ languages }) => languages.length)?.languages ?? [],
+  });
+}
+
+function mergeSame(items) {
+  const groups = [];
+  for (const item of items) {
+    const group =
+      canBeMerged(item) &&
+      groups.find(([first]) => canBeMerged(first) && isSame(first, item));
+    if (group) {
+      group.push(item);
+    } else {
+      groups.push([item]);
+    }
+  }
+  return groups.map(group => (group.length > 1 ? merge(group) : group[0]));
+}
+
 // --- What the page plays ----------------------------------------------------
 
 /** Nobody has seen files for it, but the browser can watch how it plays. */
 function itemOfElement(element, protectedBy) {
-  const { key, isVideo, duration, isLive, heights } = element;
+  const { key, isVideo, hasSound, duration, isLive, heights } = element;
   const choices = heights
     .filter(height => height <= MAX_PLAYED)
     .map(height => ({ id: `best-${height}`, height }));
   if (isVideo && !choices.length) {
     choices.push({ id: "best" });
   }
-  choices.push({ id: "sound", isSound: true });
+  if (hasSound || !isVideo) {
+    choices.push({ id: "sound", isSound: true });
+  }
   return newItem({
     id: `element-${key}`,
     kind: isVideo ? "video" : "audio",
@@ -344,27 +460,58 @@ function itemOfElement(element, protectedBy) {
   });
 }
 
+/** The item that a player gives to the browser in pieces, or undefined. */
+function findPieces(items, { duration, width, height }) {
+  // From a stream, or from separate files
+  const inPieces = items.filter(
+    ({ streams, choices }) =>
+      streams.some(({ kind }) => isManifest(kind)) ||
+      choices.some(({ sources }) => sources.length > 1)
+  );
+  const open = inPieces.filter(item => !item.duration && !item.element);
+  // Some players cut an ordinary file into pieces, like TikTok's.
+  const files = items.filter(({ streams: [{ info }], ...item }) => {
+    const isExact = Math.abs(item.duration - duration) <= EXACT;
+    return isExact && info?.width == width && info.height == height;
+  });
+  return (
+    inPieces.find(item => isClose(item.duration, duration, SAME_DURATION)) ??
+    (open.length == 1 ? open[0] : undefined) ??
+    (files.length == 1 ? files[0] : undefined)
+  );
+}
+
+/** What plays a file knows more about it than the first bytes of the file. */
+function completeFile(item, { url }, { width, height, hasSound }) {
+  const isOwn = ({ sources: [{ stream }] }) => stream.url == url;
+  for (const choice of item.choices) {
+    if (!choice.isSound && isOwn(choice)) {
+      choice.height ??= qualityOf({ width, height });
+    }
+  }
+  if (!hasSound) {
+    item.choices = item.choices.filter(
+      choice => !choice.isSound || !isOwn(choice)
+    );
+  }
+}
+
 function addElements(items, elements, protectedBy) {
   const rest = [];
   for (const element of elements) {
     const { src, isInPieces, duration, area } = element;
     const own = /^https?:/.test(src) && address(src);
-    // In pieces: from a stream, or from separate files
-    const inPieces = items.filter(({ streams, choices }) =>
-      streams.some(({ kind }) => isManifest(kind)) ||
-      choices.some(({ sources }) => sources.length > 1)
-    );
-    const open = inPieces.filter(item => !item.duration && !item.element);
-    const item = isInPieces
-      ? (inPieces.find(other =>
-          isClose(other.duration, duration, SAME_DURATION)
-        ) ?? (open.length == 1 ? open[0] : null))
-      : items.find(({ streams }) =>
-          streams.some(({ url }) => address(url) == own)
-        );
+    const fileOf = ({ streams }) =>
+      streams.find(({ url }) => address(url) == own);
+    const item = isInPieces ? findPieces(items, element) : items.find(fileOf);
     if (!item) {
       rest.push(element);
-    } else if (!item.element || area > item.element.area) {
+      continue;
+    }
+    if (!isInPieces) {
+      completeFile(item, fileOf(item), element);
+    }
+    if (!item.element || area > item.element.area) {
       item.element = element;
       item.duration ??= duration;
     }
@@ -381,6 +528,19 @@ function addElements(items, elements, protectedBy) {
 
 // ----------------------------------------------------------------------------
 
+/** Clicks and beeps of a page, and tiny files that its player tries out. */
+function isNoise({ kind, duration, element, streams }) {
+  if (kind == "audio") {
+    return duration > 0 && duration < MIN_DURATION;
+  }
+  return (
+    !element &&
+    duration > 0 &&
+    duration < MIN_SILENT &&
+    streams.every(stream => hasOnly(stream, "video"))
+  );
+}
+
 /**
  * What a page offers, the latest first. `elements` are what it plays: see
  * MediaDetector.sys.mjs.
@@ -392,7 +552,7 @@ export function itemsOf({ streams, elements = [], protectedBy = null }) {
       !isPending &&
       (!isEmbedded || isUsed)
   );
-  const items = media
+  let items = media
     .filter(({ kind }) => isManifest(kind))
     .map(stream => itemOfStream(stream));
   const files = media.filter(({ kind }) => !isManifest(kind));
@@ -410,7 +570,15 @@ export function itemsOf({ streams, elements = [], protectedBy = null }) {
   items.push(...files.filter(file => !paired.has(file)).map(itemOfFile));
   const lastSeen = item => Math.max(...item.streams.map(({ seen }) => seen));
   items.sort((a, b) => lastSeen(b) - lastSeen(a));
+  items = mergeSame(items);
   addElements(items, elements, protectedBy);
+  items = items.filter(item => !isNoise(item));
+  // One line is enough to say that the page is protected.
+  const isProtected = item => !!item.protectedBy;
+  const shown =
+    items.find(item => isProtected(item) && item.element) ??
+    items.find(isProtected);
+  items = items.filter(item => !isProtected(item) || item == shown);
   const others = streams.filter(
     ({ kind, size }) =>
       kind == "archive" || (kind == "image" && !(size < SMALL_IMAGE && size))

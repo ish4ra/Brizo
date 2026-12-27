@@ -7,7 +7,7 @@
  * together into one MP4 file. Nothing is encoded again.
  */
 
-import { Unsupported } from "./bytes.mjs";
+import { Missing, Unsupported } from "./bytes.mjs";
 import { Mp4Reader } from "./mp4.mjs";
 import { Mp4Writer } from "./mp4-writer.mjs";
 import { SoundReader } from "./sound.mjs";
@@ -59,24 +59,25 @@ class Source {
 
 export class Remuxer {
   #writer;
-  #sources;
+  #sources; // number -> Source
   #check;
   #offsets = new Map(); // clock -> seconds until it begins
 
   /**
-   * `write(parts)` puts bytes at the end of the file. `sources` has the kinds of
-   * tracks that are wanted from each source, like [["video"], ["audio"]].
-   * `check(data)` throws if the beginning of a file, or a box, is protected.
+   * `write(parts)` puts bytes at the end of the file. `sources` has the kinds
+   * of tracks that are wanted from each source, like [["video"], ["audio"]]. If
+   * more sources appear, the first one stands for them. `check(data)` throws if
+   * the beginning of a file, or a box, is protected.
    */
   constructor(write, sources, check) {
     this.#writer = new Mp4Writer(write);
-    this.#sources = sources.map(kinds => new Source(kinds));
+    this.#sources = new Map(sources.map((kinds, i) => [i, new Source(kinds)]));
     this.#check = check;
   }
 
   async open() {
-    const isSound = this.#sources.every(({ kinds }) => !kinds.includes("video"));
-    await this.#writer.open({ isSound });
+    const kinds = [...this.#sources.values()].flatMap(source => source.kinds);
+    await this.#writer.open({ isSound: !kinds.includes("video") });
   }
 
   /**
@@ -90,20 +91,30 @@ export class Remuxer {
    *   isRestart The last bytes were incomplete, and stay so.
    */
   async add(index, data, options) {
-    const { isHeader, isPiece, isRestart, clock = "", start, offset = 0 } = options;
-    const source = this.#sources[index];
+    const {
+      isHeader,
+      isPiece,
+      isRestart,
+      clock = "",
+      start,
+      offset = 0,
+    } = options;
+    if (!this.#sources.has(index)) {
+      this.#sources.set(index, new Source(this.#sources.get(0).kinds));
+    }
+    const source = this.#sources.get(index);
     if (isRestart) {
       source.reader?.restart();
       if (source.needsOther(data)) {
-        await this.#finishSource(source, index);
+        await this.#finishSource(source);
       }
     }
     if (source.clock !== clock) {
-      await this.#finishSource(source, index);
+      await this.#finishSource(source);
       source.clock = clock;
     }
     if (isHeader) {
-      await this.#finishSource(source, index);
+      await this.#finishSource(source);
     }
     if (!source.reader || isPiece) {
       this.#check(data);
@@ -115,18 +126,18 @@ export class Remuxer {
     if (isHeader && source.reader.open) {
       source.reader.open(data);
     } else {
-      await this.#write(source, index, source.reader.read(data, isPiece));
+      await this.#write(source, source.reader.read(data, isPiece));
     }
   }
 
-  async #finishSource(source, index) {
+  async #finishSource(source) {
     if (source.reader) {
-      await this.#write(source, index, source.reader.flush());
+      await this.#write(source, source.reader.flush());
       source.reader = null;
     }
   }
 
-  async #write(source, index, runs) {
+  async #write(source, runs) {
     runs = runs.filter(({ track }) => source.wants(track));
     if (!runs.length) {
       return;
@@ -147,16 +158,21 @@ export class Remuxer {
       }
     }
     for (const run of runs) {
-      const key = `${index}-${run.track.kind}`;
-      await this.#writer.add(key, run, timeOf(run) + shift);
+      await this.#writer.add(run, timeOf(run) + shift);
     }
   }
 
-  /** Write the rest. Returns {duration}. */
-  async finish(options) {
-    for (const [index, source] of this.#sources.entries()) {
-      await this.#finishSource(source, index);
+  /**
+   * Write the rest. `needs` is a kind of track that must be there, or null.
+   * Returns {duration}.
+   */
+  async finish({ title, needs = null } = {}) {
+    for (const source of this.#sources.values()) {
+      await this.#finishSource(source);
     }
-    return this.#writer.finish(options);
+    if (needs && !this.#writer.has(needs)) {
+      throw new Missing(needs);
+    }
+    return this.#writer.finish({ title });
   }
 }

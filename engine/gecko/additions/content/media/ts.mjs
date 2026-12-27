@@ -29,10 +29,11 @@ const FORMATS = {
 const PRIVATE_FORMATS = { 0x6a: "ac3", 0x7a: "ac3" };
 // The same formats, but encrypted
 const PROTECTED = [0xc1, 0xc2, 0xcf, 0xdb];
+// Pictures in formats that hardly any player knows in an MP4 file
+const OTHER_PICTURES = [0x01, 0x02, 0x10, 0x33, 0x42, 0xd1, 0xea];
 
 const isStart = (data, at) =>
-  data[at] == SYNC &&
-  (at + PACKET >= data.length || data[at + PACKET] == SYNC);
+  data[at] == SYNC && (at + PACKET >= data.length || data[at + PACKET] == SYNC);
 
 export class TsReader {
   tracks = new Map();
@@ -40,6 +41,12 @@ export class TsReader {
   #tables = new Set(); // numbers of the packets with a list of streams
   #rest = new Uint8Array(0);
   #clock = null; // the last time that was read
+  #kinds;
+
+  /** `kinds` are the kinds of tracks that are wanted. */
+  constructor(kinds) {
+    this.#kinds = kinds;
+  }
 
   static fits(data) {
     for (let at = 0; at < Math.min(PACKET, data.length); at++) {
@@ -115,7 +122,10 @@ export class TsReader {
   }
 
   #readPrograms(table) {
-    const end = Math.min(3 + (((table[1] & 15) << 8) | table[2]) - 4, table.length);
+    const end = Math.min(
+      3 + (((table[1] & 15) << 8) | table[2]) - 4,
+      table.length
+    );
     for (let at = 8; at + 4 <= end; at += 4) {
       const program = (table[at] << 8) | table[at + 1];
       if (program && !this.#tables.size) {
@@ -128,7 +138,10 @@ export class TsReader {
     if (table[0] != 2) {
       return;
     }
-    const end = Math.min(3 + (((table[1] & 15) << 8) | table[2]) - 4, table.length);
+    const end = Math.min(
+      3 + (((table[1] & 15) << 8) | table[2]) - 4,
+      table.length
+    );
     let at = 12 + (((table[10] & 15) << 8) | table[11]);
     const unknown = [];
     while (at + 5 <= end) {
@@ -140,7 +153,11 @@ export class TsReader {
       }
       let format = FORMATS[type];
       let language = "";
-      for (let i = at + 5; i + 2 <= Math.min(next, end); i += 2 + table[i + 1]) {
+      for (
+        let i = at + 5;
+        i + 2 <= Math.min(next, end);
+        i += 2 + table[i + 1]
+      ) {
         if (type == 0x06) {
           format ??= PRIVATE_FORMATS[table[i]];
         }
@@ -163,7 +180,11 @@ export class TsReader {
       }
       at = next;
     }
-    if (!this.#streams.size && unknown.length) {
+    const isLost =
+      this.#kinds.includes("video") &&
+      ![...this.#streams.values()].some(({ isPicture }) => isPicture) &&
+      unknown.some(type => OTHER_PICTURES.includes(type));
+    if (isLost || (!this.#streams.size && unknown.length)) {
       throw new Unsupported(`has streams of type ${unknown.join(", ")}`);
     }
   }

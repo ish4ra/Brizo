@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/** What several parts of the Media Grabber need: errors, and copies of responses. */
+/** For several parts of the Media Grabber: errors, and copies of responses. */
 
 import { MAX_SIZE } from "./Manifests.sys.mjs";
 
@@ -122,8 +122,8 @@ function unpack(storage, packings, listener) {
 
 /**
  * Copies up to `limit` bytes of a response that a page gets. The page notices
- * nothing. `onStop(isComplete)` is called at the end. Returns the storage stream
- * that they go to.
+ * nothing. `onStop(isComplete)` is called at the end. Returns the storage
+ * stream that they go to.
  */
 function copy(channel, limit, onStop) {
   const storage = Cc["@mozilla.org/storagestream;1"].createInstance(

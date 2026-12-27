@@ -273,7 +273,11 @@ async function wantedFor(page, { sources, isSound }, language) {
     // Nobody knew the qualities until now.
     await textOf(page, stream, stream.url);
     const { choices } = itemsOf({ streams: [stream] })[0];
-    ({ sources } = choices.find(choice => !!choice.isSound == !!isSound));
+    const found = choices.find(choice => !!choice.isSound == !!isSound);
+    if (isSound && !found) {
+      throw new MediaError("media-error-no-audio");
+    }
+    ({ sources } = found ?? choices[0]);
   }
   if (language) {
     sources = [
@@ -506,7 +510,7 @@ async function startWithHelper(window, name, source, enqueue) {
 }
 
 export const MediaDownloads = {
-  /** What was started here and is still in the browser's list, the newest first. */
+  /** What was started here and is still in the browser's list, latest first. */
   list: isPrivate => started[!!isPrivate],
 
   /** Stop it, and forget it. A finished file stays. */
@@ -517,15 +521,15 @@ export const MediaDownloads = {
   },
 
   /**
-   * Save one choice of an item from Items.sys.mjs. `page` is the PageStreams that
-   * it comes from, and `language` the track with another sound, if there is one.
-   * Returns the download, or null if the user has changed their mind.
+   * Save one choice of an item from Items.sys.mjs. `page` is the PageStreams
+   * that it comes from, and `language` the track with another sound, if there
+   * is one. Returns the download, or null if the user has changed their mind.
    */
   async save(window, page, item, choice, { name, language = null }) {
     if (item.protectedBy) {
       throw new Protected(item.protectedBy);
     }
-    const { sources, isSound } = choice;
+    const { sources, isSound, height } = choice;
     const [first] = sources;
     let download;
     if (!first) {
@@ -534,7 +538,9 @@ export const MediaDownloads = {
       const wanted = await wantedFor(page, choice, language);
       const source = sourceOf(first.stream);
       const ending = isSound ? "m4a" : "mp4";
-      const job = path => new StreamJob(path, wanted, { title: name });
+      // Without a height, nobody knows whether there are pictures.
+      const needs = isSound ? "audio" : height && "video";
+      const job = path => new StreamJob(path, wanted, { title: name, needs });
       download = await this._saveWith(window, job, { name, ending, source });
     } else {
       download = await this._saveFile(window, first.stream, name);

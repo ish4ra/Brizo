@@ -3,11 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * Makes a file from a video whose player loads it in its own way, like YouTube's
- * does. A hidden browser opens the page once more, in the same session, and the
- * page plays its video there without sound. MediaPlaybackChild.sys.mjs copies
- * what the player gives to the browser. No protection is touched: if the player
- * asks for the keys of a DRM system, the job ends.
+ * Makes a file from a video whose player loads it in its own way, like the one
+ * of YouTube. A hidden browser opens the page once more, in the same session,
+ * and the page plays its video there without sound. MediaPlaybackChild.sys.mjs
+ * copies what the player gives to the browser. No protection is touched: if the
+ * player asks for the keys of a DRM system, the job ends.
  */
 
 import { Protected, nameOfSystem } from "./Drm.sys.mjs";
@@ -27,6 +27,7 @@ const MAX_SILENCE = 30_000; // milliseconds without a new piece
 const NEAR_END = 2_000; // the same, when almost everything is there
 const LAST_PART = 0.985; // of the video
 const LAST_SECONDS = 0.5;
+const MAX_SOURCES = 100; // of one page
 // What a hidden page may not do. From dom/base/nsSandboxFlags.h
 const FORBIDDEN =
   0x2 | // open windows
@@ -132,8 +133,9 @@ export class PlaybackJob {
   async run(signal, onProgress) {
     if (!this.#file) {
       this.#file = new MediaFile();
-      // One source for the pictures (or everything), and one for the sound
-      await this.#file.open(this.#path, [this.#kinds, this.#kinds]);
+      // Only the content itself says what is in a source: some players call
+      // everything a video.
+      await this.#file.open(this.#path, [this.#kinds]);
     }
     const { promise, resolve, reject } = Promise.withResolvers();
     this.#events = { resolve, reject, onProgress };
@@ -162,7 +164,8 @@ export class PlaybackJob {
       });
       await promise;
       await this.#queue;
-      return await this.#file.finish({ title: this.#title });
+      const [needs] = this.#kinds;
+      return await this.#file.finish({ title: this.#title, needs });
     } finally {
       signal.removeEventListener("abort", abort);
       lazy.clearTimeout(this.#timer);
@@ -203,13 +206,18 @@ export class PlaybackJob {
         break;
       }
       case "Protected":
-        this.#events.reject(new Protected(nameOfSystem(String(data.keySystem))));
+        this.#events.reject(
+          new Protected(nameOfSystem(String(data.keySystem)))
+        );
     }
     return null;
   }
 
   #add({ index, offset, isRestart, data }) {
-    const source = index ? 1 : 0;
+    const source = Number(index);
+    if (!(source < MAX_SOURCES)) {
+      return;
+    }
     const options = { offset: Number(offset) || 0, isRestart: !!isRestart };
     this.#loaded += data.byteLength;
     this.#queue = this.#queue.then(() => this.#file.add(source, data, options));

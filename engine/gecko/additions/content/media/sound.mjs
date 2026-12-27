@@ -10,7 +10,6 @@
 import { BitReader, ascii, concat, u16, u32, u8, zeros } from "./bytes.mjs";
 import { box } from "./mp4-writer.mjs";
 
-
 /** The entry of a sound track for 'stsd'. */
 export const soundEntry = (type, { channels, rate }, ...boxes) =>
   box(
@@ -48,7 +47,7 @@ function streamDescription(format, setup) {
   );
 }
 
-// --- AAC -----------------------------------------------------------------------
+// --- AAC ---------------------------------------------------------------------
 
 const AAC_RATES = [
   96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025,
@@ -90,7 +89,7 @@ function readAac(data, at) {
   };
 }
 
-// --- MP3 -----------------------------------------------------------------------
+// --- MP3 ---------------------------------------------------------------------
 
 const MP3_RATES = [44100, 48000, 32000];
 // In kbit/s, for version 1 and for the later ones, by layer
@@ -148,7 +147,7 @@ function readMp3(data, at) {
   };
 }
 
-// --- AC-3 and E-AC-3 -------------------------------------------------------------
+// --- AC-3 and E-AC-3 ---------------------------------------------------------
 
 const AC3_RATES = [48000, 44100, 32000];
 const AC3_CHANNELS = [2, 1, 2, 3, 3, 4, 4, 5];
@@ -210,7 +209,7 @@ function readPlainAc3(data, version) {
             ((mode & 3) << 6) |
               (layout << 3) |
               (bass << 2) |
-              (sizeCode >> 1 >> 3),
+              ((sizeCode >> 1) >> 3),
             ((sizeCode >> 1) & 7) << 5
           )
         )
@@ -223,9 +222,7 @@ function readEnhancedAc3(data, version) {
   const length = ((((data[2] & 7) << 8) | data[3]) + 1) * 2;
   const rateCode = data[4] >> 6;
   const isSlow = rateCode == 3;
-  const rate = isSlow
-    ? AC3_RATES[(data[4] >> 4) & 3] / 2
-    : AC3_RATES[rateCode];
+  const rate = isSlow ? AC3_RATES[(data[4] >> 4) & 3] / 2 : AC3_RATES[rateCode];
   if (type == 3 || !rate) {
     return { length: 0 };
   }
@@ -246,18 +243,17 @@ function readEnhancedAc3(data, version) {
         { channels: AC3_CHANNELS[layout] + bass, rate },
         box(
           "dec3",
-          u16(Math.min(8191, Math.round((length * 8 * rate) / samples / 1000)) << 3),
-          u8(
-            (rateCode << 6) | (version << 1),
-            (layout << 1) | bass,
-            0
-          )
+          u16(
+            Math.min(8191, Math.round((length * 8 * rate) / samples / 1000)) <<
+              3
+          ),
+          u8((rateCode << 6) | (version << 1), (layout << 1) | bass, 0)
         )
       ),
   };
 }
 
-// ---------------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 
 export const SOUNDS = { aac: readAac, mp3: readMp3, ac3: readAc3 };
 
@@ -390,7 +386,7 @@ export function readMarks(data) {
     if (at >= 0 && at + name.length + 8 <= tag.length) {
       const time = tag.subarray(at + name.length, at + name.length + 8);
       seconds =
-        time.reduce((sum, byte) => sum * 256 + byte, 0) % 2 ** 33 / 90000;
+        (time.reduce((sum, byte) => sum * 256 + byte, 0) % 2 ** 33) / 90000;
     }
     length += 10 + size;
   }

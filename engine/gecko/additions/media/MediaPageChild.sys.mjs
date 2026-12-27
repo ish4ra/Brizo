@@ -103,6 +103,7 @@ export class MediaPageChild extends JSWindowActorChild {
     return {
       src: element.currentSrc,
       isVideo: element.videoWidth > 0,
+      hasSound: element.mozHasAudio ?? true, // Only a <video> knows it.
       isInPieces: !!element.mozMediaSourceObject,
       isProtected: !!element.mediaKeys,
       isPlaying: !element.paused && !element.ended,
@@ -115,8 +116,9 @@ export class MediaPageChild extends JSWindowActorChild {
   }
 
   /**
-   * A small picture of an element that plays, or of the image with this address:
-   * its pixels, so that the main process never has to decode a file of the page.
+   * A small picture of an element that plays, or of the image with this
+   * address: its pixels, so that the main process never has to decode a file of
+   * the page.
    */
   #draw({ key, url, width, height }) {
     const source = key
@@ -132,7 +134,10 @@ export class MediaPageChild extends JSWindowActorChild {
     const canvas = new this.contentWindow.OffscreenCanvas(width, height);
     const context = canvas.getContext("2d");
     const scale = Math.max(width / sourceWidth, height / sourceHeight);
-    const [drawnWidth, drawnHeight] = [sourceWidth * scale, sourceHeight * scale];
+    const [drawnWidth, drawnHeight] = [
+      sourceWidth * scale,
+      sourceHeight * scale,
+    ];
     context.drawImage(
       source,
       (width - drawnWidth) / 2,
@@ -140,7 +145,9 @@ export class MediaPageChild extends JSWindowActorChild {
       drawnWidth,
       drawnHeight
     );
-    const pixels = new Uint8Array(context.getImageData(0, 0, width, height).data);
+    const pixels = new Uint8Array(
+      context.getImageData(0, 0, width, height).data
+    );
     const isDark = pixels.every((value, i) => i % 4 == 3 || value < DARK);
     return isDark ? null : { width, height, pixels };
   }

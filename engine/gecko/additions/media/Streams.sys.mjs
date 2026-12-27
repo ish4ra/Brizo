@@ -195,11 +195,12 @@ function hash(text) {
   return value.toString(36);
 }
 
-let lastId = 0;
+let lastOrder = 0;
 
 /** One thing that a page offers. */
 export class Stream {
-  id = `stream-${++lastId}`;
+  order = ++lastOrder;
+  id = `stream-${this.order}`;
   kind;
   url;
   name = "";
@@ -370,9 +371,9 @@ export class PageStreams {
   }
 
   /**
-   * A DASH manifest that the page at this address had in its own data. It counts
-   * as soon as the page loads one of its files. Pages with endless lists have
-   * hundreds of them.
+   * A DASH manifest that the page at this address had in its own data. It
+   * counts as soon as the page loads one of its files. Pages with endless lists
+   * have hundreds of them.
    */
   addEmbedded(text, pageAddress) {
     const url = new URL("?", pageAddress);

@@ -14,7 +14,7 @@ import { concat } from "./bytes.mjs";
 import { Remuxer } from "./remuxer.mjs";
 
 // Errors that StreamJob.sys.mjs can tell apart
-const KNOWN = ["Damaged", "Protected", "Unsupported"];
+const KNOWN = ["Damaged", "Missing", "Protected", "Unsupported"];
 
 let remuxer = null;
 
@@ -27,7 +27,7 @@ async function decrypt(data, { key, iv }) {
 }
 
 const methods = {
-  /** `sources` is described in remuxer.mjs. */
+  /** See remuxer.mjs. */
   async open(path, sources) {
     await IOUtils.write(path, new Uint8Array(0));
     remuxer = new Remuxer(

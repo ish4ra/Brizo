@@ -392,7 +392,7 @@ class Dash {
   }
 
   /**
-   * The same files with what is needed to put them together, for Pieces.sys.mjs:
+   * The same files, with what Pieces.sys.mjs needs to put them together:
    * {header, pieces, offset}. `pieces` is null if the header is all there is.
    */
   pieces(levels) {

@@ -73,7 +73,10 @@ function childrenOf(data) {
   const children = new Map();
   for (let at = 0; at < data.length; ) {
     const element = elementAt(data, at);
-    assert(element && element.end <= data.length, "has an element that is cut off");
+    assert(
+      element && element.end <= data.length,
+      "has an element that is cut off"
+    );
     if (!children.has(element.id)) {
       children.set(element.id, []);
     }
@@ -107,8 +110,15 @@ function childrenOf(data) {
 
 // The level of VP9 is the first one that allows so many points.
 const VP9_LEVELS = [
-  [10, 36864], [11, 73728], [20, 122880], [21, 245760], [30, 552960],
-  [31, 983040], [40, 2228224], [50, 8912896], [60, 35651584],
+  [10, 36864],
+  [11, 73728],
+  [20, 122880],
+  [21, 245760],
+  [30, 552960],
+  [31, 983040],
+  [40, 2228224],
+  [50, 8912896],
+  [60, 35651584],
 ];
 
 /** What VP9 only says at the start of its pictures. */
@@ -131,19 +141,26 @@ function describeVp9(frame, { width, height }) {
   const colours = { 1: 6, 2: 1, 5: 9 }[space] ?? 2;
   const matrix = { 1: 6, 2: 1, 5: 9 }[space] ?? 2;
   return u8(
-    1, 0, 0, 0,
+    1,
+    0,
+    0,
+    0,
     profile,
     level,
     (depth << 4) | (1 << 1) | isFull, // 1: colours at half of the points
     colours,
     colours == 9 ? 14 : colours,
     matrix,
-    0, 0
+    0,
+    0
   );
 }
 
 /** The entry for 'stsd'. `frame` is the first picture or sound. */
-function describe({ codec, setup, width, height, rate, channels, depth }, frame) {
+function describe(
+  { codec, setup, width, height, rate, channels, depth },
+  frame
+) {
   const size = { width, height };
   const sound = { channels, rate, depth };
   switch (codec) {
@@ -176,7 +193,11 @@ function describe({ codec, setup, width, height, rate, channels, depth }, frame)
     }
     case "A_FLAC":
       assert(setup?.length > 4, "has no description of its sound");
-      return soundEntry("fLaC", sound, box("dfLa", bytes(4, 0), setup.subarray(4)));
+      return soundEntry(
+        "fLaC",
+        sound,
+        box("dfLa", bytes(4, 0), setup.subarray(4))
+      );
     default:
       throw new Unsupported(`has the format ${codec}`);
   }
@@ -241,7 +262,10 @@ export class WebmReader {
       if (element.end > data.length) {
         break;
       }
-      this.#readElement(element.id, data.subarray(element.content, element.end));
+      this.#readElement(
+        element.id,
+        data.subarray(element.content, element.end)
+      );
       at = element.end;
     }
     this.#rest = data.slice(at);

@@ -19,6 +19,11 @@ export class Protected extends Error {
   name = "Protected";
 }
 
+/** There are no pictures, or no sound. The message is the kind of the track. */
+export class Missing extends Error {
+  name = "Missing";
+}
+
 export function assert(condition, what) {
   if (!condition) {
     throw new Damaged(what);

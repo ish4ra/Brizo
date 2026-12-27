@@ -18,7 +18,12 @@ const viewOf = ({ buffer, byteOffset, byteLength }) =>
 const letters = (data, start) =>
   String.fromCharCode(...data.subarray(start, start + 4));
 
-const newInfo = () => ({ kinds: [], width: null, height: null, duration: null });
+const newInfo = () => ({
+  kinds: [],
+  width: null,
+  height: null,
+  duration: null,
+});
 
 /** A list with the times of all pieces of a file: its duration, in seconds. */
 function readIndex(view, content, end) {

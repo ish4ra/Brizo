@@ -25,9 +25,10 @@ import {
   readDashPieces,
 } from "./Manifests.sys.mjs";
 
-/** "1000@200" as [first byte, last byte]. `next` is where it starts if not said. */
+/** "1000@200" as [first byte, last byte]. "1000" starts at `next`. */
 function readRange(text, next) {
-  const [, length, start = next] = text.match(/(\d{1,15})(?:@(\d{1,15}))?/) ?? [];
+  const [, length, start = next] =
+    text.match(/(\d{1,15})(?:@(\d{1,15}))?/) ?? [];
   if (!Number(length) || start === undefined) {
     throw new UnreadableManifest();
   }

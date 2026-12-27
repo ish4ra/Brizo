@@ -129,6 +129,17 @@ const isBeginning = ({ url, contentRange }) =>
     ? /^\s*bytes\s+0-/.test(contentRange)
     : !/[?&](?:bytestart|range)=(?!0(?:\D|$))/i.test(url);
 
+/** The type of a file that a <video> plays, whatever the server calls it. */
+function typeOf(start) {
+  const sniffer = Cc["@mozilla.org/media/sniffer;1"].getService(
+    Ci.nsIContentSniffer
+  );
+  return attempt(
+    () => sniffer.getMIMETypeFromContent(null, start, start.length),
+    ""
+  ).replace("application/ogg", "audio/ogg");
+}
+
 const framesOf = tab =>
   (tab?.getAllBrowsingContextsInSubtree() ?? [])
     .map(({ currentWindowGlobal }) => currentWindowGlobal)
@@ -213,6 +224,7 @@ export const MediaDetector = {
         frame,
         src: String(element.src),
         isVideo: !!element.isVideo,
+        hasSound: !!element.hasSound,
         isInPieces: !!element.isInPieces,
         isPlaying: !!element.isPlaying,
         duration: Number.isFinite(element.duration) ? element.duration : null,
@@ -348,7 +360,8 @@ export const MediaDetector = {
     if (!window) {
       return;
     }
-    if (["video", "audio"].includes(kind) && isBeginning(response)) {
+    const isMedia = ["video", "audio"].includes(kind);
+    if ((isMedia || (!kind && type == TYPE_MEDIA)) && isBeginning(response)) {
       this._addWithStart(channel, tab, window, response);
     } else if (kind) {
       this._add(tab, window, response);
@@ -372,12 +385,16 @@ export const MediaDetector = {
 
   /** A file. Its first bytes say whether it has pictures, sound or both. */
   _addWithStart(channel, tab, window, response) {
-    this._add(tab, window, { ...response, isPending: true });
+    const isKnown = !!classify(response);
+    if (isKnown) {
+      this._add(tab, window, { ...response, isPending: true });
+    }
     copyStart(channel, (start, isLast) => {
       const info = readFileInfo(start);
       if (info || isLast) {
         this._add(tab, window, {
           ...response,
+          contentType: isKnown ? response.contentType : typeOf(start),
           start,
           info: start.length ? info : undefined,
         });
