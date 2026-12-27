@@ -47,6 +47,14 @@ media-settings =
     .tooltiptext = Media Grabber settings
 media-empty = Nothing found yet
 media-empty-hint = Play a video or a sound, and it appears here.
+# What the page has loaded in advance, such as the next videos of a list
+# Variables:
+#   $count (number) - videos and sounds
+media-more =
+    { $count ->
+        [one] { $count } more on this page
+       *[other] { $count } more on this page
+    }
 # Variables:
 #   $count (number) - pictures on the page
 media-images =

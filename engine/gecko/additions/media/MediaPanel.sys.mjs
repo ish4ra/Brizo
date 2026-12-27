@@ -8,7 +8,7 @@
  * how far it is.
  */
 
-import { cleanTitle } from "./Items.sys.mjs";
+import { divide } from "./Items.sys.mjs";
 import { MediaError } from "./MediaShared.sys.mjs";
 
 const lazy = {};
@@ -443,6 +443,18 @@ class Panel {
     return canvas;
   }
 
+  /** A list that is closed until somebody wants to see it. */
+  #makeFold(list) {
+    const fold = this.make("details", "media-fold");
+    fold.append(this.make("summary"), list);
+    return fold;
+  }
+
+  #setCount(fold, id, count) {
+    fold.hidden = !count;
+    this.document.l10n.setAttributes(fold.firstChild, id, { count });
+  }
+
   #build() {
     const header = this.document.createXULElement("hbox");
     header.className = "panel-header panel-header-with-info-button";
@@ -463,11 +475,15 @@ class Panel {
       this.#makeText("p", "", "media-empty-hint")
     );
     this.cards = this.make("div", "media-cards");
-    this.images = this.make("details", "media-images");
-    this.imagesTitle = this.make("summary");
+    this.moreCards = this.make("div", "media-cards");
+    this.more = this.#makeFold(this.moreCards);
     this.imageList = this.make("div", "media-image-list");
-    this.images.append(this.imagesTitle, this.imageList);
+    this.images = this.#makeFold(this.imageList);
     this.images.addEventListener("toggle", () => this.refresh());
+    for (const type of ["mousemove", "focusin"]) {
+      // Nothing may move away from somebody who is about to click it.
+      this.cards.addEventListener(type, () => (this.isFresh = false));
+    }
     this.search = this.make("div", "media-search");
     this.others = this.make("section", "media-others");
     this.otherLines = this.make("div", "media-lines");
@@ -478,7 +494,14 @@ class Panel {
 
     const body = this.document.createXULElement("vbox");
     body.className = "panel-subview-body";
-    body.append(this.empty, this.cards, this.images, this.search, this.others);
+    body.append(
+      this.empty,
+      this.cards,
+      this.more,
+      this.images,
+      this.search,
+      this.others
+    );
     this.view.setAttribute("mainview-with-header", "true");
     this.view.setAttribute("closemenu", "none"); // when a button is clicked
     this.view.append(
@@ -502,9 +525,8 @@ class Panel {
 
   show() {
     this.isShown = true;
-    this.isFresh = true; // The order may still change.
+    this.isFresh = true; // Nobody has pointed at the list yet.
     this.refresh();
-    this.isFresh = false;
     lazy.MediaDetector.lookCloser(this.#tab.browsingContext).then(
       () => this.refresh(),
       console.error
@@ -527,8 +549,9 @@ class Panel {
       this.#cards.clear();
       this.#images.clear();
       this.cards.replaceChildren();
+      this.moreCards.replaceChildren();
       this.imageList.replaceChildren();
-      this.images.open = false;
+      this.more.open = this.images.open = false;
       this.#showSearch();
     }
     const items = lazy.MediaDetector.itemsOf(browsingContext);
@@ -539,56 +562,70 @@ class Panel {
   }
 
   /** What people call it: its own title, or that of the page. */
-  #titleOf({ title, element, kind, streams }) {
-    const { currentURI, contentTitle, browsingContext } = this.#tab;
+  #titleOf(item) {
+    const { currentURI, browsingContext } = this.#tab;
     const site = currentURI.schemeIs("file") ? "" : currentURI.displayHost;
-    let pageTitle = streams[0]?.pageTitle || contentTitle;
-    if (element?.isPlaying) {
-      // What the page tells the system about the video that plays now
-      const { mediaController } = browsingContext;
-      try {
-        pageTitle = mediaController?.getMetadata()?.title || pageTitle;
-      } catch {
-        // It hasn't said anything.
-      }
-    }
     return (
-      title ||
-      cleanTitle(pageTitle, site) ||
-      lazy.texts.formatValueSync(`media-name-${kind}`, {
+      lazy.MediaDetector.titleOf(browsingContext, item) ||
+      lazy.texts.formatValueSync(`media-name-${item.kind}`, {
         site: site.replace(/^www\./, ""),
       })
     );
   }
 
   #showCards(items) {
-    if (this.isFresh) {
-      // First what plays now, and what is large on the screen
-      const weight = ({ element, protectedBy }) => {
-        const area = element ? element.area + 1 : 0;
-        return protectedBy ? -1 : area * (element?.isPlaying ? 1000 : 1);
-      };
-      items = items.toSorted((a, b) => weight(b) - weight(a));
-    }
     items = items.slice(0, MAX_CARDS);
     this.empty.hidden = !!items.length;
-    const shown = new Set();
-    for (const item of items) {
-      shown.add(item.id);
+    const { more } = divide(items);
+    const owned = lazy.MediaDownloads.list(this.isPrivate)
+      .map(download => owners.get(download))
+      .filter(owner => owner?.page == this.#page)
+      .map(({ item }) => item);
+    // First what plays now, and what is large on the screen
+    const weight = ({ element, protectedBy }) => {
+      const area = element ? element.area + 1 : 0;
+      return protectedBy ? -1 : area * (element?.isPlaying ? 1000 : 1);
+    };
+    const main = items
+      .filter(item => !more.includes(item) || owned.includes(item.id))
+      .sort((a, b) => weight(b) - weight(a));
+    for (const [id, card] of this.#cards) {
+      if (!items.some(item => item.id == id)) {
+        card.element.remove();
+        this.#cards.delete(id);
+      }
+    }
+    this.#fill(this.cards, main);
+    this.#fill(
+      this.moreCards,
+      more.filter(item => !main.includes(item))
+    );
+    this.#setCount(this.more, "media-more", this.moreCards.childElementCount);
+  }
+
+  #fill(list, items) {
+    const elements = items.map(item => {
       let card = this.#cards.get(item.id);
       if (!card) {
         card = new Card(this, SIGNS[item.kind], this.#titleOf(item));
         this.#cards.set(item.id, card);
       }
       this.#updateCard(card, item);
-      if (this.isFresh || !card.element.parentNode) {
-        this.cards.append(card.element);
+      return card.element;
+    });
+    if (this.isFresh) {
+      if (elements.some((element, i) => list.children[i] != element)) {
+        list.replaceChildren(...elements);
       }
+      return;
     }
-    for (const [id, card] of this.#cards) {
-      if (!shown.has(id)) {
-        card.element.remove();
-        this.#cards.delete(id);
+    for (const element of elements) {
+      // What starts to play comes out of the other list.
+      if (
+        !element.parentNode ||
+        (element.parentNode != list && list == this.cards)
+      ) {
+        list.append(element);
       }
     }
   }
@@ -674,10 +711,7 @@ class Panel {
 
   #showImages(items) {
     items = items.slice(0, MAX_IMAGES);
-    this.images.hidden = !items.length;
-    this.document.l10n.setAttributes(this.imagesTitle, "media-images", {
-      count: items.length,
-    });
+    this.#setCount(this.images, "media-images", items.length);
     if (!this.images.open) {
       return;
     }
@@ -720,7 +754,7 @@ class Panel {
   async #showSearch() {
     this.search.replaceChildren();
     const page = this.#page;
-    const { currentURI: uri, contentTitle } = this.#tab;
+    const { currentURI: uri, browsingContext } = this.#tab;
     if (!uri.schemeIs("http") && !uri.schemeIs("https")) {
       return;
     }
@@ -729,7 +763,9 @@ class Panel {
       return;
     }
     const found = pageVideos.get(page);
-    const title = found?.title || cleanTitle(contentTitle, uri.displayHost);
+    const title =
+      found?.title ||
+      lazy.MediaDetector.titleOf(browsingContext, { streams: [] });
     const card = new Card(this, `${SKIN}search-glass.svg`, title || uri.spec);
     card.length.hidden = !found?.duration;
     card.length.textContent = formatDuration(found?.duration ?? 0);

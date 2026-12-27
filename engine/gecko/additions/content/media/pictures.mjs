@@ -34,6 +34,18 @@ export const pictureEntry = (type, { width, height }, ...boxes) =>
 const shapeBoxes = ([across, down]) =>
   across == down ? [] : [box("pasp", u32(across), u32(down))];
 
+/** Where the first unit begins, or the length if none begins. */
+function findUnit(data) {
+  for (let i = 0; i + 2 < data.length; i++) {
+    if (data[i + 2] > 1) {
+      i += 2;
+    } else if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1) {
+      return i;
+    }
+  }
+  return data.length;
+}
+
 /** The units of a picture, without the bytes between them. */
 export function splitUnits(data) {
   const units = [];
@@ -308,6 +320,7 @@ export const PICTURES = { avc: AVC, hevc: HEVC };
 export class PictureTrack {
   #rules;
   #sets; // for each kind of parameter set, the units that are in use
+  #open = null; // the last part: {bytes, decoded, shown}
   #samples = [];
   #runs = [];
   #last = 0;
@@ -324,14 +337,54 @@ export class PictureTrack {
     };
   }
 
-  /** `decoded` and `shown` count in 1/90000 seconds. */
+  /**
+   * Add the next part of the stream. The times count in 1/90000 seconds and
+   * belong to the first picture that begins in it. The bytes before that, and
+   * a part without times, are the end of the picture before.
+   */
   add(data, decoded, shown) {
+    const start = shown === null ? data.length : findUnit(data);
+    this.#open?.bytes.push(data.subarray(0, start));
+    if (start < data.length) {
+      this.#endPart(decoded);
+      this.#open = { bytes: [data.subarray(start)], decoded, shown };
+    }
+  }
+
+  /** Nearly every part has one picture. Separators stand between several. */
+  #endPart(next = null) {
+    if (!this.#open) {
+      return;
+    }
+    const { typeOf, separator, isPicture } = this.#rules;
+    const { bytes, decoded, shown } = this.#open;
+    this.#open = null;
+    const pictures = [[]];
+    let isDone = false;
+    for (const unit of splitUnits(concat(bytes))) {
+      const type = typeOf(unit);
+      if (type == separator && isDone) {
+        pictures.push([]);
+        isDone = false;
+      }
+      isDone ||= isPicture(type);
+      pictures.at(-1).push(unit);
+    }
+    const length =
+      next === null ? this.#last : (next - decoded) / pictures.length;
+    pictures.forEach((units, i) => {
+      const later = i ? Math.round(i * length) : 0;
+      this.#addPicture(units, decoded + later, shown + later);
+    });
+  }
+
+  #addPicture(units, decoded, shown) {
     const { typeOf, sets, separator, filler, isPicture, isKey } = this.#rules;
     const kept = [];
     const found = sets.map(() => []);
     let hasPicture = false;
     let key = false;
-    for (const unit of splitUnits(data)) {
+    for (const unit of units) {
       const type = typeOf(unit);
       if (type == separator || type == filler) {
         continue;
@@ -400,8 +453,14 @@ export class PictureTrack {
     });
   }
 
+  /** The runs so far. */
   take() {
     this.#end();
     return this.#runs.splice(0);
+  }
+
+  /** Nothing comes after the last part. */
+  flush() {
+    this.#endPart();
   }
 }

@@ -22,6 +22,8 @@ const CHANGES = ["loadedmetadata", "durationchange", "playing", "pause"];
 const REPORT_AFTER = 200; // milliseconds
 const MAX_ELEMENTS = 50;
 const MAX_MANIFESTS = 200;
+const MAX_HEADINGS = 10;
+const MAX_TEXT = 1000; // characters
 const DARK = 12; // of 255: a picture that shows nothing
 
 let lastKey = 0;
@@ -52,6 +54,8 @@ export class MediaPageChild extends JSWindowActorChild {
         return null;
       case "MediaPage:Draw":
         return this.#draw(data);
+      case "MediaPage:Describe":
+        return this.#describePage();
       case "MediaPage:FindManifests":
         return Array.from(this.document.scripts)
           .filter(script => !script.src)
@@ -92,6 +96,27 @@ export class MediaPageChild extends JSWindowActorChild {
       "MediaPage:Elements",
       elements.slice(0, MAX_ELEMENTS)
     );
+  }
+
+  /** What the page says about itself. See titleOfPage() in Titles.sys.mjs. */
+  #describePage() {
+    const { document } = this;
+    const clean = text =>
+      (text ?? "").slice(0, MAX_TEXT).replace(/\s+/g, " ").trim();
+    const find = name =>
+      clean(document.querySelector(`meta[property="og:${name}"]`)?.content);
+    return {
+      headings: Array.from(document.querySelectorAll("h1"))
+        .slice(0, MAX_HEADINGS)
+        .map(({ textContent }) => clean(textContent)),
+      about: {
+        address:
+          find("url") ||
+          clean(document.querySelector("link[rel=canonical]")?.href),
+        title: find("title"),
+        text: find("description"),
+      },
+    };
   }
 
   #describe(element) {

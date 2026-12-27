@@ -369,9 +369,9 @@
   color: var(--text-color-deemphasized);
 }
 
-/* Images */
+/* What is closed until somebody wants to see it */
 
-.media-images {
+.media-fold {
   margin-block-start: var(--space-small);
 
   > summary {
@@ -382,6 +382,10 @@
     &:hover {
       background-color: var(--button-background-color-hover);
     }
+  }
+
+  > .media-cards {
+    padding-block-start: var(--space-xsmall);
   }
 }
 

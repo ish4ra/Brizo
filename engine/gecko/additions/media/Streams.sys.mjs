@@ -22,6 +22,7 @@ import {
   readDash,
   readHls,
 } from "./Manifests.sys.mjs";
+import { withoutCount } from "./Titles.sys.mjs";
 
 // Limits for one page
 export const MAX_STREAMS = 500; // of one kind
@@ -186,6 +187,26 @@ export function totalSize({ url, status, size, contentRange }) {
   return (!isPiece && size) || null;
 }
 
+/**
+ * The numbers that Facebook and Instagram give a video. They are in the
+ * addresses of its files. The files with only the pictures or the sound have
+ * two of them, and the complete ones have the second one.
+ */
+function assetsOf(url) {
+  const encoded =
+    /[?&]efg=/.test(url) && URL.parse(url)?.searchParams.get("efg");
+  if (!encoded) {
+    return [];
+  }
+  try {
+    const text = atob(encoded.replace(/-/g, "+").replace(/_/g, "/"));
+    const numbers = text.matchAll(/"(video_id|xpv_asset_id)": *"?(\d{5,20})/g);
+    return Array.from(numbers, ([, name, number]) => `${name} ${number}`);
+  } catch {
+    return [];
+  }
+}
+
 /** A short name for a text. */
 function hash(text) {
   let value = 5381;
@@ -209,16 +230,21 @@ export class Stream {
   source = null; // what the browser needs to load the file again
   info; // what is in the file, or null if its beginning doesn't say it
   isPending = false; // Its beginning is about to arrive.
+  wasRead = false; // The browser has asked for its beginning.
   isEmbedded = false; // The manifest was a part of the data of the page.
   isUsed = false; // The page has loaded a part of it.
+  isShown = false; // Something on the page has played it.
+  firstTitle = ""; // of the page, when it loaded the stream
   pageTitle = ""; // of the page, if that shows something else by now
   seen = 0; // grows with every response, so the latest stream has the highest
   protectedBy = null; // the name of the DRM system
   contents = new Map(); // address -> the manifests that were checked
+  assets; // the numbers of the video, if its files have them
 
   constructor(kind, url) {
     this.kind = kind;
     this.url = url;
+    this.assets = new Set(assetsOf(url));
   }
 
   get #content() {
@@ -304,16 +330,32 @@ export class PageStreams {
   }
 
   /**
-   * Many websites go on to the next video without a new page. What they offered
+   * Many websites go on to the next video without a new page. What they showed
    * before that keeps the title that the page had at the time.
    */
   notePage(address, title) {
     if (this.#page && this.#page.address != address) {
-      for (const stream of this.#streams.values()) {
+      const shown = this.streams.filter(({ isShown }) => isShown);
+      for (const stream of shown.length ? shown : this.streams) {
         stream.pageTitle ||= this.#page.title;
       }
     }
     this.#page = { address, title };
+  }
+
+  /**
+   * Others only change the title. If that has happened when the page loads
+   * something new, the title belongs to what was there before.
+   */
+  #noteTitle() {
+    const title = this.#page?.title;
+    if (title && !this.streams.some(({ isShown }) => isShown)) {
+      for (const stream of this.#streams.values()) {
+        if (withoutCount(stream.firstTitle) != withoutCount(title)) {
+          stream.pageTitle ||= title;
+        }
+      }
+    }
   }
 
   /** Take note of a response. Returns the stream it belongs to, or null. */
@@ -333,7 +375,11 @@ export class PageStreams {
         return null;
       }
       const old = stream;
+      if (kind != "image") {
+        this.#noteTitle();
+      }
       stream = new Stream(kind, isManifest(kind) ? response.url : key);
+      stream.firstTitle = this.#page?.title ?? "";
       stream.protectedBy = old?.protectedBy ?? null;
       this.#streams.set(key, stream);
       this.#applyPageProtection(stream);
@@ -344,11 +390,17 @@ export class PageStreams {
       stream.mimeType = mimeTypeOf(response) || stream.mimeType;
       stream.size = totalSize(response) ?? stream.size;
       stream.source = response.source ?? stream.source;
+      if (response.info?.duration && !stream.info?.duration) {
+        stream.info = response.info; // A longer beginning can say more.
+      }
       stream.info ??= response.info;
       stream.isPending = !!response.isPending && stream.info === undefined;
     } else {
       stream.source ??= response.source ?? null;
       stream.isUsed = true;
+      if (!stream.tracks.length) {
+        stream.info ??= response.info; // The playlist doesn't say it.
+      }
     }
     try {
       if (response.start) {
@@ -432,6 +484,7 @@ export class PageStreams {
       }
       for (const part of parts) {
         this.#adopt(stream, part, this.#parts);
+        assetsOf(part).forEach(asset => stream.assets.add(asset));
       }
       content = { url, text, manifest, problem: "", size };
     } catch (error) {

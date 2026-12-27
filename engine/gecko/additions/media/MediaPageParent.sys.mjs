@@ -13,6 +13,11 @@ export class MediaPageParent extends JSWindowActorParent {
     this.sendAsyncMessage("MediaPage:Look");
   }
 
+  /** What the page says about itself: {headings, about}. */
+  describe() {
+    return this.sendQuery("MediaPage:Describe");
+  }
+
   /** {width, height, pixels}, or null. */
   draw(wanted) {
     return this.sendQuery("MediaPage:Draw", wanted);

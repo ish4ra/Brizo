@@ -14,6 +14,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  divide: "moz-src:///browser/components/additions/media/Items.sys.mjs",
   isCounted: "moz-src:///browser/components/additions/media/Items.sys.mjs",
   MediaDetector:
     "moz-src:///browser/components/additions/media/MediaDetector.sys.mjs",
@@ -206,7 +207,8 @@ export const MediaGrabber = {
     const { document, gBrowser } = button.documentGlobal;
     const tab = gBrowser?.selectedBrowser.browsingContext;
     const items = this._isRunning ? lazy.MediaDetector.itemsOf(tab) : [];
-    const count = items.length && items.filter(lazy.isCounted).length;
+    const count =
+      items.length && lazy.divide(items).main.filter(lazy.isCounted).length;
     if (count) {
       button.setAttribute("badge", count > MAX_BADGE ? `${MAX_BADGE}+` : count);
     } else {

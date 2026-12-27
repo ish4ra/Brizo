@@ -57,6 +57,21 @@ export class TsReader {
     return false;
   }
 
+  /** ["video", "audio"], or null if the beginning of a piece doesn't say it. */
+  static kindsOf(data) {
+    const reader = new TsReader(["video", "audio"]);
+    try {
+      reader.read(data);
+    } catch {
+      return null; // It is protected, or in a format that nobody knows.
+    }
+    const streams = [...reader.#streams.values()];
+    const kinds = streams.map(({ isPicture }) =>
+      isPicture ? "video" : "audio"
+    );
+    return kinds.length ? [...new Set(kinds)] : null;
+  }
+
   /** Pieces that follow each other are one stream: pictures can go across. */
   read(data) {
     data = this.#rest.length ? concat([this.#rest, data]) : data;
@@ -78,6 +93,7 @@ export class TsReader {
     this.#rest = new Uint8Array(0);
     for (const stream of this.#streams.values()) {
       this.#endPart(stream);
+      stream.content.flush?.();
     }
     this.#clock = null;
     return this.#take();
@@ -189,7 +205,10 @@ export class TsReader {
     }
   }
 
-  /** A part ('PES') is one picture, or a few pieces of sound. */
+  /**
+   * A part ('PES') is usually one picture, or a few pieces of sound. It says
+   * how long it is, but not always right, so that all its bytes count.
+   */
   #endPart(stream) {
     const { parts, content, isPicture } = stream;
     stream.parts = null;
@@ -203,17 +222,13 @@ export class TsReader {
     if (data[6] & 0x30) {
       throw new Protected("has scrambled parts");
     }
-    const length = (data[4] << 8) | data[5];
-    const body = data.subarray(
-      9 + data[8],
-      length ? Math.min(6 + length, data.length) : data.length
-    );
+    const body = data.subarray(9 + data[8]);
     const shown = data[7] & 0x80 ? this.#readTime(data, 9) : null;
     const decoded = (data[7] & 0xc0) == 0xc0 ? this.#readTime(data, 14) : shown;
-    if (!isPicture) {
-      content.add(body, shown === null ? null : shown / CLOCK);
-    } else if (shown !== null) {
+    if (isPicture) {
       content.add(body, decoded, shown);
+    } else {
+      content.add(body, shown === null ? null : shown / CLOCK);
     }
   }
 

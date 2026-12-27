@@ -16,6 +16,7 @@ import { itemsOf } from "./Items.sys.mjs";
 import { loadData, loadText } from "./MediaLoader.sys.mjs";
 import { attempt, copyStart, copyText } from "./MediaShared.sys.mjs";
 import { findManifests } from "./PageData.sys.mjs";
+import { hlsPieces } from "./Pieces.sys.mjs";
 import {
   PageStreams,
   VAGUE_TYPES,
@@ -24,6 +25,14 @@ import {
   kindOfText,
   mimeTypeOf,
 } from "./Streams.sys.mjs";
+import { cleanTitle, titleOfPage } from "./Titles.sys.mjs";
+
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
+  SoundReader: "chrome://browser/content/additions/media/sound.mjs",
+  TsReader: "chrome://browser/content/additions/media/ts.mjs",
+});
 
 const TOPICS = [
   "http-on-examine-response",
@@ -67,6 +76,7 @@ const MAX_ELEMENTS = 50; // of one frame
 const pages = new WeakMap(); // window of a page -> PageStreams
 const files = new WeakMap(); // tab -> the media file that it was sent to
 const elements = new WeakMap(); // window of a frame -> what it plays
+const descriptions = new WeakMap(); // window of a frame -> what it says it is
 
 function parseXML(text) {
   const { documentElement } = new DOMParser().parseFromSafeString(
@@ -101,7 +111,10 @@ function describe(channel) {
     contentType: header("Content-Type"),
     status: channel.responseStatus,
     method: channel.requestMethod,
-    size: attempt(() => channel.contentLength, 0),
+    size: Math.max(
+      attempt(() => channel.contentLength, 0),
+      0
+    ),
     contentRange: header("Content-Range"),
     fileName: attempt(() => channel.contentDispositionFilename, ""),
     // What it takes to load the file again, the way the page did
@@ -140,12 +153,22 @@ function typeOf(start) {
   ).replace("application/ogg", "audio/ogg");
 }
 
+/** The same as readFileInfo(), for the first piece of a stream. */
+function readPieceInfo(start) {
+  const { SoundReader, TsReader } = lazy;
+  const kinds = SoundReader.fits(start) ? ["audio"] : TsReader.kindsOf(start);
+  return (
+    readFileInfo(start) ??
+    (kinds && { kinds, width: null, height: null, duration: null })
+  );
+}
+
 const framesOf = tab =>
   (tab?.getAllBrowsingContextsInSubtree() ?? [])
     .map(({ currentWindowGlobal }) => currentWindowGlobal)
     .filter(Boolean);
 
-const hostOf = ({ documentURI }) => attempt(() => documentURI.host, "");
+const hostOf = ({ documentURI }) => attempt(() => documentURI.displayHost, "");
 
 /** The part of the Media Grabber that runs in a frame, or null. */
 const actorOf = frame => attempt(() => frame.getActor("MediaPage"), null);
@@ -164,6 +187,19 @@ function streamsOf(window) {
 function notePage(window) {
   const { documentURI, documentTitle } = window;
   pages.get(window)?.notePage(documentURI?.spec, documentTitle);
+}
+
+/** The title of what a frame shows, or "". */
+function titleOfFrame(frame) {
+  const { documentURI, documentTitle } = frame;
+  const known = descriptions.get(frame);
+  const address = documentURI?.spec ?? "";
+  return titleOfPage({
+    address,
+    host: hostOf(frame),
+    title: documentTitle ?? "",
+    ...(known?.page == address && known),
+  });
 }
 
 export const MediaDetector = {
@@ -200,7 +236,33 @@ export const MediaDetector = {
   itemsOf(tab) {
     const { streams = [], protectedBy = null } = this.get(tab) ?? {};
     const playing = framesOf(tab).flatMap(frame => elements.get(frame) ?? []);
-    return itemsOf({ streams, elements: playing, protectedBy });
+    const items = itemsOf({ streams, elements: playing, protectedBy });
+    for (const { element, streams: own } of items) {
+      if (element?.isPlaying) {
+        own.forEach(stream => (stream.isShown = true));
+      }
+    }
+    return items;
+  },
+
+  /** What people call an item, or "" if nobody knows it. */
+  titleOf(tab, { title, element, isAside, streams }) {
+    const page = tab.currentWindowGlobal;
+    const old = !element && streams[0]?.pageTitle;
+    if (title || old || isAside) {
+      return title || cleanTitle(old || "", hostOf(page));
+    }
+    // What the page tells the system about the video that plays now. In private
+    // windows, the browser says something else.
+    const told =
+      element?.isPlaying &&
+      !tab.usePrivateBrowsing &&
+      attempt(() => tab.mediaController.getMetadata().title, "");
+    return (
+      (told && told != page.documentTitle && cleanTitle(told, hostOf(page))) ||
+      (element && titleOfFrame(element.frame)) ||
+      titleOfFrame(page)
+    );
   },
 
   /** The page in a tab has another address, or another title. */
@@ -249,6 +311,9 @@ export const MediaDetector = {
     const window = tab?.currentWindowGlobal;
     for (const frame of framesOf(tab)) {
       actorOf(frame)?.look();
+      if (frame == window || elements.get(frame)?.length) {
+        this._describe(tab, frame);
+      }
     }
     const list = pages.get(window)?.streams ?? [];
     const latest = condition =>
@@ -257,20 +322,29 @@ export const MediaDetector = {
         .sort((a, b) => b.seen - a.seen)
         .slice(0, MAX_REQUESTS);
     const files = latest(
-      ({ kind, info, size }) =>
-        ["video", "audio"].includes(kind) && (info === undefined || !size)
+      ({ kind, info, size, wasRead }) =>
+        ["video", "audio"].includes(kind) &&
+        !wasRead &&
+        (!size || info === undefined || (info && !info.duration))
     );
     const manifests = latest(stream => stream.unchecked().length);
+    const playlists = latest(
+      ({ kind, manifest, tracks, info }) =>
+        kind == "hls" && manifest && !tracks.length && info === undefined
+    );
     await Promise.all([
       ...files.map(stream => this._readHead(tab, window, stream)),
       ...manifests.map(stream => this._readManifest(tab, window, stream)),
+      ...playlists.map(stream => this._readPiece(tab, stream)),
       // Only websites that keep pictures and sound apart need more.
       list.some(({ info }) => info?.kinds.length == 1) &&
         this._readScripts(tab, window),
     ]);
   },
 
-  async _readHead(tab, window, { url, source, mimeType }) {
+  async _readHead(tab, window, stream) {
+    const { url, source, mimeType } = stream;
+    stream.wasRead = true;
     let start = new Uint8Array(0);
     let total = null;
     try {
@@ -287,6 +361,45 @@ export const MediaDetector = {
       start,
       info: readFileInfo(start),
     });
+  },
+
+  /** A playlist without qualities: its first piece says what is in it. */
+  async _readPiece(tab, stream) {
+    try {
+      const { url, text } = stream.contents.get(address(stream.url));
+      const [first] = hlsPieces(text, url).pieces;
+      const piece = first.header ?? first;
+      if (!piece.key) {
+        const [start, end] = piece.range ?? HEAD;
+        const range = [start, Math.min(end, start + HEAD[1])];
+        const { data } = await loadData(piece.url, stream.source, { range });
+        stream.info = readPieceInfo(new Uint8Array(data));
+        this._onChange?.(tab);
+      }
+    } catch {
+      // It stays unknown until somebody saves it.
+    }
+  },
+
+  /** Ask a frame what it says about itself. */
+  async _describe(tab, frame) {
+    const page = frame.documentURI?.spec;
+    const answer = await actorOf(frame)
+      ?.describe()
+      .catch(() => null);
+    if (answer && frame.isCurrentGlobal) {
+      const { headings, about } = answer;
+      descriptions.set(frame, {
+        page,
+        headings: Array.from(headings, String),
+        about: {
+          address: String(about.address),
+          title: String(about.title),
+          text: String(about.text),
+        },
+      });
+      this._onChange?.(tab);
+    }
   },
 
   async _readManifest(tab, window, { url, source, mimeType }) {

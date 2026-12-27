@@ -31,6 +31,7 @@ MOZ_SRC_FILES += [
     "media/Players.sys.mjs",
     "media/StreamJob.sys.mjs",
     "media/Streams.sys.mjs",
+    "media/Titles.sys.mjs",
 ]
 
 EXTRA_COMPONENTS += [
