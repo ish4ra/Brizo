@@ -6,8 +6,8 @@
 lock_checks.py uses the lock from inside the browser. But the browser can't tell which of its windows are on the
 screen: for a hidden one, it says the same as for any other. So this asks the system:
   * While the browser is locked, the lock window is the only one, also after somebody has tried to bring the others
-    to the front. With the right PIN, all of them are back in their places, minimized, large or in full screen as
-    before, and the same one is in front.
+    to the front. With the right PIN, all of them are back in their places and on their desktops, minimized, large or
+    in full screen as before, and the same one is in front.
   * After a start with a PIN, no other window appears, not even for a moment. Closing the lock window ends the browser.
 
 --composed: the browser comes from compose.sh. The check needs a screen. On Linux, Xvfb is enough, with a window
@@ -29,16 +29,23 @@ import smoke_test
 SYSTEM = smoke_test.SYSTEM
 START = 90  # seconds that the first window may take
 LOCKED_START = 6  # seconds in which other windows would have appeared
+# macOS itself changes the height of a large window by two pixels, and calls the same one maximized or normal.
+NEAR = 4 if SYSTEM == "macos" else 0  # pixels
 
 TOOLS = """
-  // Every window with its place, and which one is in front. A minimized window has no place on the screen.
-  const describe = win => [`${win.gBrowser.contentTitle}:`, ["", "maximized", "minimized", "normal", "full screen"][win.windowState],
-    ...(win.windowState == win.STATE_MINIMIZED ? [] : [win.screenX, win.screenY, win.outerWidth, win.outerHeight]),
-    ...(win == Services.focus.activeWindow ? ["in front"] : [])].join(" ");
-  const state = () => windowsOf("navigator:browser").map(describe).sort();
+  const describe = win => ({
+    title: win.gBrowser.contentTitle,
+    state: ["", "maximized", "minimized", "normal", "full screen"][win.windowState],
+    // A minimized window has no place on the screen.
+    place: win.windowState == win.STATE_MINIMIZED ? [] : [win.screenX, win.screenY, win.outerWidth, win.outerHeight],
+    desktop: win.getWorkspaceID(),
+    isInFront: win == Services.focus.activeWindow,
+  });
+  const state = () => windowsOf("navigator:browser").map(describe).sort((a, b) => a.title.localeCompare(b.title));
 """
 
-# A normal window, a minimized one, a large one, and one in full screen, all with something that nobody should see
+# A normal window, a minimized one, a large one, and one in full screen, all with something that nobody should see.
+# On Linux, the large one is on another desktop. For macOS and Windows, that would need somebody who makes a second one.
 OPEN = """
   const [pin] = arguments;
   await ProfileLock.set(pin);
@@ -55,7 +62,12 @@ OPEN = """
     await sleep(1500);
   };
   await open("about:mozilla", win => win.minimize());
-  await open("about:buildconfig", win => win.maximize());
+  await open("about:buildconfig", win => {
+    win.maximize();
+    if (AppConstants.platform == "linux") {
+      win.moveToWorkspace("1");
+    }
+  });
   await open("about:robots", win => (win.fullScreen = true)); // on macOS, in a space of its own
   await sleep(1000);
   return state();
@@ -87,6 +99,15 @@ UNLOCK = """
 
 def script(body):
     return lock_checks.script(TOOLS + body)
+
+
+def is_as_before(now, before):
+    """For one window"""
+    is_near = [abs(a - b) <= NEAR for a, b in zip(now["place"], before["place"])]
+    states = {now["state"], before["state"]}
+    return (all(now[name] == before[name] for name in ("title", "desktop", "isInFront"))
+            and (len(states) == 1 or (NEAR and states == {"maximized", "normal"}))
+            and len(now["place"]) == len(before["place"]) and all(is_near))
 
 
 # --------------------------------------------------------------------------------- what is on the screen
@@ -198,7 +219,7 @@ class Screen:
         after = m.chrome_js(script(UNLOCK), [lock_checks.PIN])
         print(f"unlocked: {visible(browser.pid)}, {after}", flush=True)
         self.picture(f"lock-{name}-4-unlocked")
-        if after != before:
+        if not after or len(after) != len(before) or not all(map(is_as_before, after, before)):
             self.problems.append(f"the windows are not as before: {after}, not {before}")
 
     def locked_start(self):

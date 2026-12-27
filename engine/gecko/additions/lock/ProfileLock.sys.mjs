@@ -211,7 +211,7 @@ class ProfileLockService {
     this.#windows = new lazy.HiddenWindows({
       isAllowed: win =>
         this.#isOpening || win == this.#window || win == this.#selector,
-      onOpen: () => this.#isLocked && !this.#isStart && this.#showWindow(),
+      onOpen: () => !this.#isStart && this.#showWindow(),
     });
     this.#lines = new lazy.CommandLines(line => this.#onLine(line));
     setNotifications(false);
@@ -219,10 +219,11 @@ class ProfileLockService {
     Services.obs.addObserver(this, "quit-application-granted");
     this.#notify();
     // At the start, the window comes with the first command line.
-    if (this.#windows.count && !this.#isStart) {
-      await this.#windows.goToDesktop();
+    const windows = this.#windows;
+    if (windows.count && !this.#isStart) {
+      await windows.goToDesktop();
       await this.#showWindow();
-      await this.#windows.hide();
+      await windows.hide();
     }
   }
 
@@ -244,6 +245,9 @@ class ProfileLockService {
 
   /** Opens the lock window, or brings it to the front. */
   async #showWindow() {
+    if (!this.#isLocked) {
+      return;
+    }
     if (this.#window && !this.#window.closed) {
       this.#window.focus();
       return;

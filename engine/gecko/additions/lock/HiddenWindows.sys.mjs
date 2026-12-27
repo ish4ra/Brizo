@@ -247,7 +247,7 @@ class HiddenWindow {
     if (this.#focused?.isConnected) {
       Services.focus.setFocus(this.#focused, Services.focus.FLAG_NOSCROLL);
     }
-    if (IS_MAC && this.wasMinimized) {
+    if (this.wasMinimized && win.windowState != win.STATE_MINIMIZED) {
       win.minimize();
     }
   }

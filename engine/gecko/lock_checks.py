@@ -2,7 +2,7 @@
 
   pin_lock        Somebody sets a PIN in Settings, locks the browser, tries wrong PINs, has to wait, opens it with
                   the right PIN, changes the PIN and turns the lock off, all with the keyboard. While the browser is
-                  locked, its windows take no keys and no clicks, and nothing opens, whatever other programs ask for.
+                  locked, its windows and menus do nothing, and nothing opens, whatever other programs ask for.
                   feature_checks.py calls this one.
   locked_start    A profile with a PIN gets an address at the start and doesn't load it, or anything else. This start
                   has no screen, so nobody could enter a PIN, and it ends at once. Without the file of the lock, the
@@ -144,6 +144,15 @@ TRY = """
         click(win, element);
       }
     }
+  }
+  // On macOS, the menus of the program and of its icon in the Dock belong to a window that is never on the screen.
+  const items = browsers.map(win => [win, ["menu_newNavigatorTab", "menu_newNavigator", "menu_openAddons", "aboutName"]]);
+  if (Services.appShell.hasHiddenWindow) {
+    const ids = ["menu_settings", "aboutName", "menu_newNavigator", "macDockMenuNewWindow", "macDockMenuNewPrivateWindow"];
+    items.push([Services.appShell.hiddenDOMWindow, ids]);
+  }
+  for (const [win, ids] of items) {
+    ids.forEach(id => win.document.getElementById(id).doCommand());
   }
   // Another program opens a link, somebody starts the browser once more, and an extension opens a window.
   const run = (...words) => {
@@ -298,7 +307,7 @@ def pin_lock(m, shoot):
             problems.append(f"the lock window tells what is open: {locked}")
 
         tried = m.chrome_js(script(TRY), [f"{site.address}/link"])
-        expect("the browser after keys, clicks and links", tried["after"], tried["before"])
+        expect("the browser after keys, clicks, menus and links", tried["after"], tried["before"])
         expect("what can be seen of the windows behind the lock", set(tried["opacity"]), {"0"})
         expect("the lock window is in front", tried["front"], True)
         expect("windows with developer tools", tried["tools"], 0)

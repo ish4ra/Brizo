@@ -189,8 +189,11 @@ class OnTheScreen(unittest.TestCase):
 
     OPEN, LOCKED = [(1, "a"), (2, "b")], [(3, "lock")]
     RIGHT = [OPEN, LOCKED, LOCKED, OPEN]  # what the system says while it is open, locked, brought back and unlocked
+    LARGE = {"title": "a", "state": "maximized", "place": [0, 25, 1400, 830], "desktop": "1", "isInFront": True}
+    SMALL = {"title": "b", "state": "minimized", "place": [], "desktop": "1", "isInFront": False}
+    PLACES = [LARGE, SMALL]
 
-    def run_check(self, session=(*RIGHT, *RIGHT), start=None, code=0, after=("places", "places")):
+    def run_check(self, session=(*RIGHT, *RIGHT), start=None, code=0, after=(PLACES, PLACES)):
         """`session`: for a window in full screen in front, and for another one. `after`: what the browser says about its
         windows after each of them. `start`: one state after the other of the screen."""
         browser = unittest.mock.Mock(pid=1)
@@ -207,7 +210,7 @@ class OnTheScreen(unittest.TestCase):
                 return last["windows"]
             return next(seen)
         m = unittest.mock.Mock()
-        answers = {screen.OPEN: lambda: "places", screen.CHANGE_FRONT: lambda: "places", screen.UNLOCK: lambda: next(after)}
+        answers = {screen.OPEN: lambda: self.PLACES, screen.CHANGE_FRONT: lambda: self.PLACES, screen.UNLOCK: lambda: next(after)}
         answers = {screen.script(body): answer for body, answer in answers.items()}
         m.chrome_js.side_effect = lambda script, args=(): answers.get(script, lambda: None)()
         close = unittest.mock.Mock(side_effect=lambda *_: ended.update(it=True))
@@ -228,9 +231,19 @@ class OnTheScreen(unittest.TestCase):
         for change in (*({"session": [*session, *self.RIGHT]} for session in wrong),
                        *({"session": [*self.RIGHT, *session]} for session in wrong),
                        {"start": [[(1, "a")], self.LOCKED]}, {"start": [self.LOCKED, two]}, {"start": [[]]},
-                       {"after": ("others", "places")}, {"after": ("places", "others")}, {"code": 1}):
+                       {"after": ([self.SMALL], self.PLACES)}, {"after": (self.PLACES, False)}, {"code": 1}):
             result, errors, _ = self.run_check(**change)
             self.assertEqual((result, len(errors)), (1, 1), (change, errors))
+
+    def test_as_before(self):
+        for near, changes in ((0, ()), (4, ({"place": [0, 25, 1400, 828]}, {"state": "normal"}))):  # another system, and macOS
+            is_right = lambda **change: screen.is_as_before({**self.LARGE, **change}, self.LARGE)  # noqa: E731
+            with unittest.mock.patch.object(screen, "NEAR", near):
+                self.assertTrue(is_right())
+                self.assertTrue(screen.is_as_before(self.SMALL, self.SMALL))
+                for change in ({"place": [0, 25, 1400, 828]}, {"state": "normal"}, {"place": [0, 25, 1400, 820]}, {"state": "full screen"},
+                               {"state": "minimized", "place": []}, {"desktop": "0"}, {"isInFront": False}, {"title": "c"}):
+                    self.assertEqual(bool(is_right(**change)), change in changes, (near, change))
 
     def test_linux(self):
         text = "0x00800003  0 runner Licenses — Brizo\n0x0080001b  0 runner Brizo\n"
