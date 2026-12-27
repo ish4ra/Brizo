@@ -228,7 +228,7 @@ class Overlay(unittest.TestCase):
         asked |= set(re.findall(r"\{ ([a-z][\w-]*) \}", texts[".ftl"]))  # part of another text
         # Some names have a part that the code fills in.
         begins = "|".join({name.split("-")[0] for name in defined})
-        kinds = re.findall(r'^  (\w+): "\w+",$', re.search(r"const SIGNS = \{\n(.*?)\};", code, re.S).group(1), re.M)
+        kinds = re.findall(r"^  (\w+): ", re.search(r"const SIGNS = \{\n(.*?)\};", code, re.S).group(1), re.M)
         problems = set(re.findall(r'(?:UnreadableManifest\(|problem = )[^")]*"([\w-]+)"', code))
         verdicts = re.findall(r"(\w+):", re.search(r"const VERDICTS = \{(.*?)\};", code).group(1))
         parts = {"media-kind-": set(kinds) - {"image"}, "media-name-": kinds, "media-error-manifest-": problems,
