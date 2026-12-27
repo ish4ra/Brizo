@@ -12,7 +12,7 @@ import threading
 import time
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "engine", "gecko")]
-import feature_checks  # noqa: E402
+import check_tools  # noqa: E402
 import smoke_test  # noqa: E402
 
 SITES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sites.json"), encoding="utf-8"))
@@ -23,7 +23,7 @@ START = """
   const short = text => String(text ?? "").replace(/\\s+/g, " ").slice(0, 90);
   const items = () => MediaDetector.itemsOf(tab()).filter(({kind}) => kind != "image");
   const describe = i => `${i.kind} "${short(i.title)}" ${i.duration?.toFixed(1)} s${i.isLive ? " LIVE" : ""}${i.protectedBy ? " DRM " + i.protectedBy : ""}${i.problem ? " PROBLEM " + i.problem : ""}` +
-    ` element ${i.element ? `${i.element.width}x${i.element.height} playing ${i.element.isPlaying} heights ${i.element.heights}` : "-"} choices ` +
+    ` element ${i.element ? `${i.element.width}x${i.element.height} playing ${i.element.isPlaying} sound ${i.element.hasSound} pieces ${i.element.isInPieces} heights ${i.element.heights}` : "-"} choices ` +
     i.choices.map(c => `${c.isSound ? "sound" : c.height ?? "best"}:${c.size ?? "?"}<${c.sources.map(s => s.stream.kind).join("+") || "player"}>`).join(" ");
   const errors = () => Cc["@mozilla.org/consoleAPI-storage;1"].getService(Ci.nsIConsoleAPIStorage).getEvents()
     .filter(e => /additions/.test(e.filename)).map(e => e.arguments.map(String).join(" ").slice(0, 300)).slice(-6);
@@ -31,7 +31,7 @@ START = """
 
 
 def js(m, body, *args):
-    out = m.chrome_js("return (async () => {" + feature_checks.TOOLS + START + body + "\n}).apply(null, arguments).then(value => ({value}), "
+    out = m.chrome_js("return (async () => {" + check_tools.TOOLS + START + body + "\n}).apply(null, arguments).then(value => ({value}), "
                       "error => ({error: `${error?.name}: ${error?.message ?? error} ${error?.id ?? ''} ${error?.stack ?? ''}`}));", args)
     if "error" in out:
         raise RuntimeError(out["error"][:1500])
@@ -156,7 +156,8 @@ def visit(m, name, url, out):
       mm.addMessageListener("try:meta", ({data}) => resolve(data));
       mm.loadFrameScript("data:," + encodeURIComponent(`{ const d = content.document;
         sendAsyncMessage("try:meta", [...d.querySelectorAll('meta[property^="og:"], meta[name=description], meta[name^="twitter:t"], link[rel=canonical], h1')]
-          .map(e => (e.getAttribute("property") ?? e.getAttribute("name") ?? e.localName) + ": " + (e.content ?? e.href ?? e.textContent).slice(0, 160)).slice(0, 24)); }`), false);
+          .map(e => (e.getAttribute("property") ?? e.getAttribute("name") ?? e.localName) + ": " + (e.content ?? e.href ?? e.textContent).slice(0, 160)).slice(0, 24)
+          .concat(["says: " + Object.entries(Object.groupBy([...d.documentElement.innerHTML.matchAll(/"(?:has_audio|is_video_playback_muted|original_audio_title|is_music_muted|should_mute_audio|has_sound|music_metadata)[^,}]{0,60}/g)].map(m => m[0]), x => x)).map(([k, v]) => v.length + "x " + k).join(" | ").slice(0, 700)])); }`), false);
       return Promise.race([promise, sleep(2000).then(() => ["no answer"])]);"""):
         if not re.match(r"og:(image|locale|site_name|video:(type|width|height|tag))", line):
             print("  meta:", " ".join(line.split()))
@@ -172,7 +173,8 @@ def visit(m, name, url, out):
         session: (() => { try { const {title, artist} = tab().mediaController.getMetadata(); return `${title} / ${artist}`; } catch (e) { return "none"; } })(),
         items: items().slice(0, 8).map(describe),
         streams: (media?.streams ?? []).filter(s => !["image", "archive"].includes(s.kind)).slice(-14).map(s =>
-          `${s.kind} ${s.mimeType} ${URL.parse(s.url)?.host} ${s.name.slice(0, 40) + " " + URL.parse(s.url)?.pathname.slice(0, 60)} ${JSON.stringify(s.info)} ${s.size} ${s.problem} embedded ${s.isEmbedded} used ${s.isUsed} pending ${s.isPending} [${[...s.assets]}] "${short(s.pageTitle)}"`),
+          `${s.kind} ${s.mimeType} ${URL.parse(s.url)?.host} ${s.name.slice(0, 40) + " " + URL.parse(s.url)?.pathname.slice(0, 60)} ${JSON.stringify(s.info)} ${s.size} ${s.problem} embedded ${s.isEmbedded} used ${s.isUsed} pending ${s.isPending} [${[...s.assets]}] "${short(s.pageTitle)}" tracks ${s.tracks.map(t => `${t.kind}:${t.codecs}:${t.height ?? ""}`)}`),
+        elements: (window.heard ?? []).slice(-4),
         kinds: (media?.streams ?? []).length};""")
     print("badge", found["badge"], "| streams", found["kinds"], "| folds", found["folds"], "| session", found["session"])
     about = js(m, """
@@ -201,7 +203,7 @@ def visit(m, name, url, out):
             picture(m, name)
         except Exception as error:
             print("  no picture:", str(error)[:200])
-    for key in ("cards", "items", "streams"):
+    for key in ("cards", "items", "streams", "elements"):
         for line in found[key]:
             print(f"  {key}: {line}")
     if not found["cards"]:
@@ -257,6 +259,13 @@ def main(program):
         m.cmd("Marionette:SetContext", {"value": "chrome"})
         m.allow(110)
         m.chrome_js("window.resizeTo(1500, 950);", ())
+        js(m, """
+          const {setElements} = MediaDetector;
+          window.heard = [];
+          MediaDetector.setElements = function (frame, list) {
+            heard.push(list.map(e => `sound ${e.hasSound} pieces ${e.isInPieces} playing ${e.isPlaying} ${e.duration} s ${e.width}x${e.height} area ${Math.round(e.area)} ${String(e.src).slice(0, 70)}`).join(" / "));
+            return setElements.call(this, frame, list);
+          };""")
         print("formats:", js(m, """return ['video/mp4; codecs="avc1.640028"', 'audio/mp4; codecs="mp4a.40.2"', 'video/webm; codecs="vp9"', 'video/mp4; codecs="av01.0.08M.08"'].map(t => `${t} ${MediaSource.isTypeSupported(t)}`);"""))
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Local)
         threading.Thread(target=server.serve_forever, daemon=True).start()
