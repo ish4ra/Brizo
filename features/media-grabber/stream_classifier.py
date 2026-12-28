@@ -260,7 +260,8 @@ class TabStreams:
         """Take note of a response. Returns the stream that it belongs to, or None."""
         state = self._tabs.setdefault(tab, _Tab())
         try:
-            key, first, kind = address(response.url), address(response.asked_for or response.url), classify(response)
+            key, kind = address(response.url), classify(response)
+            first = address(response.asked_for) if 0 < len(response.asked_for) <= MAX_ADDRESS else key
         except ValueError:  # not a valid address
             return None
         # Live streams ask for their manifest again and again, and a server can send them to another address each time.

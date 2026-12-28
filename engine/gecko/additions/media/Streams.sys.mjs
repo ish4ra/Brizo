@@ -368,23 +368,19 @@ export class PageStreams {
    */
   add(response) {
     const kind = classify(response);
-    const { url } = response;
-    const askedFor = response.askedFor || url;
-    if (!URL.canParse(url) || !URL.canParse(askedFor)) {
+    const { url, askedFor } = response;
+    const start = askedFor && askedFor.length <= MAX_ADDRESS ? askedFor : url;
+    if (!URL.canParse(url) || !URL.canParse(start)) {
       return null;
     }
-    const first = address(askedFor);
+    const first = address(start);
     // Live streams ask for their manifest again and again, and a server can
     // send them to another address each time.
-    const isManifestAt = at => isManifest(this.#streams.get(at)?.kind);
+    const manifest = [first, this.#moved.get(first)].find(at =>
+      isManifest(this.#streams.get(at)?.kind)
+    );
     const isPart = this.#owners.has(first) || this.#parts.has(first);
-    const at = this.#moved.get(first);
-    const key =
-      isPart || isManifestAt(first)
-        ? first
-        : isManifestAt(at)
-          ? at
-          : address(url);
+    const key = isPart ? first : (manifest ?? address(url));
     const owner = this.#owners.get(key) ?? this.#parts.get(key) ?? key;
     let stream = this.#streams.get(owner) ?? null;
     if (!stream || (isManifest(kind) && !isManifest(stream.kind))) {

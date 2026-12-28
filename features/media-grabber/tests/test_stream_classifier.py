@@ -125,6 +125,7 @@ class Tabs(unittest.TestCase):
         self.add("other/a.mp4", content_type="video/mp4", asked_for=SITE + "a.mp4", tab=2)
         self.assertEqual(["b.mpd", "0/live.m3u8", "a.mp4", "other/a.mp4"], self.urls(2))
         self.assertIsNone(self.add("c.mp4", content_type="video/mp4", asked_for="https://[a.example/c.mp4", tab=2))
+        self.assertIsNotNone(self.add("d.mp4", content_type="video/mp4", asked_for=SITE + "d" * 9000, tab=4))
         # A strange playlist that has itself as a quality
         self.add("new/self.m3u8", MASTER.replace("1080.m3u8", SITE + "self.m3u8"), asked_for=SITE + "self.m3u8", tab=3)
         self.assertEqual(["new/self.m3u8"], self.urls(3))
