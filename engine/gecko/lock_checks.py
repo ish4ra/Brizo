@@ -162,6 +162,8 @@ TRY = """
   };
   Services.obs.addObserver(refuse, "quit-application-requested");
   items.forEach(([win]) => win.document.getElementById("menu_FileQuitItem").doCommand());
+  const quitsByMenu = quits;
+  press(lockWindow(), "Q", CTRL, ...(AppConstants.platform == "win" ? ["Shift"] : []));
   Services.obs.removeObserver(refuse, "quit-application-requested");
   // Another program opens a link, somebody starts the browser once more, and an extension opens a window.
   const run = (...words) => {
@@ -183,7 +185,7 @@ TRY = """
   const opacity = [...browsers, third].map(win => win.getComputedStyle(win.document.documentElement).opacity);
   const front = Services.focus.activeWindow == lockWindow();
   third.close();
-  return {before, after, opacity, front, quits, menus: items.length,
+  return {before, after, opacity, front, quitsByMenu, quitsByKey: quits - quitsByMenu, menus: items.length,
           tools: windowsOf("devtools:toolbox").length + windowsOf("devtools:webconsole").length};
 """
 
@@ -321,7 +323,8 @@ def pin_lock(m, shoot):
         expect("what can be seen of the windows behind the lock", set(tried["opacity"]), {"0"})
         expect("the lock window is in front", tried["front"], True)
         expect("windows with developer tools", tried["tools"], 0)
-        expect("menus in which Quit works", tried["quits"], tried["menus"])
+        expect("menus in which Quit works", tried["quitsByMenu"], tried["menus"])
+        expect("times that the lock window has understood the shortcut for Quit", tried["quitsByKey"], 1)
         expect("pages that were loaded meanwhile", site.asked, ["/"])
 
         wrong = m.chrome_js(script(WRONG), [list(WRONG_PINS), PIN])

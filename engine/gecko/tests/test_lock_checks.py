@@ -43,7 +43,7 @@ class Browser:
         if self.changes.get("opens_links"):
             urllib.request.urlopen(address, timeout=10).close()
         return {"before": "3, 3 closed", "after": "3, 3 closed", "opacity": ["0", "0", "0"], "front": True, "tools": 0,
-                "quits": 2, "menus": 2}
+                "quitsByMenu": 2, "quitsByKey": 1, "menus": 2}
 
     def wrong(self, pins, _right):
         answers = [["lock-wrong", 4 - i, 0] for i in range(len(pins) - 1)] + [["lock-wait", 0, 30]]
@@ -81,7 +81,8 @@ class PinLock(unittest.TestCase):
             "set_pin": [{"before": {"isSet": True, "commands": []}}, {"notTheSame": None}, {"wasSet": True}, {"commands": []},
                         {"settings": SETTINGS[:-1]}],
             "lock": [{"isLocked": False}, {"windows": 2}, {"focus": ""}, {"title": "Holiday plans — Brizo"}, {"texts": "Holiday plans"}],
-            "try": [{"after": "3, 4 closed"}, {"opacity": ["0", "1", "0"]}, {"front": False}, {"tools": 1}, {"quits": 1}],
+            "try": [{"after": "3, 4 closed"}, {"opacity": ["0", "1", "0"]}, {"front": False}, {"tools": 1}, {"quitsByMenu": 1},
+                    {"quitsByKey": 0}],
             "wrong": [{"answers": wrong[:-1]}, {"answers": [*wrong[:-1], ["lock-wait", 0, 5]]}, {"isRight": True}, {"isLocked": False},
                       {"isOff": False}, {"says": ""}, {"says": "Too many wrong PINs."}],
             "unlock": [{"isLocked": True}, {"opacity": ["1", "0"]}, {"keysWork": False}, {"titles": ["Holiday plans"]}, {"titles": ["A link"]}],

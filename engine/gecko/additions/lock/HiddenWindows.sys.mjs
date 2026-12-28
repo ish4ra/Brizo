@@ -53,12 +53,14 @@ const QUIT = ["cmd_quitApplication", "menu_FileQuitItem"];
 const ID = "profile-lock-windows";
 const MAX_CHANGE = 3000; // milliseconds until a window has moved
 const MAX_ANIMATION = 2000; // milliseconds until it has got or left full screen
+const SLOW_ANIMATION = 5000; // the same on a very slow Mac
 const LOOK_AGAIN = [300, 700, 1000, 1500]; // milliseconds between two looks
 
 // On macOS: window -> when it began to get full screen, or to leave it
 const changes = new WeakMap();
 const noteChange = ({ currentTarget }) =>
   changes.set(currentTarget, ChromeUtils.now());
+const sinceChange = win => ChromeUtils.now() - (changes.get(win) ?? -Infinity);
 
 /** Null for windows that are only in memory. Extensions have such windows. */
 function appWindowOf(win) {
@@ -100,16 +102,11 @@ function closePopups(win) {
 const sleep = milliseconds =>
   new Promise(resolve => lazy.setTimeout(resolve, milliseconds));
 
-/** Waits for an event of one of the windows, at most for a moment. */
-const heard = (type, ...windows) =>
+/** Waits for an event of a window, at most for a moment. */
+const heard = (type, win, milliseconds = MAX_CHANGE) =>
   Promise.race([
-    ...windows.map(
-      win =>
-        new Promise(resolve =>
-          win.addEventListener(type, resolve, { once: true })
-        )
-    ),
-    sleep(MAX_CHANGE),
+    new Promise(resolve => win.addEventListener(type, resolve, { once: true })),
+    sleep(milliseconds),
   ]);
 
 const isOnSameScreen = (a, b) =>
@@ -202,7 +199,7 @@ class HiddenWindow {
       await Promise.race([isBack.catch(console.error), sleep(MAX_CHANGE)]);
     }
     this.takeAway();
-    if (IS_MAC) {
+    if (sinceChange(win) < SLOW_ANIMATION) {
       this.#lookAgain().catch(console.error);
     }
   }
@@ -234,6 +231,10 @@ class HiddenWindow {
     setVisible(win, false);
   }
 
+  /**
+   * Not for every window: macOS never says that one on another desktop is out
+   * of sight, and takeAway() would bring people to that desktop.
+   */
   async #lookAgain() {
     for (const milliseconds of LOOK_AGAIN) {
       await sleep(milliseconds);
@@ -368,8 +369,7 @@ export class HiddenWindows {
       return;
     }
     const windows = Array.from(this.#hidden.values(), ({ win }) => win);
-    const last = Math.max(...windows.map(win => changes.get(win) ?? -Infinity));
-    const rest = last + MAX_ANIMATION - ChromeUtils.now();
+    const rest = MAX_ANIMATION - Math.min(...windows.map(sinceChange));
     if (rest > 0) {
       await sleep(rest);
     }
@@ -386,9 +386,10 @@ export class HiddenWindows {
         ({ windowState, STATE_MINIMIZED }) => windowState != STATE_MINIMIZED
       ) ?? others[0];
     if (win) {
-      const isThere = heard("occlusionstatechange", win, shown);
+      // The lock window would still open in the old space before that is gone.
+      const isGone = heard("occlusionstatechange", shown, MAX_ANIMATION);
       leave(shown, win);
-      await isThere;
+      await isGone;
     }
   }
 

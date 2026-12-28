@@ -10,6 +10,9 @@ import {
   takeOnlyDigits,
 } from "chrome://browser/content/additions/lock/common.mjs";
 
+const { AppConstants } = ChromeUtils.importESModule(
+  "resource://gre/modules/AppConstants.sys.mjs"
+);
 const { ProfileLock } = ChromeUtils.importESModule(
   "moz-src:///browser/components/additions/lock/ProfileLock.sys.mjs"
 );
@@ -20,7 +23,18 @@ const { SelectableProfileService } = ChromeUtils.importESModule(
   "resource:///modules/profiles/SelectableProfileService.sys.mjs"
 );
 
-const [form, name, pin, unlock, message, help, address, forgot, profiles] = [
+const [
+  form,
+  name,
+  pin,
+  unlock,
+  message,
+  help,
+  address,
+  forgot,
+  profiles,
+  quit,
+] = [
   "form",
   "name",
   "pin",
@@ -30,6 +44,7 @@ const [form, name, pin, unlock, message, help, address, forgot, profiles] = [
   "address",
   "forgot",
   "profiles",
+  "quit",
 ].map(id => document.getElementById(id));
 
 let isBusy = false;
@@ -124,6 +139,12 @@ window.addEventListener("close", event => {
     ProfileLock.quit();
   }
 });
+
+// The same shortcut as in the browser, whose windows get no keys now
+if (AppConstants.platform == "win") {
+  quit.setAttribute("modifiers", "accel,shift");
+}
+quit.addEventListener("command", () => ProfileLock.quit());
 
 // Files and links that somebody drops here would open in this window.
 for (const type of ["dragover", "drop"]) {
