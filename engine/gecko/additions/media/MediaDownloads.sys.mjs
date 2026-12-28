@@ -268,20 +268,27 @@ class JobSaver extends DownloadSaver {
   }
 }
 
-/** The text of a manifest or playlist, after it was checked for DRM. */
-async function textOf(page, stream, url) {
+/**
+ * A manifest or playlist as {url, text}, after it was checked for DRM. The
+ * addresses in it build on `url`.
+ */
+async function contentOf(page, stream, url) {
   if (stream.unchecked(url).includes(url)) {
     const { mimeType, source } = stream;
-    const text = await loadText(url, source);
-    page.add({ url, text, contentType: mimeType, source });
+    const answer = await loadText(url, source);
+    page.add({ ...answer, askedFor: url, contentType: mimeType, source });
   }
   if (stream.protectedBy) {
     throw new Protected(stream.protectedBy);
   }
-  if (stream.problem) {
-    throw new MediaError(`media-error-manifest-${stream.problem}`);
+  // A server can also send something that is no manifest.
+  const content = stream.contents.get(address(url));
+  if (!content || content.problem) {
+    throw new MediaError(
+      `media-error-manifest-${content?.problem ?? "damaged"}`
+    );
   }
-  return stream.contents.get(address(url)).text;
+  return { url: content.url, text: content.text };
 }
 
 /**
@@ -292,7 +299,7 @@ async function wantedFor(page, { sources, isSound }, language) {
   const [{ stream }] = sources;
   if (isManifest(stream.kind) && !stream.manifest) {
     // Nobody knew the qualities until now.
-    await textOf(page, stream, stream.url);
+    await contentOf(page, stream, stream.url);
     const { choices } = itemsOf({ streams: [stream] })[0];
     const found = choices.find(choice => !!choice.isSound == !!isSound);
     if (isSound && !found) {
@@ -310,13 +317,12 @@ async function wantedFor(page, { sources, isSound }, language) {
   for (const { stream: from, track, kinds } of sources) {
     const { kind, source, duration } = from;
     const url = track?.playlist || from.url;
-    const isFile = !isManifest(kind);
     wanted.push({
       kinds,
       source,
-      url,
-      type: isFile ? "file" : kind,
-      text: isFile ? null : await textOf(page, from, url),
+      ...(isManifest(kind)
+        ? { type: kind, ...(await contentOf(page, from, url)) }
+        : { type: "file", url }),
       id: track?.id,
       size: track && duration && (track.bandwidth * duration) / 8,
     });

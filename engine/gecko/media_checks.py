@@ -317,6 +317,8 @@ const load = {
   // The part is in the address.
   reel: async (file, [first, last]) => fetch(`${CDN}/media/${file}?bytestart=${first}&byteend=${last}`),
   stream: async (file, [first, last]) => fetch(`/media/${file}`, {headers: {Range: `bytes=${first}-${last}`}}),
+  // The server sends the player to another host.
+  moved: async (file, [first, last]) => fetch(`/moved/${file}`, {headers: {Range: `bytes=${first}-${last}`}}),
   clip: async (file, part) => fetch("/own-protocol", {method: "POST", body: JSON.stringify({file, part})}),
 };
 const read = {clip: data => data.slice(4).map(byte => byte ^ 0x5a)};
@@ -364,9 +366,9 @@ def manifest(folder, protection=""):
 def playlist(name, parts):
     """A playlist for HLS whose pieces are parts of one file."""
     lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD",
-             f'#EXT-X-MAP:URI="../media/{name}",BYTERANGE="{parts["init"][1] + 1}@0"']
+             f'#EXT-X-MAP:URI="{name}",BYTERANGE="{parts["init"][1] + 1}@0"']
     for first, last in parts["pieces"]:
-        lines += ["#EXTINF:1.0,", f"#EXT-X-BYTERANGE:{last - first + 1}@{first}", f"../media/{name}"]
+        lines += ["#EXTINF:1.0,", f"#EXT-X-BYTERANGE:{last - first + 1}@{first}", name]
     return "\n".join([*lines, "#EXT-X-ENDLIST", ""])
 
 
@@ -493,8 +495,11 @@ def fetching(address):
     return f'await (await fetch("{address}")).text();'
 
 
+MOVED = "moved"  # The content is the address where a file is now.
+
+
 def pages(port):
-    """{path: (type, content)}. Everything in /media/ is only for browsers that have signed in."""
+    """{path: (type, content)}. Everything in /media/ and /moved/ is only for browsers that have signed in."""
     cdn = f"http://localhost:{port}"
     data = json.dumps({"video": {"dash_manifest_xml_string": manifest(f"{cdn}/media/")}}).replace("<", "\\u003C")
     lists = "".join(fetching(f"/hls/{name}.m3u8") for name in ("master", "pictures", "sound"))
@@ -502,7 +507,7 @@ def pages(port):
         "/": page("Signed in", ""),
         "/post": page("Sunset at the sea", '<video src="/media/478123905_612093_n.mp4" controls muted autoplay loop></video>', "(2) "),
         "/reel": page("Surfing before breakfast", f'<script type="application/json">{data}</script>' + player("reel", host=cdn)),
-        "/stream": page("The harbour at night", player("stream", lists)),
+        "/stream": page("The harbour at night", player("moved", lists)),
         "/film": page("A walk along the cliffs", player("stream", fetching("/media/film.mpd"))),
         "/lesson": page("Reading the wind", f"<script>(async () => {{ {fetching('/media/lesson.m3u8')} }})();</script>"),
         "/radio": page("News from the lighthouse", f"<script>(async () => {{ {fetching('/hls/sound.m3u8')} }})();</script>"),
@@ -530,8 +535,13 @@ def pages(port):
         "/originals/film.mp4": (MP4, sample("film.mp4")),
         "/originals/web-sound.mp4": ("audio/mp4", sample("web-sound.mp4")),
         "/hls/master.m3u8": (M3U8, HLS.encode()),
-        "/hls/pictures.m3u8": (M3U8, playlist("web-pictures.mp4", PICTURES).encode()),
-        "/hls/sound.m3u8": (M3U8, playlist("web-sound.mp4", SOUND).encode()),
+        # The playlists have moved, their pieces are where they are now, and from there it goes on to the other host.
+        "/hls/pictures.m3u8": (MOVED, "/moved/pictures.m3u8"),
+        "/hls/sound.m3u8": (MOVED, "/moved/sound.m3u8"),
+        "/moved/pictures.m3u8": (M3U8, playlist("web-pictures.mp4", PICTURES).encode()),
+        "/moved/sound.m3u8": (M3U8, playlist("web-sound.mp4", SOUND).encode()),
+        "/moved/web-pictures.mp4": (MOVED, f"{cdn}/media/web-pictures.mp4"),
+        "/moved/web-sound.mp4": (MOVED, f"{cdn}/media/web-sound.mp4"),
         "/hls/languages.m3u8": (M3U8, LANGUAGES.encode()),
         "/hls/fairplay.m3u8": (M3U8, FAIRPLAY.encode()),
     }
@@ -553,9 +563,11 @@ class Request(http.server.BaseHTTPRequestHandler):
         kind, content = site.pages.get(path) or self.saved_file(path) or (None, b"")
         if not kind:
             return self.answer(404, "text/plain", b"")
-        if path.startswith("/media/") and not self.may_have(path):
+        if path.startswith(("/media/", "/moved/")) and not self.may_have(path):
             site.refused.append(self.path)
             return self.answer(403, "text/plain", b"")
+        if kind == MOVED:
+            return self.answer(302, "text/plain", b"", {"Location": content})
         headers = {"Set-Cookie": f"{COOKIE}; Path=/; HttpOnly; SameSite=Lax"} if path == "/" else {}
         if path in COMPRESSED:
             return self.answer(200, kind, gzip.compress(content), {"Content-Encoding": "gzip"})
@@ -583,7 +595,7 @@ class Request(http.server.BaseHTTPRequestHandler):
         return COOKIE in self.headers.get("Cookie", "")
 
     def may_have(self, path):
-        """The files of /reel come from another host, which has no cookies, but wants to know the page."""
+        """The files of /reel and /stream come from another host, which has no cookies, but wants to know the page."""
         host = f"http://127.0.0.1:{self.server.server_address[1]}/"
         if self.headers["Host"].startswith("localhost"):
             return self.headers.get("Referer", "").startswith(host)

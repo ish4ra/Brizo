@@ -81,19 +81,36 @@ function openChannel(url, source, range) {
   };
   // A film would push everything else out of the cache.
   channel.loadFlags |= Ci.nsIRequest.INHIBIT_CACHING;
-  adjustChannel(channel, source);
-  if (range) {
-    const [first, last] = range;
-    channel.setRequestHeader("Range", `bytes=${first}-${last ?? ""}`, false);
-    channel.setRequestHeader("Accept-Encoding", "identity", false);
-  }
+  const prepare = target => {
+    adjustChannel(target, source);
+    if (range) {
+      const [first, last] = range;
+      target.setRequestHeader("Range", `bytes=${first}-${last ?? ""}`, false);
+      target.setRequestHeader("Accept-Encoding", "identity", false);
+    }
+  };
+  prepare(channel);
+  channel.notificationCallbacks = {
+    QueryInterface: ChromeUtils.generateQI([
+      "nsIChannelEventSink",
+      "nsIInterfaceRequestor",
+    ]),
+    getInterface: ChromeUtils.generateQI(["nsIChannelEventSink"]),
+    // The server sends it to another address. That is a new request, and
+    // Firefox doesn't give it what was added to this one.
+    asyncOnChannelRedirect(_, target, _flags, callback) {
+      prepare(target.QueryInterface(Ci.nsIHttpChannel));
+      callback.onRedirectVerifyCallback(Cr.NS_OK);
+    },
+  };
   return channel;
 }
 
 /**
- * One request. `onStart(response)` gets {status, size, total}: the bytes that
- * will come, and those of the whole file, or null. `onData(bytes)` can return a
- * promise, and gets nothing more until then.
+ * One request. `onStart(response)` gets {url, status, size, total}: the address
+ * that has answered in the end, the bytes that will come, and those of the
+ * whole file, or null. `onData(bytes)` can return a promise, and gets nothing
+ * more until then.
  */
 export async function request(url, source, options) {
   const { range, signal, onStart = () => {}, onData } = options;
@@ -123,6 +140,7 @@ export async function request(url, source, options) {
       const size = channel.contentLength;
       try {
         onStart({
+          url: channel.URI.specIgnoringRef,
           status,
           size: size >= 0 ? size : null,
           total: total
@@ -227,13 +245,17 @@ export function loadData(url, source, { range, signal, onProgress } = {}) {
   }, signal);
 }
 
-/** Load a text, such as the manifest of a stream. */
-export async function loadText(url, source, signal) {
+/** Load a text, such as the manifest of a stream: {url, text}. */
+export async function loadText(address, source, signal) {
   return retry(async () => {
     const decoder = new TextDecoder();
+    let url = address;
     let text = "";
-    await request(url, source, {
+    await request(address, source, {
       signal,
+      onStart(response) {
+        ({ url } = response);
+      },
       onData(data) {
         text += decoder.decode(data, { stream: true });
         if (text.length > MAX_SIZE) {
@@ -241,6 +263,6 @@ export async function loadText(url, source, signal) {
         }
       },
     });
-    return text;
+    return { url, text };
   }, signal);
 }

@@ -58,6 +58,7 @@ class Response:
     user_agent: str = ""
     text: str | None = None
     start: bytes = b""
+    asked_for: str = ""  # the first address, if a server has sent the page to another one. Manifests have the first one
 
 
 @dataclasses.dataclass(frozen=True)
@@ -215,6 +216,7 @@ class _Tab:
     streams: dict = dataclasses.field(default_factory=dict)  # address -> Stream
     playlists: dict = dataclasses.field(default_factory=dict)  # address -> address of the stream it belongs to
     parts: dict = dataclasses.field(default_factory=dict)  # the same for other files, with a hash of the address to save memory
+    moved: dict = dataclasses.field(default_factory=dict)  # address that the page asked for -> address of the stream
     protected: str | None = None
 
 
@@ -258,9 +260,12 @@ class TabStreams:
         """Take note of a response. Returns the stream that it belongs to, or None."""
         state = self._tabs.setdefault(tab, _Tab())
         try:
-            key, kind = address(response.url), classify(response)
+            key, first, kind = address(response.url), address(response.asked_for or response.url), classify(response)
         except ValueError:  # not a valid address
             return None
+        # Live streams ask for their manifest again and again, and a server can send them to another address each time.
+        manifest = next((at for at in (first, state.moved.get(first)) if at in state.streams and state.streams[at].kind in MANIFESTS), None)
+        key = first if first in state.playlists or hash(first) in state.parts else manifest or key
         stream = state.streams.get(state.playlists.get(key) or state.parts.get(hash(key)) or key)
         if stream is None or kind in MANIFESTS and stream.kind not in MANIFESTS:
             if kind is None or sum(other.kind is kind for other in state.streams.values()) >= MAX_STREAMS:
@@ -268,6 +273,8 @@ class TabStreams:
             stream_id = hashlib.sha256(f"{tab} {key}".encode("utf-8", "replace")).hexdigest()[:16]
             url = response.url if kind in MANIFESTS else key
             stream = state.streams[key] = Stream(stream_id, tab, kind, url, protected=stream and stream.protected)
+            if first != key:
+                state.moved[first] = key
             self._apply_page_protection(state, stream)
         if key == address(stream.url):
             stream.name = file_name(response) or stream.name
@@ -313,11 +320,13 @@ class TabStreams:
             state.parts[hash(key)] = own
             if len(state.parts) > MAX_PARTS:
                 del state.parts[next(iter(state.parts))]
-        part = state.streams.pop(key, None)
-        if part is None:
+        at = key if key in state.streams else state.moved.get(key)
+        part = state.streams.get(at)
+        if part is None or part is stream:
             return
+        del state.streams[at]
         stream.protected = stream.protected or part.protected
         if part.kind in MANIFESTS:
-            stream.contents = {**part.contents, **stream.contents}
+            stream.contents = {key if name == at else name: content for name, content in part.contents.items()} | stream.contents
             for group in (state.playlists, state.parts):
-                group.update((other, own) for other, owner in group.items() if owner == key)
+                group.update((other, own) for other, owner in group.items() if owner == at)

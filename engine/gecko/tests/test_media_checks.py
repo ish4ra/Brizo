@@ -260,6 +260,22 @@ class Website(unittest.TestCase):
             data = answer.read()
         self.assertEqual((data[:4], bytes(byte ^ 0x5A for byte in data[4:])), (b"own1", sample("web-sound.mp4")[:10]))
 
+    def test_playlists_and_pieces_that_have_moved(self):
+        for name, file in (("pictures", "web-pictures.mp4"), ("sound", "web-sound.mp4")):
+            request = urllib.request.Request(f"{self.site.address}/hls/{name}.m3u8", headers=self.signed_in)
+            with urllib.request.urlopen(request, timeout=10) as answer:
+                self.assertEqual(answer.url, f"{self.site.address}/moved/{name}.m3u8")
+                self.assertIn(f"\n{file}\n", answer.read().decode())
+            # The pieces are where the playlist is now, and not where it was. From there it goes on to the other host.
+            self.assertEqual(self.status(f"{self.site.address}/hls/{file}", **self.signed_in), 404)
+            self.assertEqual(self.site.refused, [])
+            self.assertEqual(self.status(f"{self.site.address}/moved/{file}"), 403)
+            self.assertEqual(self.site.refused.pop(), f"/moved/{file}")
+            request = urllib.request.Request(f"{self.site.address}/moved/{file}", headers=self.signed_in | {"Range": "bytes=0-9"})
+            with urllib.request.urlopen(request, timeout=10) as answer:
+                self.assertEqual(answer.url, self.site.address.replace("127.0.0.1", "localhost") + f"/media/{file}")
+                self.assertEqual(answer.read(), sample(file)[:10])
+
     def test_a_compressed_text_and_a_saved_file(self):
         _, data, headers = get(self.site.address + "/hls/languages.m3u8")
         self.assertEqual((headers["Content-Encoding"], gzip.decompress(data).decode()), ("gzip", checks.LANGUAGES))

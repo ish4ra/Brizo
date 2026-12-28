@@ -9,7 +9,7 @@
  */
 
 import { MediaFile } from "./MediaFile.sys.mjs";
-import { loadData, loadText, request, retry } from "./MediaLoader.sys.mjs";
+import { loadData, request, retry } from "./MediaLoader.sys.mjs";
 import { MediaError } from "./MediaShared.sys.mjs";
 import { dashPieces, hlsPieces } from "./Pieces.sys.mjs";
 
@@ -133,9 +133,9 @@ export class StreamJob {
 
   /**
    * `wanted` are the sources: {kinds, source, url, type}, where `type` is
-   * "hls", "dash" (with `text` and `id`) or "file". `kinds` are the tracks to
-   * take from it. `size` is how many bytes it will probably have, if somebody
-   * knows.
+   * "hls" (with `text`), "dash" (with `text` and `id`) or "file". `kinds` are
+   * the tracks to take from it. `size` is how many bytes it will probably have,
+   * if somebody knows.
    * `options` are {title, needs}: see MediaFile.sys.mjs.
    */
   constructor(path, wanted, options) {
@@ -217,7 +217,6 @@ export class StreamJob {
   }
 
   async #planPieces({ type, url, text, id, source }, copyPath, { signal }) {
-    text ??= await loadText(url, source, signal);
     const { pieces, file, offset, isLive } =
       type == "hls"
         ? hlsPieces(text, url)

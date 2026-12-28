@@ -543,7 +543,9 @@ function addElements(items, elements, protectedBy) {
     const { src, isInPieces, duration, area } = element;
     const own = /^https?:/.test(src) && address(src);
     const fileOf = ({ streams }) =>
-      streams.find(({ url }) => address(url) == own);
+      streams.find(
+        ({ url, askedFor }) => address(url) == own || askedFor == own
+      );
     const item = isInPieces ? findPieces(items, element) : items.find(fileOf);
     if (!item) {
       rest.push(element);

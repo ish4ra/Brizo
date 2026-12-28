@@ -149,8 +149,8 @@ class Page extends PageStreams {
   piece(url, about, size) {
     return this.file(`${url}&bytestart=0&byteend=999`, about, 1000, { status: 206, contentRange: `bytes 0-999/${size}` });
   }
-  playlist(url, text) {
-    return this.add({ url, contentType: "application/vnd.apple.mpegurl", status: 200, size: 0, text: `#EXTM3U\n${text}\n#EXT-X-ENDLIST` });
+  playlist(url, text, more) {
+    return this.add({ url, contentType: "application/vnd.apple.mpegurl", status: 200, size: 0, text: `#EXTM3U\n${text}\n#EXT-X-ENDLIST`, ...more });
   }
   items(...elements) {
     const usual = { isInPieces: true, isVideo: true, hasSound: true, isPlaying: false, area: 100, heights: [], src: "blob:x" };
@@ -319,6 +319,26 @@ test("a playlist without qualities", () => {
   sound.playlist("https://a.example/b/list.m3u8", `#EXT-X-MAP:URI="init.mp4"\n${list}`);
   sound.file("https://a.example/b/init.mp4", info(["audio"], null), 600, { contentType: "audio/mp4" });
   assert.deepEqual(sound.items().map(item => `${item.kind}: ${choicesOf(item)}`), ["audio: sound"]);
+});
+
+test("servers that send the page to another address", () => {
+  const page = new Page();
+  page.playlist("https://a.example/film/master.m3u8", "#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720\n720.m3u8");
+  // The playlist comes from another server. The files in it are there as well, and one of them comes from a third server.
+  const askedFor = "https://a.example/film/720.m3u8";
+  page.playlist("https://b.example/7/720.m3u8?key=1", '#EXT-X-MAP:URI="start.mp4"\n#EXTINF:15,\n1.mp4', { askedFor });
+  page.file("https://c.example/x", info(["video", "audio"], null, 1280, 720), 2e5, { askedFor: "https://b.example/7/start.mp4" });
+  const [film, ...others] = page.items({ duration: 15, width: 1280, height: 720 });
+  assert.equal(others.length, 0);
+  assert.equal(choicesOf(film), "720 sound");
+  assert.equal(film.streams[0].contents.get(askedFor).url, "https://b.example/7/720.m3u8?key=1");
+  // The page knows a file only by the address that it asked for.
+  const file = new Page();
+  file.file("https://b.example/1.mp4?key=1", info(["video", "audio"], 60, 640, 360), 5e6, { askedFor: "https://a.example/play/1" });
+  file.file("https://b.example/2.mp4?key=2", info(["video", "audio"], 60, 640, 360), 6e6, { askedFor: "https://a.example/play/2" });
+  const items = file.items({ src: "https://a.example/play/2", isInPieces: false, isPlaying: true, duration: 60, width: 640, height: 360 });
+  assert.deepEqual(items.map(({ element, streams }) => [!!element, streams[0].url]),
+    [[true, "https://b.example/2.mp4?key=2"], [false, "https://b.example/1.mp4?key=1"]]);
 });
 
 test("a player that nobody can look into", () => {

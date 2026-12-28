@@ -117,8 +117,9 @@ print(ask("detect_streams", tab=1, responses=[{"url": "https://media.example/fil
 | `status` | `download`, or nothing for all | State, progress, speed, files and error |
 
 A response needs only its `url`. The rest is what the browser knows: `content_type`, `status`, `method`,
-`size`, `content_range`, `disposition`, `referer`, `user_agent`, the content of a manifest in `text`, and
-the first bytes of a media file in `start` (Base64). `key_system` tells that the page really uses DRM.
+`size`, `content_range`, `disposition`, `referer`, `user_agent`, the content of a manifest in `text`,
+the first bytes of a media file in `start` (Base64), and in `asked_for` the first address, if a server has
+sent the page to another one. `key_system` tells that the page really uses DRM.
 
 An error has a sentence for the user and one of these codes: `protected`, `content_needed` (load `urls`
 and send them with `detect_streams`), `unreadable`, `not_supported`, `bad_request`, `program_missing`,
@@ -167,7 +168,7 @@ ones difficult:
 | --- | --- |
 | A post | One file, which the server only gives to a browser that has signed in and comes from the page |
 | A reel, as on Facebook, Instagram and Reddit | Pictures and sound in two files on another host, loaded in parts |
-| Three streams | HLS and DASH with several qualities, and HLS with AES-128 |
+| Three streams | HLS and DASH with several qualities, and HLS with AES-128. The server sends the first one's playlists to another address, and their pieces to another host |
 | A radio | HLS with only sound: the playlist doesn't say so, but its first piece does |
 | A clip, as on YouTube | A player with a protocol that nobody else can read |
 | A song | Two languages, qualities for old and new players, and "only the sound" |
@@ -182,33 +183,37 @@ it with the original, picture by picture.
 
 On 2026-12-27 a running Brizo, put together with [`compose.sh`](../../engine/gecko/compose.sh), opened real pages on GitHub's
 computers. Nobody was signed in. The test saved the video that was playing, in its best quality or, if it was long, in a
-smaller one, and then only its sound. FFmpeg decoded the first minute of every file without an error, and in every film,
-pictures and sound had about the same length. An empty field means: not tried there.
+smaller one, and then only its sound. In the last round, that made 129 files from 48 addresses. FFmpeg decoded the first
+minute of every file without an error, and in every film, pictures and sound had about the same length. An empty field
+means: no result there. "Player for other websites" is the page that other websites show in a frame. The test opened it by
+its own address.
 
 | | Saved | Linux | Windows | macOS |
 | --- | --- | --- | --- | --- |
 | Facebook: reels and Watch | 720p with sound | ✅ | ✅ | ✅ |
-| Facebook: a video, embedded on another website | 720p with sound | ✅ | | |
 | Instagram: reels and posts | 640p and 720p with sound | ✅ | ✅ | ✅ |
 | TikTok: a video | 540p with sound | ✅ | ✅ | ✅ |
-| TikTok: the list of a profile, through the hidden browser | 540p and 720p with sound | ✅ | ✅ | |
+| TikTok: the page of a profile, as a file or through the hidden browser | 540p and 720p with sound | ✅ | ✅ | |
 | Bluesky | 720p with sound | ✅ | ✅ | ✅ |
 | Reddit's video server | 360p with sound | ✅ | ✅ | ✅ |
-| X | 720p with sound | ✅ | ✅ | |
-| Vimeo: a video, embedded on another website | 360p with sound | ✅ | ✅ | |
-| Dailymotion | 288p with sound | ✅ | ✅ | |
+| X | 720p with sound | ✅ | ✅ | ✅ |
+| Vimeo's player for other websites | 360p with sound | ✅ | ✅ | ✅ |
+| Dailymotion | 288p with sound | ✅ | ✅ | ✅ |
 | VK, a clip on Twitch | 1080p with sound | ✅ | | |
 | Threads, Tumblr, Odysee, Streamable, Wikimedia Commons, TED, archive.org, CNN, Telegram, LinkedIn, 9GAG | 360p to 720p with sound | ✅ | | |
 | Imgur | 390p, a video without sound | ✅ | | |
-| SoundCloud, Bandcamp's player | sound | ✅ | | |
+| The players of Facebook, X and TikTok for other websites | 540p and 720p with sound | ✅ | | |
+| The players of SoundCloud and Bandcamp for other websites | sound | ✅ | | |
 | Coub | the video and its sound as two files, as the website has them | ✅ | | |
 
 - **YouTube could not be tried.** It asks these computers to sign in, "to confirm you're not a bot". The same goes for
   bilibili, Rumble, Pinterest, Mixcloud, and the pages of Reddit and Vimeo. YouTube is the first point of the
   [checklist for the owner](../../docs/OWNER_TEST_CHECKLIST.md).
-- **Not tried: pages that need an account.** The website of the checks has a page like that.
+- **Not tried: pages that need an account.** The website of the checks has a page like that. SoundCloud's own page wanted one
+  in the last round. In earlier rounds, songs could be saved from it.
 - Some videos have no sound for visitors without an account. One reel on Facebook was like that. On Instagram, the page itself
   says so.
+- On the Mac, the click of the test opened a link on TikTok's profile pages, and not a video.
 - A video on Vimeo with PlayReady was refused, as it should be.
 - Websites change. This list says what worked on that day.
 

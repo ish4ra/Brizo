@@ -105,10 +105,11 @@ function ownHeaders(channel) {
 
 /** What the rules in Streams.sys.mjs want to know about a response. */
 function describe(channel) {
-  const { loadInfo, URI } = channel;
+  const { loadInfo, originalURI, URI } = channel;
   const header = name => attempt(() => channel.getResponseHeader(name), "");
   return {
     url: URI.specIgnoringRef,
+    askedFor: originalURI.specIgnoringRef,
     contentType: header("Content-Type"),
     status: channel.responseStatus,
     method: channel.requestMethod,
@@ -415,8 +416,12 @@ export const MediaDetector = {
 
   async _readManifest(tab, window, { url, source, mimeType }) {
     try {
-      const text = await loadText(url, source);
-      this._add(tab, window, { url, contentType: mimeType, text });
+      const answer = await loadText(url, source);
+      this._add(tab, window, {
+        ...answer,
+        askedFor: url,
+        contentType: mimeType,
+      });
     } catch (error) {
       // The download will say what is wrong.
       ignore(error);

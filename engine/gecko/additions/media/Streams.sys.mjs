@@ -225,6 +225,7 @@ export class Stream {
   id = `stream-${this.order}`;
   kind;
   url;
+  askedFor = ""; // its address before a server has sent the page to another one
   name = "";
   mimeType = "";
   size = null;
@@ -294,6 +295,7 @@ export class PageStreams {
   #streams = new Map(); // address -> Stream
   #owners = new Map(); // address of a playlist -> address of its stream
   #parts = new Map(); // the same for other files
+  #moved = new Map(); // address that was asked for -> address of the stream
   #responses = 0;
   #page = null; // {address, title}
   #parseXML;
@@ -359,13 +361,30 @@ export class PageStreams {
     }
   }
 
-  /** Take note of a response. Returns the stream it belongs to, or null. */
+  /**
+   * Take note of a response. Returns the stream it belongs to, or null. If a
+   * server has sent the page to another address, `askedFor` is the first one:
+   * the one that manifests have.
+   */
   add(response) {
     const kind = classify(response);
-    if (!URL.canParse(response.url)) {
+    const { url } = response;
+    const askedFor = response.askedFor || url;
+    if (!URL.canParse(url) || !URL.canParse(askedFor)) {
       return null;
     }
-    const key = address(response.url);
+    const first = address(askedFor);
+    // Live streams ask for their manifest again and again, and a server can
+    // send them to another address each time.
+    const isManifestAt = at => isManifest(this.#streams.get(at)?.kind);
+    const isPart = this.#owners.has(first) || this.#parts.has(first);
+    const at = this.#moved.get(first);
+    const key =
+      isPart || isManifestAt(first)
+        ? first
+        : isManifestAt(at)
+          ? at
+          : address(url);
     const owner = this.#owners.get(key) ?? this.#parts.get(key) ?? key;
     let stream = this.#streams.get(owner) ?? null;
     if (!stream || (isManifest(kind) && !isManifest(stream.kind))) {
@@ -379,7 +398,11 @@ export class PageStreams {
       if (kind != "image") {
         this.#noteTitle();
       }
-      stream = new Stream(kind, isManifest(kind) ? response.url : key);
+      stream = new Stream(kind, isManifest(kind) ? url : key);
+      if (first != key) {
+        stream.askedFor = first;
+        this.#moved.set(first, key);
+      }
       stream.firstTitle = this.#page?.title ?? "";
       stream.protectedBy = old?.protectedBy ?? null;
       this.#streams.set(key, stream);
@@ -512,19 +535,24 @@ export class PageStreams {
     if (owners == this.#parts && owners.size > MAX_PARTS) {
       owners.delete(owners.keys().next().value);
     }
-    const part = this.#streams.get(key);
-    if (!part) {
+    const at = this.#streams.has(key) ? key : this.#moved.get(key);
+    const part = this.#streams.get(at);
+    if (!part || part == stream) {
       return;
     }
-    this.#streams.delete(key);
+    this.#streams.delete(at);
     stream.protectedBy ??= part.protectedBy;
     stream.source ??= part.source;
     stream.isUsed = true;
     if (isManifest(part.kind)) {
-      stream.contents = new Map([...part.contents, ...stream.contents]);
+      const contents = Array.from(part.contents, ([name, content]) => [
+        name == at ? key : name,
+        content,
+      ]);
+      stream.contents = new Map([...contents, ...stream.contents]);
       for (const group of [this.#owners, this.#parts]) {
         for (const [other, owner] of group) {
-          if (owner == key) {
+          if (owner == at) {
             group.set(other, own);
           }
         }
