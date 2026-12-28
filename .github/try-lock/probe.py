@@ -16,7 +16,7 @@ from PIL import ImageGrab  # noqa: E402
 
 MAC, WIN = sys.platform == "darwin", sys.platform == "win32"
 PROGRAM = os.path.abspath(sys.argv[1])
-PARTS = sys.argv[2:] or ["spaces", "desktops", "ending"]
+PARTS = sys.argv[2:] or ["spaces", "desktops", "menus_1", "menus_3", "ending"]
 PORT = int(os.environ.get("PORT", 2828))
 FASTER = float(os.environ.get("FASTER", 1))
 T0 = time.time()
@@ -68,7 +68,10 @@ const open = async (name, x, y) => {
 LOCK = """
   ProfileLock.lock().then(() => note("lock() IS OVER"));
   const lock = await until(() => Services.wm.getMostRecentWindow("profile:lock"));
-  watch(lock, "LOCK");"""
+  watch(lock, "LOCK");
+  for (const type of ["keydown", "keypress", "command"]) {
+    lock.windowRoot.addEventListener(type, e => note("LOCK", type, e.target?.id || e.target?.localName, e.key ?? "", e.metaKey ? "meta" : "", e.defaultPrevented ? "PREVENTED" : ""));
+  }"""
 UNLOCK = """
   note("unlock", await ProfileLock.unlock("2739"));
   await until(() => !Services.wm.getMostRecentWindow("profile:lock"));"""
@@ -112,10 +115,14 @@ DESKTOPS = [
     ("D: another desktop", "desktop", 1),
     ("D: TWO on it", "await open('TWO', 60, 80);", 1.5),
     ("D1: locked on the second desktop", LOCK, 3.5),
+    ("D1: the first desktop meanwhile", "back", 1.5),
+    ("D1: a click in the Dock", "dock", 2),
     ("D1: unlocked", UNLOCK, 3),
     ("D: back to the first desktop", "back", 1.5),
     ("D: BASE in front", "W('BASE').focus();", 1.5),
     ("D2: locked on the first desktop", LOCK, 3.5),
+    ("D2: the second desktop meanwhile", "forth", 1.5),
+    ("D2: a click in the Dock", "dock", 2),
     ("D2: unlocked", UNLOCK, 3),
     ("D: ONE in full screen", "await open('ONE', 200, 150); W('ONE').fullScreen = true;", 3),
     ("D3: locked in full screen", LOCK, 4),
@@ -240,13 +247,18 @@ def another_desktop():
     time.sleep(1)
 
 
-def first_desktop():
+def desktop(number):
     if MAC:
-        pyautogui.hotkey("ctrl", "left")
+        pyautogui.hotkey("ctrl", "right" if number else "left")
     elif WIN:
-        pyautogui.hotkey("win", "ctrl", "left")
+        pyautogui.hotkey("win", "ctrl", "right" if number else "left")
     else:
-        subprocess.run(["wmctrl", "-s", "0"], check=False)
+        subprocess.run(["wmctrl", "-s", str(number)], check=False)
+
+
+def click_in_dock():
+    if MAC:
+        subprocess.run(["open", "-a", PROGRAM[:PROGRAM.index(".app") + 4]], check=False)
 
 
 def do(m, sampler, name, label, script, wait):
@@ -255,8 +267,10 @@ def do(m, sampler, name, label, script, wait):
     try:
         if script == "desktop":
             another_desktop()
-        elif script == "back":
-            first_desktop()
+        elif script in ("back", "forth"):
+            desktop(int(script == "forth"))
+        elif script == "dock":
+            click_in_dock()
         elif callable(script):
             script()
         else:
@@ -315,51 +329,112 @@ def click_middle(p):
     pyautogui.click(x + w // 2, y + h // 5)
 
 
+def keys(p, *names):
+    def press():
+        click_middle(p)
+        time.sleep(1)
+        pyautogui.hotkey(*names)
+    return press
+
+
+def ask_menu(p, what):
+    """Asks macOS for the menu with the name of the program, or uses it, like somebody with a mouse."""
+    r = subprocess.run(["osascript", "-e", f'tell application "System Events" to tell (first process whose unix id is {p.pid}) to {what} of menu 1 of menu bar item 2 of menu bar 1'],
+                       capture_output=True, text=True, timeout=30, check=False)
+    say("  menu:", (r.stdout or r.stderr).strip()[:900])
+
+
+def quit_by_mouse():
+    """Opens the menu, goes up from there to its last item, and presses Enter."""
+    pyautogui.click(70, 14)
+    time.sleep(1)
+    picture("menu")
+    pyautogui.press("up")
+    time.sleep(0.5)
+    picture("menu-quit")
+    pyautogui.press("enter")
+
+
+TABS = "for (const win of Services.wm.getEnumerator('navigator:browser')) { note('tabs', win.gBrowser.contentTitle, win.gBrowser.browsers.map(b => b.currentURI.spec.slice(0, 40)).join(' ')); }"
+
+
+def menus(profile, count):
+    """The menu bar and its keys, with one window or several: before the lock, during it and afterwards"""
+    log = os.path.join(profile, "keys")
+    os.environ.update(MOZ_LOG="KeyboardHandler:5", MOZ_LOG_FILE=log)
+    try:
+        p, m = connect(profile, "about:license")
+    finally:
+        del os.environ["MOZ_LOG"], os.environ["MOZ_LOG_FILE"]
+    sampler = Sampler(p.pid)
+    sampler.start()
+    time.sleep(2)
+    more = "await open('BASE', 120, 90); await open('ONE', 200, 150);" if count > 1 else ""
+    items = lambda: ask_menu(p, "get {name, enabled} of every menu item")  # noqa: E731
+    settings = lambda: ask_menu(p, 'click (first menu item whose name starts with "Settings")')  # noqa: E731
+    steps = [("windows", f"await ProfileLock.set('2739'); watch(window, 'FIRST'); {more}" + WATCH_ALL, 1),
+             ("M: Cmd+H", keys(p, "command", "h"), 1.5), ("M: the Dock", "dock", 1.5), ("M: items", items, 0.5),
+             ("M: locked", LOCK, 3), ("M: Cmd+,", keys(p, "command", ","), 1), ("M: Cmd+H", keys(p, "command", "h"), 1.5), ("M: the Dock", "dock", 1.5),
+             ("M: items", items, 0.5), ("M: Settings with the mouse", settings, 1), ("M: tabs", TABS, 0),
+             ("M: unlocked", UNLOCK, 3), ("M: Cmd+H", keys(p, "command", "h"), 1.5), ("M: the Dock", "dock", 1.5), ("M: items", items, 0.5),
+             ("M: Settings with the mouse", settings, 2), ("M: tabs", TABS, 0), ("M: locked", LOCK, 3)]
+    for i, (label, script, wait) in enumerate(steps):
+        if callable(script) and not MAC:
+            continue
+        do(m, sampler, f"m{count}-{i:02d}", label, script, wait)
+    has_ended(p, m, sampler, "Quit with the mouse", quit_by_mouse)
+    for name in sorted(os.listdir(profile)):
+        if name.startswith("keys"):
+            for line in open(os.path.join(profile, name), errors="replace"):
+                if "handled=" in line or "characters=" in line:
+                    print("      LOG", line.strip()[:420], flush=True)
+
+
+def menus_1(profile):
+    menus(profile, 1)
+
+
+def menus_3(profile):
+    menus(profile, 3)
+
+
+def terminate(p):
+    """"Quit" in the menu of the icon in the Dock"""
+    subprocess.run(["osascript", "-l", "JavaScript", "-e", f'ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier({p.pid}).terminate'], check=False)
+
+
 HIDDEN_ONES = ALL + " { win.focus(); win.restore(); await sleep(500); }"
-ENDINGS = {  # what happens between the lock and Cmd+Q
-    "nothing": [],
-    "focus() and restore() of all": [("Q: focus() and restore() of all", HIDDEN_ONES, 1)],
-    "keys and the Dock": [("Q: minimized and back", "const win = Services.wm.getMostRecentWindow('profile:lock'); win.minimize(); await sleep(1500); win.focus();", 2),
-                          ("Q: Cmd+,", "keys,", 2), ("Q: Cmd+N", "keysn", 2)],
-}
 
 
 def ending(_):
-    """Whether Cmd+Q ends the browser while it is locked"""
-    for name, between in ENDINGS.items():
+    """Whether the browser ends while it is locked, with one window in the Dock and two others"""
+    for name, between, how in [("Cmd+Q", [], lambda p: keys(p, "command", "q")()),
+                               ("Cmd+Q after focus() and restore() of all", [("Q: focus() and restore() of all", HIDDEN_ONES, 1)], lambda p: keys(p, "command", "q")()),
+                               ("Quit in the Dock", [], terminate)]:
         say(f"===== ending: {name}")
         try:
-            end_after(new_profile(), between)
+            p, m = connect(new_profile(), "about:license")
+            sampler = Sampler(p.pid)
+            sampler.start()
+            time.sleep(2)
+            steps = [("windows", "await ProfileLock.set('2739'); watch(window, 'FIRST'); await open('BASE', 120, 90); W('BASE').minimize(); await sleep(900); await open('ONE', 200, 150);" + WATCH_ALL, 1),
+                     ("Q: locked", LOCK, 3), *between]
+            for i, (label, script, wait) in enumerate(steps):
+                do(m, sampler, f"q{i}", label, script, wait)
+            if not MAC:
+                how = lambda _: js(m, "setTimeout(() => W('ONE').document.getElementById('menu_FileQuitItem').doCommand(), 100);")  # noqa: E731
+            has_ended(p, m, sampler, name, lambda: how(p))  # noqa: B023
         except Exception as e:  # noqa: BLE001
             say("FAILED:", type(e).__name__, str(e)[:900])
 
 
-def end_after(profile, between):
-    with open(os.path.join(profile, "user.js"), "a", encoding="utf-8") as f:
-        f.write('user_pref("browser.dom.window.dump.enabled", true);\nuser_pref("browser.startup.page", 3);\n')
-    p, m = connect(profile, "about:license")
-    sampler = Sampler(p.pid)
-    sampler.start()
-    time.sleep(2)
-    steps = [
-        ("windows", "await ProfileLock.set('2739'); watch(window, 'FIRST'); await open('BASE', 120, 90); W('BASE').minimize(); await sleep(900); await open('ONE', 200, 150);" + WATCH_ALL, 1),
-        ("Q: locked", LOCK, 3), *between]
-    for i, (label, script, wait) in enumerate(steps):
-        if script.startswith("keys"):
-            if MAC:
-                do(m, sampler, f"q{i}", label, lambda key=script[4:]: (click_middle(p), time.sleep(0.4), pyautogui.hotkey("command", key)), wait)  # noqa: B023
-            continue
-        do(m, sampler, f"q{i}", label, script, wait)
+def has_ended(p, m, sampler, name, how):
     start = time.time()
-    say("--- Q: Cmd+Q")
-    if MAC:
-        click_middle(p)
-        time.sleep(0.4)
-        pyautogui.hotkey("command", "q")
-    else:
-        js(m, "setTimeout(() => W('ONE').document.getElementById('menu_FileQuitItem').doCommand(), 100);")
+    say(f"--- Q: {name}")
+    if MAC or not name.startswith("Quit with"):
+        how()
     try:
-        code = p.wait(15)
+        code = p.wait(12)
         say(f"THE BROWSER ENDED WITH {code} after {time.time() - start:.1f} s")
     except subprocess.TimeoutExpired:
         say("IT DOES NOT END", windows(p.pid))
@@ -369,9 +444,6 @@ def end_after(profile, between):
         except Exception as e:  # noqa: BLE001
             say("NO ANSWER:", str(e)[:300])
         p.kill()
-    for at, text in sampler.log:
-        print(f"      {at - start:+6.2f} {text}", flush=True)
-    print("".join(line for line in open(os.path.join(profile, "log.txt"), errors="replace") if "NOTIFICATION" in line)[-1500:], flush=True)
 
 
 def new_profile():
