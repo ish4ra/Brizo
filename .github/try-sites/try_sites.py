@@ -208,6 +208,10 @@ def visit(m, name, url, out):
             print(f"  {key}: {line}")
     if not found["cards"]:
         print("  nothing found")
+    moved = js(m, "return window.moved.splice(0);")
+    print("  moved:", len(moved))
+    for line in [line for line in moved if not line.startswith("image/")][:6]:
+        print("  moved:", line)
     for wanted in ("video", "sound"):
         started = time.time()
         got = js(m, """
@@ -260,7 +264,14 @@ def main(program):
         m.allow(110)
         m.chrome_js("window.resizeTo(1500, 950);", ())
         js(m, """
-          const {setElements} = MediaDetector;
+          const {setElements, _add} = MediaDetector;
+          window.moved = [];
+          MediaDetector._add = function (tab, page, response) {
+            if (response.askedFor && response.askedFor != response.url) {
+              moved.push(`${response.contentType} ${response.askedFor.slice(0, 110)} -> ${response.url.slice(0, 110)}`);
+            }
+            return _add.call(this, tab, page, response);
+          };
           window.heard = [];
           MediaDetector.setElements = function (frame, list) {
             heard.push(list.map(e => `sound ${e.hasSound} pieces ${e.isInPieces} playing ${e.isPlaying} ${e.duration} s ${e.width}x${e.height} area ${Math.round(e.area)} ${String(e.src).slice(0, 70)}`).join(" / "));
