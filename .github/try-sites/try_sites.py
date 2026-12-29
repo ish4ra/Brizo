@@ -1,4 +1,4 @@
-"""Temporary: does the Media Grabber work on real websites? Prints what it finds and saves there."""
+"""Temporary: does the Media Grabber work on real websites? Prints what it finds and saves there. This round: the final code."""
 import base64
 import http.server
 import json
