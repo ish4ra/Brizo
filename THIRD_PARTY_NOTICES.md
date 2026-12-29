@@ -44,19 +44,17 @@ uBlock Origin is not affiliated with Brizo.
 
 ## 3. Used if they are installed, not bundled (Media Grabber)
 
-Brizo does **not** bundle, download or install these programs. The
-[Media Grabber](features/media-grabber/) runs them as separate programs if the user
-has installed them; Settings › Media Grabber shows how. If Brizo ships any of them
+The [Media Grabber](features/media-grabber/) needs none of these programs: from `0.1.0-beta.3` on, Brizo's own code loads
+media and puts them together. Brizo does **not** bundle, download or install them. If somebody already has yt-dlp, the
+Media Grabber can also ask it for the video of a page, and runs it as a separate program. If Brizo ships any of them
 later, each one will be a separate executable with its licence text and a source offer.
 
 | Tool | Licence | Use |
 | --- | --- | --- |
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense (source). The project's prebuilt PyInstaller binaries are GPL-3.0-or-later | Listing formats and downloading non-DRM media |
-| [FFmpeg](https://ffmpeg.org/) | LGPL-2.1-or-later by default; GPL-2.0-or-later when built with `--enable-gpl` | Merging, remuxing and audio extraction |
-| [aria2](https://github.com/aria2/aria2) | GPL-2.0-or-later, with an OpenSSL linking exception | Loading the pieces of streams |
-| [Python](https://www.python.org/) 3.12 or newer | PSF-2.0 | Runs Brizo's own program that directs the other three |
-
-An LGPL build of FFmpeg is preferred (no `--enable-gpl`, no `--enable-nonfree`).
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense (source). The project's prebuilt PyInstaller binaries are GPL-3.0-or-later | Finding and loading the video of a page, without DRM |
+| [FFmpeg](https://ffmpeg.org/) | LGPL-2.1-or-later by default; GPL-2.0-or-later when built with `--enable-gpl` | yt-dlp puts pictures and sound together with it |
+| [Python](https://www.python.org/) 3.12 or newer | PSF-2.0 | Runs Brizo's own program that directs yt-dlp |
+| [aria2](https://github.com/aria2/aria2) | GPL-2.0-or-later, with an OpenSSL linking exception | Only for the program in [`features/media-grabber/`](features/media-grabber/) when it is used without the browser |
 
 ## 4. Repository tooling (not part of the browser)
 

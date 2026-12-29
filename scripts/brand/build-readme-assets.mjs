@@ -270,8 +270,8 @@ ${[20, 70, 120].map((y, i) => `<line x1="0" y1="${y}" x2="136" y2="${y}" stroke=
   };
   const cards = [
     { k: 'privacy', s: 'IN THE BETA', t: 'Private from the first start', d: ['uBlock Origin and strict tracking', 'protection are on. Telemetry is off.'] },
-    { k: 'media', s: 'NEW IN BETA 2', t: 'Integrated Media Grabber', d: ['Finds the video, sound and streams of a', 'page and saves them. Never with DRM.'] },
-    { k: 'ext', s: 'NEW IN BETA 2', t: 'Two extension worlds', d: ['Firefox add-ons run natively. A bridge', 'checks and converts Chrome extensions.'] },
+    { k: 'media', s: 'NEW IN BETA 3', t: 'Integrated Media Grabber', d: ['Saves the videos and sounds of a page', 'with one click. Never with DRM.'] },
+    { k: 'ext', s: 'IN THE BETA', t: 'Two extension worlds', d: ['Firefox add-ons run natively. A bridge', 'checks and converts Chrome extensions.'] },
     { k: 'light', s: 'FIRST STEPS', t: 'Lightweight by design', d: ['Idle tabs make room when memory runs', 'low. Security is never the price.'] },
   ];
   const body = cards.map((c, i) => {

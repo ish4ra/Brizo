@@ -122,7 +122,16 @@ FILES = {
         '      "spring",\n      "downloads-button",\n      AppConstants.MOZ_DEV_EDITION ? "developer-button" : null,\n'),
     "browser/components/preferences/preferences.js": (
         'const CONFIG_PANES = Object.freeze({\n  containers: {\n    l10nId: "containers-section-header2",\n  },\n'
+        '  privacy: {\n    groupIds: [\n      "securityPrivacyStatus",\n      "securityPrivacyWarnings",\n      "etpStatus",\n    ],\n  },\n'
         '});\n\nvar gLastCategory = { category: undefined, subcategory: undefined };\n'),
+    "browser/components/preferences/config/privacy.mjs": (
+        'import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";\n'),
+    "browser/components/migration/FirefoxProfileMigrator.sys.mjs": (
+        "    return [\n      places,\n      telemetry,\n      favicons,\n    ].filter(r => r);\n"),
+    "browser/components/backup/resources/PreferencesBackupResource.sys.mjs": (
+        '    const simpleCopyFiles = [\n      "user.js",\n      "chrome",\n      // Every saved wallpaper, not just the one on the page.\n'
+        '      CUSTOM_WALLPAPER_FOLDER,\n    ];\n'
+        '    const simpleCopyFiles = [\n      "user.js",\n      "chrome",\n      CUSTOM_WALLPAPER_FOLDER,\n    ];\n'),
     "browser/components/preferences/preferences.xhtml": (
         '  <link rel="stylesheet" href="chrome://browser/content/ipprotection/vpn-site-rules-list.css" />\n'
         '  <link rel="localization" href="browser/aiFeatures.ftl"/>\n' + "".join(

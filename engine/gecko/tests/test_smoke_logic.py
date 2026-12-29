@@ -281,14 +281,16 @@ class ProfileFolder(unittest.TestCase):
             mock.write(root, "Profiles/a.default-release/extensions.json", "{}")
             return os.path.join(root, "Profiles", "a.default-release")
 
-        def second_start(program, args, profile, env, report, then):
-            self.assertEqual(then is None, stand_in, "Mozilla's Firefox does not have Brizo's features")
+        def second_start(program, args, profile, env, report, checks):
+            self.assertEqual(checks is None, stand_in, "Mozilla's Firefox does not have Brizo's features")
             return {"profile": profile, "profile_root": self.root}
 
         with mock_all(SYSTEM=system, automated_session=automated_session, first_start=first_start,
                       second_start=second_start, package_checks=lambda *_: None), \
+                unittest.mock.patch.object(smoke.lock_checks, "locked_start", return_value=([], "right")) as locked_start, \
                 unittest.mock.patch.dict(os.environ, env), contextlib.redirect_stdout(io.StringIO()):
             smoke.main([*(["--stand-in"] if stand_in else []), os.path.join(home, "app", "brizo"), out])
+        self.assertEqual(locked_start.call_count, 0 if stand_in else 1, "Mozilla's Firefox has no PIN lock")
         results = smoke.read_json(os.path.join(out, "smoke.json"))
         return next(result["status"] for result in results if result["check"] == "profile_location")
 

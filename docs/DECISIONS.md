@@ -326,6 +326,9 @@ moved or removed like the others.
   picture appeared after 738 and 755 ms with the Media Grabber, and after 742 and 749 ms without it (medians). A switch
   in Settings turns it off completely.
 
+**Update 2026-12-27:** D-034 replaces the two halves, the helper programs, and the limit that nothing can be saved that
+needs a signed-in user. The rest still applies.
+
 ## D-030 · 2026-12-25 · Accepted (owner request): The Chrome extension bridge is a page of the browser, and the signature rule stays
 `about:chrome-extensions` finds the Firefox edition of an extension, or shows what the Chrome version would do in Brizo and
 converts it. Ways to it: the add-ons manager, a button on the pages of the Chrome Web Store, and `.crx` files that somebody
@@ -410,3 +413,86 @@ fault with the published files. It had two causes:
 - **Guard:** no value inside the app was wrong, only the screen. So `dock_check.py` takes pictures of a real Dock before a
   Beta is published: after the update there must be nothing behind the boat of the running app, and no old picture of the
   closed one. It rejects `0.1.0-beta.2` for both reasons, and accepts it with the new code.
+
+## D-034 · 2026-12-27 · Accepted (owner request): The Media Grabber saves everything by itself
+The owner tried `0.1.0-beta.2` on an M1 Mac: it did not work properly, and asked for FFmpeg and yt-dlp. The owner's rule is
+one click, and nobody has to install anything.
+
+**What was wrong.** Every stream went to a Python program, and from there to aria2 and FFmpeg. These get no cookies, so many
+websites refused them. Facebook and Instagram load pictures and sound as two files, and the panel showed two entries that
+were of no use. YouTube's player gets its answers in a format of its own, which nothing recognised.
+
+**Decision: the browser does all of it, with code of its own in JavaScript.**
+- **Loading.** The browser asks for every piece in the session of the page: with its cookies, its referrer and its
+  container. Such a request can do no more than the page itself. So people can save what they can watch, also signed in,
+  and the session never leaves the browser.
+- **Putting together.** Away from the main thread, `content/media/` reads MPEG-TS, MP4, WebM, AAC, MP3 and Dolby Digital,
+  takes off the simple encryption that is a part of HLS (AES-128, with a key for everybody), and writes one ordinary MP4
+  file. Pictures and sound are copied as they are. So nothing gets worse, and it takes no longer than loading.
+- **Players with a protocol of their own.** A hidden browser opens the page once more, in the same session, and the page's
+  own player plays the video there without sound. Brizo keeps the pieces that the player hands to the browser, and jumps
+  ahead as soon as one has arrived. No protocol is taken apart, no signature computed, no other app imitated.
+- **One quality in one file.** Such players often begin with a low quality and change it later, so parts of the video arrive
+  twice, and others only in the wrong quality. Brizo asks the player for the quality that somebody has chosen, lets it load
+  once more what is missing, and takes the best piece for every moment. The player's own choice for the next video stays as
+  it was.
+- **The list.** What plays now comes first, with a button for every quality and one for the sound. Pictures and sound that
+  belong together are one entry. What a page has only loaded in advance is behind "more on this page", and the button in
+  the toolbar does not count it.
+- **DRM.** The rules of D-029 stay as they are, and a test still compares them with the Python version. Every file is checked
+  once more while it is saved, and nothing of a protected one stays. If a player asks for the keys of a DRM system, the
+  tab counts as protected, and the hidden browser stops as well.
+
+**Not chosen**
+- **FFmpeg and yt-dlp in the package**, or loaded in the background. They would need the cookies, which must not leave the
+  browser. They would bring other licences and make the package much bigger, and yt-dlp would often need updates of its
+  own, because websites change. FFmpeg is also a large program in C that reads files of strangers. In Brizo's own code,
+  which is JavaScript, a damaged file can't write over the memory of the program, and it can't demand more memory than a
+  fixed limit.
+- **FFmpeg as WebAssembly.** It can only put pieces together. Finding, loading and checking them, which is most of the
+  work, would be the same.
+- **MP3.** Websites send AAC or Opus. "Sound" copies that into an `.m4a` file. Turning it into MP3 would only lose quality.
+
+**What stays of the program in `features/media-grabber/`:** people who have yt-dlp can still ask it for the video of a page.
+Only they see that button. For everybody else, it is the second version of the rules in the tests.
+
+**Limits:** no live streams, no subtitles, no manifests with several periods. Some websites send sound as Opus: such an
+`.m4a` file plays in browsers, but not in every music program. And a website can change its player at any time.
+
+**Evidence.** On 2026-12-27 and 2026-12-29, GitHub's computers saved videos and sounds from more than 20 real websites,
+among them Facebook, Instagram, TikTok, X and Threads ([list](../features/media-grabber/README.md#test-matrix)). **YouTube
+could not be tried:** it asks such computers to sign in, "to confirm you're not a bot". The same way of saving worked in the
+tests and on TikTok, but only the owner's Mac can show whether it works on YouTube. `media_checks.py` brings a small website
+that is as difficult as the large ones, saves its videos, sounds and images in the running browser on Linux, macOS and
+Windows, plays every new film, and compares it with the original, picture by picture.
+
+## D-035 · 2026-12-27 · Accepted (owner request): A PIN lock for each profile, which is honest about its limits
+Off until somebody sets a PIN. [PIN_LOCK.md](PIN_LOCK.md) says how to use it, how it works, and what it can't do.
+- **A window of its own, not a cover.** Something that lies over every window would have to win against each shortcut, menu,
+  dialog and developer tool of Firefox, also after every update. Instead, one lock window opens in the place of the browser
+  window, and the system takes all others from the screen. They get no input, and new ones are hidden as they open. At the
+  start there is nothing to hide yet: the lock comes before the first window and before the last session.
+- **It doesn't encrypt the profile, and says so.** A PIN has few digits. With the file at hand, a program has tried all PINs
+  of 4 digits in less than an hour, although one try takes a quarter of a second. Encryption would only look safe. Files are
+  the job of the computer's account and its disk encryption, and saved passwords have Firefox's Primary Password.
+- **No PIN for emergencies.** Who forgets it goes on with another profile, or deletes `pin-lock.json` and keeps everything.
+  Whoever can do that could also read the files.
+- **Waiting instead of blocking:** 30 seconds after the fifth wrong PIN, and up to an hour later. A try counts before its
+  result is known, and neither a restart nor another clock helps.
+- **What goes on behind it:** downloads, music, open pages. Links from other programs wait. Closing the window ends Brizo.
+- **All windows come back as they were.** For that, macOS has rules that nobody can see from inside the browser. A window in
+  full screen has a space of its own there, and macOS goes to it when the window appears again. A window that opens in such a
+  space gets full screen as well. And "Quit" in the menu can belong to any window, also to a hidden one. So the lock goes to
+  a desktop first, waits while a window is changing, and goes back to the window that was in front.
+- **Ways around it that Firefox has** are closed: "Refresh", a copied profile and a backup keep the lock, and a start without
+  a screen ends at once.
+- **Later, if wanted:** Touch ID and Windows Hello.
+- **Guard:** `lock_checks.py` tries to get past the lock in the running browser. `lock_screen_check.py` asks Linux, macOS and
+  Windows which windows are really on the screen, because a value inside of the browser can't prove that (D-033).
+
+## D-036 · 2026-12-27 · Accepted (owner request): Support Brizo begins with what is free
+The owner found the page ugly and asked for a star on GitHub. The new one thanks people in two sentences next to the
+sailboat. Then comes one highlighted card for the star, which costs nothing, and below it three equal cards for GitHub
+Sponsors, Patreon and Ko-fi. All icons are drawn for Brizo as vectors, in the colours of Brizo Dark and Brizo Light. They are
+signs for what people do there (a heart, a calendar, a cup), not the logos of these companies. The star is the one of
+GitHub's button, not a sign for AI (D-028). The whole card is a link, and it can be reached with the keyboard.

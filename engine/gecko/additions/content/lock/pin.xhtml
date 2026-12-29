@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+
+<?csp default-src chrome:; object-src 'none'; script-src-attr 'none' ?>
+
+<window
+  id="pin-dialog"
+  xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+  xmlns:html="http://www.w3.org/1999/xhtml"
+>
+  <dialog id="dialog" buttons="accept,cancel" buttondisabledaccept="">
+    <linkset>
+      <html:link rel="stylesheet" href="chrome://global/skin/global.css" />
+      <html:link
+        rel="stylesheet"
+        href="chrome://browser/content/additions/lock/pin.css"
+      />
+      <html:link rel="localization" href="branding/brand.ftl" />
+      <html:link rel="localization" href="browser/additions.ftl" />
+    </linkset>
+    <html:script
+      type="module"
+      src="chrome://browser/content/additions/lock/pin.mjs"
+    ></html:script>
+
+    <html:div id="fields">
+      <html:moz-input-password
+        id="current"
+        data-l10n-id="pin-dialog-current"
+      ></html:moz-input-password>
+      <html:moz-input-password
+        id="new"
+        data-l10n-id="pin-dialog-new"
+      ></html:moz-input-password>
+      <html:moz-input-password
+        id="repeat"
+        data-l10n-id="pin-dialog-repeat"
+      ></html:moz-input-password>
+    </html:div>
+    <html:p id="message" role="status"></html:p>
+    <html:p id="warning" data-l10n-id="pin-dialog-warning"></html:p>
+  </dialog>
+</window>

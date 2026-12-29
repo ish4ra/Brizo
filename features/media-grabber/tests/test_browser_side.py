@@ -36,7 +36,8 @@ def plain_response(response):
         name = "" if name == stream_classifier.file_name(dataclasses.replace(response, disposition="")) else name
     except ValueError:  # not a valid address
         name = ""
-    return {"url": response.url, "contentType": response.content_type, "status": response.status, "method": response.method,
+    return {"url": response.url, "askedFor": response.asked_for, "contentType": response.content_type, "status": response.status,
+            "method": response.method,
             "size": response.size, "contentRange": response.content_range, "fileName": name,
             "text": response.text, "start": base64.b64encode(response.start).decode()}
 

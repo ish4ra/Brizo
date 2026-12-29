@@ -2,129 +2,42 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/** Settings: the pane of the Media Grabber, with the programs that it can use. */
+/** Settings: the pane of the Media Grabber. */
 
 import { Preferences } from "chrome://global/content/preferences/Preferences.mjs";
 import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";
 
-const { AppConstants } = ChromeUtils.importESModule(
-  "resource://gre/modules/AppConstants.sys.mjs"
-);
 const { MediaHost } = ChromeUtils.importESModule(
   "moz-src:///browser/components/additions/media/MediaHost.sys.mjs"
 );
 
-const PROGRAMS = ["yt-dlp", "ffmpeg", "aria2c", "python"];
-/**
- * What installs all four with the usual package manager of the system. On
- * Windows, yt-dlp brings FFmpeg with it.
- */
-const INSTALL = {
-  macosx: "brew install yt-dlp ffmpeg aria2 python",
-  win: "winget install yt-dlp.yt-dlp aria2.aria2 Python.Python.3.14",
-  linux: "sudo apt install yt-dlp ffmpeg aria2 python3",
-};
-/** yt-dlp has to follow the websites. On Linux, packages follow the system. */
-const UPDATE = {
-  macosx: "brew upgrade yt-dlp",
-  win: "winget upgrade yt-dlp.yt-dlp",
-};
+const ICONS = "chrome://browser/content/additions/icons/";
 
-let state = null; // what MediaHost.check() has found
-let emitChange = () => {};
-
-async function check(options) {
-  state = null;
-  emitChange();
-  state = await MediaHost.check(options);
-  emitChange();
-}
-
-const isInstalled = name =>
-  !!(name == "python" ? state.python : state.tools[name]);
-
-/** The command that is useful now: {text, command}, or null. */
-function getCommand() {
-  const { platform } = AppConstants;
-  if (!state) {
-    return null;
-  }
-  if (!PROGRAMS.every(isInstalled)) {
-    return { text: `grabber-install-${platform}`, command: INSTALL[platform] };
-  }
-  return platform in UPDATE
-    ? { text: `grabber-update-${platform}`, command: UPDATE[platform] }
-    : null;
-}
+let hasExtra = false; // yt-dlp, and the programs that it needs
 
 Preferences.addAll([{ id: "browser.mediagrabber.enabled", type: "bool" }]);
 Preferences.addSetting({
   id: "grabberEnabled",
   pref: "browser.mediagrabber.enabled",
 });
+Preferences.addSetting({ id: "grabberFacts" });
 Preferences.addSetting({
-  id: "grabberPrograms",
-  setup(emit) {
-    emitChange = emit;
-    check({ again: true });
-    return () => {
-      emitChange = () => {};
-    };
+  id: "grabberExtra",
+  setup(emitChange) {
+    // Only people who have it need to know. Nobody has to install it.
+    MediaHost.check({ again: true }).then(({ savesPages }) => {
+      hasExtra = savesPages;
+      emitChange();
+    }, console.error);
   },
-  getControlConfig: config => ({
-    ...config,
-    options: PROGRAMS.map(name => ({
-      key: name,
-      control: "moz-box-item",
-      l10nId: `grabber-program-${name}`,
-      options: [
-        {
-          control: "span",
-          l10nId: !state
-            ? "grabber-checking"
-            : isInstalled(name)
-              ? "grabber-installed"
-              : "grabber-missing",
-          controlAttrs: {
-            slot: "actions",
-            class:
-              state && isInstalled(name) ? "grabber-state ok" : "grabber-state",
-          },
-        },
-      ],
-    })),
-  }),
+  visible: () => hasExtra,
 });
-Preferences.addSetting({
-  id: "grabberCommand",
-  deps: ["grabberPrograms"],
-  visible: () => !!getCommand(),
-  getControlConfig(config) {
-    const { text, command } = getCommand() ?? {};
-    return {
-      ...config,
-      options: command && [
-        { control: "p", l10nId: text },
-        {
-          control: "div",
-          controlAttrs: { class: "grabber-command" },
-          options: [
-            { control: "code", controlAttrs: { ".textContent": command } },
-            { control: "moz-button", l10nId: "grabber-copy" },
-          ],
-        },
-      ],
-    };
-  },
-  onUserClick() {
-    Cc["@mozilla.org/widget/clipboardhelper;1"]
-      .getService(Ci.nsIClipboardHelper)
-      .copyString(getCommand().command);
-  },
-});
-Preferences.addSetting({
-  id: "grabberCheck",
-  onUserClick: () => check({ again: true }),
+
+const makeRow = (l10nId, icon, options) => ({
+  l10nId,
+  control: "moz-box-item",
+  controlAttrs: { iconsrc: `${ICONS}${icon}.svg`, layout: "medium-icon" },
+  options,
 });
 
 SettingGroupManager.registerGroups({
@@ -133,13 +46,40 @@ SettingGroupManager.registerGroups({
     headingLevel: 2,
     items: [{ id: "grabberEnabled", l10nId: "grabber-enabled" }],
   },
-  grabberHelpers: {
-    l10nId: "grabber-helpers",
+  grabberFacts: {
+    l10nId: "grabber-facts",
     headingLevel: 2,
     items: [
-      { id: "grabberPrograms", control: "moz-box-group" },
-      { id: "grabberCommand", control: "div" },
-      { id: "grabberCheck", l10nId: "grabber-check", control: "moz-button" },
+      {
+        id: "grabberFacts",
+        control: "moz-box-group",
+        controlAttrs: { class: "grabber-facts" },
+        options: [
+          makeRow("grabber-fact-session", "account"),
+          makeRow("grabber-fact-lists", "computer"),
+          makeRow("grabber-fact-drm", "lock"),
+        ],
+      },
+    ],
+  },
+  grabberExtra: {
+    l10nId: "grabber-extra",
+    headingLevel: 2,
+    items: [
+      {
+        id: "grabberExtra",
+        control: "moz-box-group",
+        controlAttrs: { class: "grabber-facts" },
+        options: [
+          makeRow("grabber-program-yt-dlp", "package", [
+            {
+              control: "span",
+              l10nId: "grabber-installed",
+              controlAttrs: { slot: "actions", class: "grabber-state" },
+            },
+          ]),
+        ],
+      },
     ],
   },
 });

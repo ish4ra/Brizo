@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/** What several parts of the Media Grabber need: errors, and texts from the web. */
+/** For several parts of the Media Grabber: errors, and copies of responses. */
 
 import { MAX_SIZE } from "./Manifests.sys.mjs";
 
@@ -10,9 +10,14 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
+  clearInterval: "resource://gre/modules/Timer.sys.mjs",
+  setInterval: "resource://gre/modules/Timer.sys.mjs",
 });
 
 const BLOCK = 8192;
+const MAX_START = 256 * 1024; // bytes that say what is in a file
+const LOOK_EVERY = 250; // milliseconds
+const MAX_LOOKS = 8;
 // What Firefox can unpack: the names in the header Content-Encoding
 const PACKINGS = ["gzip", "x-gzip", "deflate", "br", "zstd"];
 
@@ -23,6 +28,16 @@ export class MediaError extends Error {
     this.name = "MediaError";
     this.id = id;
     this.args = args;
+  }
+}
+
+/**
+ * For what goes wrong on websites and is no news to anybody. Mistakes in this
+ * code still go to the console, where people and tests can find them.
+ */
+export function ignore(error) {
+  if (error instanceof ReferenceError || error instanceof TypeError) {
+    console.error(error);
   }
 }
 
@@ -116,67 +131,72 @@ function unpack(storage, packings, listener) {
 }
 
 /**
- * Calls back with the text of a response that a page gets, if it arrives
- * completely. The page notices nothing.
+ * Copies up to `limit` bytes of a response that a page gets. The page notices
+ * nothing. `onStop(isComplete)` is called at the end. Returns the storage
+ * stream that they go to, or null if it is too late to look at this response.
  */
-export function copyText(channel, callback) {
+function copy(channel, limit, onStop) {
   const storage = Cc["@mozilla.org/storagestream;1"].createInstance(
     Ci.nsIStorageStream
   );
-  storage.init(BLOCK, MAX_SIZE + BLOCK, null);
+  storage.init(BLOCK, limit, null);
   const sink = storage.getOutputStream(0);
   const tee = Cc["@mozilla.org/network/stream-listener-tee;1"].createInstance(
     Ci.nsIStreamListenerTee
   );
-  const listener = channel
-    .QueryInterface(Ci.nsITraceableChannel)
-    .setNewListener(tee, /* aMustApplyContentConversion */ true);
+  let listener;
+  try {
+    listener = channel
+      .QueryInterface(Ci.nsITraceableChannel)
+      .setNewListener(tee, /* aMustApplyContentConversion */ true);
+  } catch {
+    return null;
+  }
   // The tee stops copying when the storage is full.
   tee.init(listener, sink, {
     onStartRequest() {},
     onStopRequest(_, status) {
       attempt(() => sink.close());
-      if (Components.isSuccessCode(status) && storage.length) {
-        const collector = new TextCollector(text => text && callback(text));
-        unpack(storage, packingsOf(channel), collector);
-      }
+      onStop(Components.isSuccessCode(status));
     },
+  });
+  return storage;
+}
+
+/** Calls back with the text of a response, if it arrives completely. */
+export function copyText(channel, callback) {
+  const storage = copy(channel, MAX_SIZE + BLOCK, isComplete => {
+    if (isComplete && storage.length) {
+      const collector = new TextCollector(text => text && callback(text));
+      unpack(storage, packingsOf(channel), collector);
+    }
   });
 }
 
-/** Load a text the way the page would. `source` is described in MediaDetector.sys.mjs. */
-export async function loadText(url, source) {
-  const channel = lazy.NetUtil.newChannel({
-    uri: url,
-    contentPolicyType: Ci.nsIContentPolicy.TYPE_SAVEAS_DOWNLOAD,
-    loadingPrincipal: source.loadingPrincipal,
-    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
-    securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
-  });
-  if (!(channel instanceof Ci.nsIHttpChannel)) {
-    throw new MediaError("media-error-load");
-  }
-  channel.QueryInterface(Ci.nsIPrivateBrowsingChannel);
-  channel.setPrivate(source.isPrivate);
-  channel.referrerInfo = source.referrerInfo;
-  channel.loadInfo.cookieJarSettings = source.cookieJarSettings;
-  channel.loadInfo.originAttributes = {
-    ...channel.loadInfo.originAttributes,
-    userContextId: source.userContextId,
+/**
+ * Calls back with the first bytes of a file while the rest of it still arrives,
+ * and again with more of them until `callback(bytes, isLast)` returns true.
+ */
+export function copyStart(channel, callback) {
+  let looks = 0;
+  const look = isLast => {
+    isLast ||= ++looks >= MAX_LOOKS || storage.length >= MAX_START;
+    const { length } = storage;
+    const bytes = length
+      ? lazy.NetUtil.readInputStream(storage.newInputStream(0), length)
+      : new ArrayBuffer(0);
+    if (callback(new Uint8Array(bytes), isLast) || isLast) {
+      lazy.clearInterval(timer);
+      timer = null;
+    }
   };
-  const { promise, resolve, reject } = Promise.withResolvers();
-  channel.asyncOpen(
-    new TextCollector(text => {
-      // Without an answer there is no status to ask for.
-      const status = attempt(() => channel.responseStatus);
-      if (text === null || !status) {
-        reject(new MediaError("media-error-load"));
-      } else if (channel.requestSucceeded) {
-        resolve(text);
-      } else {
-        reject(new MediaError("media-error-refused", { status }));
-      }
-    })
-  );
-  return promise;
+  let timer = null;
+  const storage =
+    !packingsOf(channel).length &&
+    copy(channel, MAX_START, () => timer && look(true));
+  if (!storage) {
+    callback(new Uint8Array(0), true);
+    return;
+  }
+  timer = lazy.setInterval(() => look(false), LOOK_EVERY);
 }

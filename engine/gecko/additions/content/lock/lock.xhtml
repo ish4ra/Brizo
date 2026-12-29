@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+
+<!DOCTYPE html>
+<html
+  xmlns="http://www.w3.org/1999/xhtml"
+  id="profile-lock"
+  windowtype="profile:lock"
+  width="960"
+  height="640"
+  macnativefullscreen="false"
+>
+  <head>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src chrome:; img-src chrome:; object-src 'none'"
+    />
+    <meta name="color-scheme" content="dark" />
+    <title data-l10n-id="lock-window"></title>
+    <link rel="stylesheet" href="chrome://global/skin/global.css" />
+    <link
+      rel="stylesheet"
+      href="chrome://browser/content/additions/lock/lock.css"
+    />
+    <link rel="localization" href="branding/brand.ftl" />
+    <link rel="localization" href="browser/additions.ftl" />
+    <script
+      type="module"
+      src="chrome://browser/content/additions/lock/lock.mjs"
+    ></script>
+  </head>
+  <body>
+    <keyset
+      xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+    >
+      <key id="quit" key="Q" modifiers="accel" />
+    </keyset>
+    <main>
+      <form id="form">
+        <img
+          id="logo"
+          src="chrome://branding/content/about-logo.svg"
+          alt=""
+        />
+        <h1 id="name" data-l10n-id="lock-default-profile"></h1>
+        <label for="pin" data-l10n-id="lock-enter-pin"></label>
+        <div id="field">
+          <input
+            id="pin"
+            type="password"
+            aria-describedby="message"
+          />
+          <button id="unlock" type="submit" data-l10n-id="lock-unlock"></button>
+        </div>
+        <p id="message" role="status"></p>
+      </form>
+    </main>
+    <footer>
+      <div id="help" hidden="hidden">
+        <p data-l10n-id="lock-forgot-text"></p>
+        <p id="address"></p>
+      </div>
+      <div id="links">
+        <button
+          id="forgot"
+          type="button"
+          aria-expanded="false"
+          aria-controls="help"
+          data-l10n-id="lock-forgot"
+        ></button>
+        <button
+          id="profiles"
+          type="button"
+          hidden="hidden"
+          data-l10n-id="lock-other-profile"
+        ></button>
+      </div>
+    </footer>
+  </body>
+</html>

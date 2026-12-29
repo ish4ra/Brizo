@@ -11,6 +11,10 @@ Encrypted Media Extensions (EME) streams are detected and labelled "protected"; 
 >   the pieces of a playlist with `-tls_verify 1`. It only gets local files.
 > - **No page context:** the core gets no cookies, so it can't save what needs a signed-in user. Loading through
 >   the browser, as proposed below, remains the goal for that.
+>
+> **Update 2026-12-27 (Task 006, [D-034](../DECISIONS.md)).** That goal is reached. The browser loads every piece with the
+> page's own request context, and code of Brizo reads HLS and DASH and puts pictures and sound together, which was the
+> "default path" of this proposal. FFmpeg and aria2 are no longer needed, and yt-dlp is an extra for people who have it.
 
 ## 1. Components
 

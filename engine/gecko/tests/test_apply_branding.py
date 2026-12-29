@@ -167,7 +167,25 @@ class Overlay(unittest.TestCase):
         self.assertIn('href="browser/additions.ftl"', page)
         support = self.text("browser/components/additions/content/support.mjs")
         self.assertEqual(re.findall(r'href: "(.*?)"', support), [
-            "https://www.patreon.com/c/ish4ra", "https://ko-fi.com/ish4ra", "https://github.com/sponsors/ish4ra"])
+            "https://github.com/ish4ra/Brizo", "https://github.com/sponsors/ish4ra", "https://www.patreon.com/c/ish4ra", "https://ko-fi.com/ish4ra"])
+        for sign in re.findall(r'icon: "(.*?)"', support):
+            icon = self.text(f"browser/components/additions/content/icons/{sign}.svg")
+            self.assertIn('viewBox="0 0 24 24"', icon)  # drawn for the size that the page shows
+
+    def test_pin_lock(self):
+        ab.apply(self.tree)
+        self.assertIn('      "securityPrivacyWarnings",\n      "pinLock",\n      "etpStatus",\n',
+                      self.text("browser/components/preferences/preferences.js"))
+        self.assertTrue(self.text("browser/components/preferences/config/privacy.mjs").startswith(
+            'import "chrome://browser/content/additions/lock/settings.mjs";\nimport { SettingGroupManager } from '))
+        self.assertIn("\n  pinLock: {\n", self.text(ab.ADDITIONS + "content/lock/settings.mjs"))
+        self.assertIn("additions/lock/ProfileLock.sys.mjs ProfileLock.init\n", self.text(ab.ADDITIONS + "additions.manifest"))
+        # A copy of a profile that opens without the PIN would be a way around the lock.
+        name = re.search(r'NAME = "(.*?)"', self.text(ab.ADDITIONS + "lock/LockFile.sys.mjs")).group(1)
+        backup = self.text("browser/components/backup/resources/PreferencesBackupResource.sys.mjs")
+        lists = re.findall(r"simpleCopyFiles = \[(.*?)\]", backup, re.S)
+        self.assertEqual([f'"{name}"' in files for files in lists], [True, True])  # when it is made and when it comes back
+        self.assertIn("LockFile.keep(\n", self.text("browser/components/migration/FirefoxProfileMigrator.sys.mjs"))
 
     def test_chrome_extensions(self):
         ab.apply(self.tree)
@@ -203,35 +221,41 @@ class Overlay(unittest.TestCase):
         self.assertIn("crx/worker.mjs", addresses)
         for address in addresses:
             self.assertIn(f"{ab.ADDITIONS}content/{address}", files)
-        for address in re.findall(rf"moz-src:///({ab.ADDITIONS}[\w./-]*)", code):
-            self.assertIn(address, files)
+        for address in re.findall(rf"moz-src:///({ab.ADDITIONS}[\w./-]*[\w-])\b", code):
+            self.assertIn(address, files | {ab.ADDITIONS + "media": None})
+        # The parts that run in the processes of the pages come in pairs.
+        actors = re.findall(r"^  (\w+): \{", re.search(r"const ACTORS = \{\n(.*?)\n\};", code, re.S).group(1), re.M)
+        self.assertEqual(actors, ["MediaKeys", "MediaPage", "MediaPlayback"])
+        for actor in actors:
+            for side in ("Child", "Parent"):
+                self.assertIn(f"{ab.ADDITIONS}media/{actor}{side}.sys.mjs", files)
 
     def test_every_text_of_the_additions_exists_and_is_used(self):
         """A missing text leaves a button without a name, and nothing else would notice."""
         ab.apply(self.tree)
-        folder, texts = os.path.join(mock.GECKO, "additions"), {".mjs": "", ".html": "", ".css": "", ".ftl": ""}
+        folder, texts = os.path.join(mock.GECKO, "additions"), {".mjs": "", ".html": "", ".xhtml": "", ".css": "", ".ftl": ""}
         for name in ab.files_below(folder):
             kind = os.path.splitext(name)[1]
             if kind in texts:
                 with open(os.path.join(folder, *name.split("/")), encoding="utf-8") as f:
                     texts[kind] += f.read()
-        code = texts[".mjs"] + texts[".html"] + self.text("toolkit/mozapps/extensions/content/components/categories-box.mjs")
+        code = texts[".mjs"] + texts[".html"] + texts[".xhtml"] + self.text("toolkit/mozapps/extensions/content/components/categories-box.mjs")
         defined = re.findall(r"^([a-z][\w-]*) =", texts[".ftl"], re.M)
         self.assertEqual(len(defined), len(set(defined)))
         asked = {f"pane-{page[0]}-title" for page in ab.PAGES} | {f"{page[0]}-header" for page in ab.PAGES}
         asked |= set(re.findall(r"\{ ([a-z][\w-]*) \}", texts[".ftl"]))  # part of another text
         # Some names have a part that the code fills in.
         begins = "|".join({name.split("-")[0] for name in defined})
-        kinds = re.findall(r'^  (\w+): "\w+",$', re.search(r"const SIGNS = \{\n(.*?)\};", code, re.S).group(1), re.M)
+        kinds = re.findall(r"^  (\w+): ", re.search(r"const SIGNS = \{\n(.*?)\};", code, re.S).group(1), re.M)
         problems = set(re.findall(r'(?:UnreadableManifest\(|problem = )[^")]*"([\w-]+)"', code))
         verdicts = re.findall(r"(\w+):", re.search(r"const VERDICTS = \{(.*?)\};", code).group(1))
-        parts = {"media-kind-": kinds, "media-error-manifest-": problems, "media-step-": ("queued", "merging"),
-                 "grabber-program-": ("yt-dlp", "ffmpeg", "aria2c", "python"), "grabber-install-": ("macosx", "win", "linux"),
-                 "grabber-update-": ("macosx", "win"), "bridge-verdict-": verdicts, "bridge-support-": ("unsupported", "shimmable", "caveat", "native")}
+        parts = {"media-kind-": set(kinds) - {"image"}, "media-name-": kinds, "media-error-manifest-": problems,
+                 "media-step-": ("queued", "merging"),
+                 "bridge-verdict-": verdicts, "bridge-support-": ("unsupported", "shimmable", "caveat", "native")}
         self.assertEqual(set(re.findall(rf"`((?:{begins})-[\w-]*-)\$\{{", code)), set(parts))
         asked |= {begin + part for begin, values in parts.items() for part in values}
         # Every other name in quotes that begins like a text is one, unless a style sheet has it as a class or an id.
-        quoted = set(re.findall(rf"""["'`]((?:{begins})-[\w-]+)["'`]""", code)) - {"media-grabber"}
+        quoted = set(re.findall(rf"""["'`]((?:{begins})-[\w-]+)["'`]""", code)) - {"media-grabber", "media-playback"}
         styled = set(re.findall(r"[.#]([\w-]+)", texts[".css"]))
         self.assertEqual(sorted((asked | quoted - styled) - set(defined)), [], "texts that do not exist")
         self.assertEqual(sorted(set(defined) - asked - quoted), [], "texts that nothing uses")
@@ -347,6 +371,7 @@ class Overlay(unittest.TestCase):
         self.assertIn('href: "https://github.com/ish4ra/Brizo/issues",\n', settings)
         self.assertNotIn("mozilla.org", settings)
 
+    @unittest.mock.patch.dict(os.environ, {"MOZ_BUILD_DATE": "20261226075707"})  # or a second could pass between two trees
     def test_a_browser_that_updates_itself(self):
         key, folder = mock.throwaway()
         with open(os.path.join(folder, "beta.der"), "rb") as f:

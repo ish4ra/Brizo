@@ -1,3 +1,4 @@
+category browser-before-ui-startup moz-src:///browser/components/additions/lock/ProfileLock.sys.mjs ProfileLock.init
 category browser-before-ui-startup moz-src:///browser/components/additions/ChromeExtensions.sys.mjs ChromeExtensions.init
 category browser-before-ui-startup moz-src:///browser/components/additions/media/MediaGrabber.sys.mjs MediaGrabber.init
 category browser-first-window-ready moz-src:///browser/components/additions/DefaultExtensions.sys.mjs DefaultExtensions.init

@@ -64,9 +64,12 @@ class Classify(unittest.TestCase):
         self.assertIsNone(total_size(response("a", size=100, status=206)))
         self.assertIsNone(total_size(response("a", size=100, status=206, content_range="bytes 0-99/*")))
         self.assertIsNone(total_size(response("a?id=1&bytestart=0&byteend=99", size=100)))
+        self.assertIsNone(total_size(response("a?id=1&bytes=0-1813", size=1814)))
+        self.assertEqual(100, total_size(response("a?id=1&bytes=1814", size=100)), "a parameter with another meaning")
 
     def test_requests_for_pieces_of_a_file_belong_together(self):
         self.assertEqual("https://a.example/v?id=1", address("HTTPS://A.example/v?id=1&range=0-99&rn=1&rbuf=0#t=5"))
+        self.assertEqual("https://a.example/v?id=1", address("https://a.example/v?id=1&bytes=1814-90000"))
         self.assertNotEqual(address(SITE + "v?id=1"), address(SITE + "v?id=2"))
         self.assertNotEqual(address(SITE + "x.m3u8?range=1"), address(SITE + "x.m3u8?range=2"), "two parts of a programme")
 
@@ -99,6 +102,33 @@ class Tabs(unittest.TestCase):
                 self.add(name, text)
             self.assertEqual(["master.m3u8"], self.urls(), order)
             self.tabs.streams(1)[0].check(SITE + "1080.m3u8", SITE + "en.m3u8")
+
+    def test_servers_that_send_the_page_to_other_addresses(self):
+        """Manifests have the addresses that the page asked for. What is in a manifest builds on its last address."""
+        parts = (("master.m3u8", MASTER, "master.m3u8"), ("cdn/1080.m3u8", hls('#EXT-X-MAP:URI="start.mp4"', *PIECES), "1080.m3u8"),
+                 ("en.m3u8", PLAYLIST, ""), ("edge/7.mp4?signed=1", None, "cdn/start.mp4"))
+        for order in itertools.permutations(parts):
+            self.tabs.forget(1)
+            for name, text, asked_for in order:
+                self.add(name, text, asked_for=asked_for and SITE + asked_for)
+            self.assertEqual(["master.m3u8"], self.urls(), order)
+            stream, = self.tabs.streams(1)
+            stream.check(SITE + "1080.m3u8", SITE + "en.m3u8")
+            self.assertEqual(SITE + "cdn/1080.m3u8", stream.contents[SITE + "1080.m3u8"].url)
+        # Every time, the manifest comes from another server. A file stays a file of its own.
+        self.add("b.mpd", DASH, tab=2)
+        self.add("other/b.mpd", DASH, asked_for=SITE + "b.mpd", tab=2)
+        for number in range(3):
+            stream = self.add(f"{number}/live.m3u8", hls(*PIECES, live=True), asked_for=SITE + "live.m3u8", tab=2)
+        self.assertEqual({SITE + "0/live.m3u8": SITE + "2/live.m3u8"}, {key: content.url for key, content in stream.contents.items()})
+        self.add("a.mp4", content_type="video/mp4", tab=2)
+        self.add("other/a.mp4", content_type="video/mp4", asked_for=SITE + "a.mp4", tab=2)
+        self.assertEqual(["b.mpd", "0/live.m3u8", "a.mp4", "other/a.mp4"], self.urls(2))
+        self.assertIsNone(self.add("c.mp4", content_type="video/mp4", asked_for="https://[a.example/c.mp4", tab=2))
+        self.assertIsNotNone(self.add("d.mp4", content_type="video/mp4", asked_for=SITE + "d" * 9000, tab=4))
+        # A strange playlist that has itself as a quality
+        self.add("new/self.m3u8", MASTER.replace("1080.m3u8", SITE + "self.m3u8"), asked_for=SITE + "self.m3u8", tab=3)
+        self.assertEqual(["new/self.m3u8"], self.urls(3))
 
     def test_unusual_addresses_match_those_of_the_browser(self):
         self.add("master.m3u8", hls("#EXT-X-STREAM-INF:BANDWIDTH=1", "http://media.example:80/film//größe 1.m3u8"))
@@ -194,6 +224,9 @@ class Drm(Tabs):
                 self.add(name, text)
             stream, = self.tabs.streams(1)
             self.refused(stream, "FairPlay")
+        self.add("master.m3u8", MASTER, tab=2)
+        self.refused(self.add("elsewhere.m3u8", FAIRPLAY, asked_for=SITE + "1080.m3u8", tab=2), "FairPlay")
+        self.assertEqual(["master.m3u8"], self.urls(2))
 
     def test_the_mark_cannot_be_removed(self):
         stream = self.add("a.m3u8", FAIRPLAY)

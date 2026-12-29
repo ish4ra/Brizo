@@ -6,7 +6,27 @@ The [Releases page](https://github.com/ish4ra/Brizo/releases) shows which one is
 
 ## 0.1.0-beta.3
 
-Repairs the two faults that the first update inside the browser showed on a Mac. It builds on Firefox 161.0.1 as well.
+The Media Grabber works without any other program, a profile can have a PIN, and Support Brizo looks new. It also repairs
+the two faults that the first update inside the browser showed on a Mac. It builds on Firefox 161.0.1 as well.
+
+### Added
+- **PIN lock** (D-035): a profile can ask for a PIN of 4 to 8 digits when Brizo starts, after Ctrl+Shift+L (Cmd+Shift+L on a
+  Mac), and after some time without use. Until then, no tab, no bookmark and no website can be seen. It is off until you
+  set a PIN in Settings > Privacy and security. [What it protects, and what to do if you forget
+  it](docs/PIN_LOCK.md).
+- **Star Brizo on GitHub**, a free way to help, comes first in Settings > Support Brizo (D-036).
+
+### Changed
+- **Media Grabber** (D-034): one click saves the video, and there is nothing to install. The browser itself loads HLS and
+  DASH streams, puts pictures and sound together, and writes an ordinary MP4 file. It uses your session, so it also saves
+  what you can only watch when you are signed in, and gives your cookies to no other program. It understands websites
+  that keep pictures and sound apart, such as Facebook, Instagram and Reddit, and players with a protocol of their own.
+  Protected media (DRM) is still refused.
+- The panel of the Media Grabber is new: what plays now comes first, with small pictures, one button for each quality and
+  one for the sound. Videos that a page has only loaded in advance no longer count.
+- Settings > Media Grabber no longer asks for yt-dlp, FFmpeg, aria2 and Python. If you have yt-dlp, the panel can still use
+  it where Brizo finds nothing.
+- Support Brizo has a new design, with its own icons, for Brizo Dark and Brizo Light.
 
 ### Fixed
 - macOS: after the update to `0.1.0-beta.2`, Brizo found the same version again after every restart, and loaded it again.
@@ -21,6 +41,11 @@ Repairs the two faults that the first update inside the browser showed on a Mac.
   number, and the proof of an update ends with the question whether an update is left.
 - Before a Beta is published, `dock_check.py` looks at the Dock of a real Mac after the update.
 - The tests of the icons look at every single pixel outside the sailboat: all of them are completely transparent.
+- The smoke test saves videos from a small website that is as difficult as the large ones, plays each new file in the
+  running browser, and compares it with the original, picture by picture. It also refuses four kinds of DRM, and nothing
+  unfinished may be left when the browser ends in the middle of two downloads.
+- The smoke test tries to get past the PIN lock, and "Browser check" asks Linux, macOS and Windows which windows are really
+  on the screen while Brizo is locked.
 
 ## [0.1.0-beta.2] - 2026-12-26
 

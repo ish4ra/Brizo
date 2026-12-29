@@ -10,23 +10,25 @@ pane-support-title = Support { -brand-short-name }
 support-header =
     .heading = Support { -brand-short-name }
 
-donate-intro = { -brand-short-name } is free and open source. If you like it, you can support its development.
-donate-voluntary = Support is voluntary. There are no paid features, and { -brand-short-name } never asks for money in a pop-up.
+support-thanks = Thank you for using { -brand-short-name }
+support-voluntary = { -brand-short-name } is free and open source. It has no paid features, and no pop-ups that ask for money. If you like it, there are four ways to help.
 
-donate-links =
-    .label = Ways to support
+support-github-star = Star { -brand-short-name } on GitHub
+support-github-star-details = Free for you, and a great help: stars make it easier for others to find the project.
+support-open-github = Open GitHub
 
-donate-patreon =
-    .label = Patreon
-    .description = Support { -brand-short-name } every month
-
-donate-kofi =
-    .label = Ko-fi
-    .description = Buy the developer a coffee
-
-donate-github =
-    .label = GitHub Sponsors
-    .description = Sponsor with your GitHub account
+support-funds =
+    .label = Fund the development
+    .description = Once or every month, whatever suits you.
+support-github-sponsors = GitHub Sponsors
+support-github-sponsors-details = Sponsor { -brand-short-name } with your GitHub account.
+support-open-sponsors = Sponsor
+support-patreon = Patreon
+support-patreon-details = Support { -brand-short-name } every month as a patron.
+support-open-patreon = Join
+support-kofi = Ko-fi
+support-kofi-details = A small thank-you, whenever you like.
+support-open-kofi = Buy a coffee
 
 ## The Media Grabber: its button in the toolbar, and its panel
 
@@ -45,6 +47,14 @@ media-settings =
     .tooltiptext = Media Grabber settings
 media-empty = Nothing found yet
 media-empty-hint = Play a video or a sound, and it appears here.
+# What the page has loaded in advance, such as the next videos of a list
+# Variables:
+#   $count (number) - videos and sounds
+media-more =
+    { $count ->
+        [one] { $count } more on this page
+       *[other] { $count } more on this page
+    }
 # Variables:
 #   $count (number) - pictures on the page
 media-images =
@@ -52,41 +62,54 @@ media-images =
         [one] { $count } image
        *[other] { $count } images
     }
-media-downloads = Downloads
+media-downloads = Other downloads
 media-rights = Save only what you are allowed to save. Protected media (DRM) can’t be saved.
 
-media-kind-hls = Video stream (HLS)
-media-kind-dash = Video stream (DASH)
 media-kind-video = Video
 media-kind-audio = Sound
 media-kind-archive = Archive
-media-kind-image = Image
 media-kind-page = Video found by yt-dlp
+media-playing = Playing now
 media-live = Live. It can be saved when it has ended.
 # Variables:
 #   $system (string) - name of the protection, such as Widevine
 media-protected = Protected with { $system }. It can’t be saved.
 
-media-quality = Quality
-media-language = Language
-media-choice-best =
-    .label = Best quality
-media-choice-sound =
-    .label = Sound only
-# In a list of languages: what plays without a choice, if its language is unknown
-media-choice-default-sound =
-    .label = Default sound
+# The names of files, if neither the page nor the server has a good one
+# Variables:
+#   $site (string) - the website, such as example.com
+media-name-video = Video from { $site }
+media-name-audio = Sound from { $site }
+media-name-archive = Archive from { $site }
+media-name-image = Image from { $site }
 
-media-search-title = Something missing?
-media-search-details = yt-dlp can look for the video of this page.
-media-searching = Looking for a video…
+# Buttons in the panel. Each of them saves the video in one quality, such as 1080p.
+media-save = Save
+media-choice-sound = Sound
+# Variables:
+#   $quality (string) - such as 1080p
+media-save-quality =
+    .title = Save the video in { $quality }
+media-save-file =
+    .title = Save the file
+media-save-sound =
+    .title = Save only the sound
+# Variables:
+#   $name (string) - of the image, and its size
+media-save-image =
+    .title = Save { $name }
+media-more-qualities =
+    .title = Show all qualities
+media-language =
+    .tooltiptext = Language of the sound
+media-language-usual =
+    .label = Usual language
 
-media-save =
-    .label = Save
-media-search =
-    .label = Look
-media-set-up =
-    .label = Set up
+media-search = Look
+media-search-title =
+    .title = Look for the video of this page
+media-search-details = Something missing? yt-dlp can look for the video of this page.
+
 media-pause =
     .tooltiptext = Pause
 media-resume =
@@ -101,7 +124,10 @@ media-remove =
     .tooltiptext = Remove from this list
 
 media-paused = Paused
-media-saved = Saved
+# Variables:
+#   $size (string) - such as 12.3 MB
+media-saved = Saved, { $size }
+media-step-starting = Starting…
 media-step-queued = Waiting for other downloads
 media-step-merging = Putting picture and sound together
 
@@ -110,21 +136,26 @@ media-error-load = The website didn’t answer.
 # Variables:
 #   $status (number) - the website's answer, such as 403
 media-error-refused = The website refused the download ({ $status }).
+media-error-ranges = The website only sends the whole file.
 media-error-web-page = The website sent a page instead of the file.
 media-error-protected = It is protected (DRM) and can’t be saved.
-media-error-proxy = The helper programs can’t use your proxy, so { -brand-short-name } doesn’t start them.
-media-error-helper-ended = The helper program has ended unexpectedly.
+media-error-live = It is live. Save it when it has ended.
+media-error-damaged = The website sent something damaged.
+media-error-no-audio = This video has no sound.
+media-error-no-video = Only the sound of this video arrived, not its pictures.
+media-error-unsupported = { -brand-short-name } can’t save this kind of video yet.
+media-error-playback = The player of the page doesn’t go on. Play the video in the page, and try again.
+media-error-proxy = yt-dlp can’t use your proxy, so { -brand-short-name } doesn’t start it.
+media-error-helper-ended = yt-dlp has ended unexpectedly.
 media-error-no-python = Python 3.12 or newer is missing.
-media-error-no-stream-tools = Streams need FFmpeg, aria2 and Python on this computer.
-media-error-no-page-tools = This needs yt-dlp, FFmpeg and Python on this computer.
 # Variables:
-#   $message (string) - a sentence of the helper program, in English
+#   $message (string) - a sentence of yt-dlp, in English
 media-error-message = { $message }
 media-error-manifest-damaged = The list of its pieces is damaged.
-media-error-manifest-variables = This kind of stream isn’t supported yet.
+media-error-manifest-variables = { -brand-short-name } can’t save this kind of video yet.
 media-error-manifest-too-large = The list of its pieces is too long.
-media-error-manifest-parts = This kind of stream isn’t supported yet.
-media-error-manifest-too-many = This page has too many streams.
+media-error-manifest-parts = { -brand-short-name } can’t save this kind of video yet.
+media-error-manifest-too-many = This page has too many videos.
 
 ## Settings: the Media Grabber
 
@@ -135,39 +166,118 @@ grabber-header =
 
 grabber-main =
     .label = Save media from pages
-    .description = { -brand-short-name } notices videos, sounds and other files while a page loads them. The lists stay on this computer, and disappear with the page.
+    .description = Play a video or a sound on a page, click the button in the toolbar, and choose a quality. There is nothing else to install.
 grabber-enabled =
     .label = Show the Media Grabber in the toolbar
-grabber-helpers =
-    .label = Helper programs
-    .description = { -brand-short-name } saves ordinary files by itself. For streams, and for videos that only yt-dlp finds, it uses these free programs, which you install yourself.
 
+grabber-facts =
+    .label = Good to know
+grabber-fact-session =
+    .label = Your accounts stay in { -brand-short-name }
+    .description = It saves videos that you can watch with your account, and gives your sign-ins to no other program.
+grabber-fact-lists =
+    .label = Nothing leaves this computer
+    .description = { -brand-short-name } notices media while a page loads them. The list disappears with the page.
+grabber-fact-drm =
+    .label = Protected media stay protected
+    .description = Films and music with DRM, such as those of streaming services, can’t be saved.
+
+grabber-extra =
+    .label = yt-dlp
+    .description = This program is on your computer. It isn’t needed, but it can look for the video of a page when { -brand-short-name } finds nothing.
 grabber-program-yt-dlp =
     .label = yt-dlp
-    .description = Finds the video of a page. Websites change, so keep it up to date.
-grabber-program-ffmpeg =
-    .label = FFmpeg
-    .description = Puts picture and sound together
-grabber-program-aria2c =
-    .label = aria2
-    .description = Loads the pieces of a stream
-grabber-program-python =
-    .label = Python 3.12 or newer
-    .description = Runs the part of { -brand-short-name } that directs the others
-
-grabber-checking = Checking…
+    .description = Websites change, so keep it up to date.
 grabber-installed = Installed
-grabber-missing = Missing
 
-grabber-install-macosx = To install what is missing, get Homebrew from brew.sh, and enter this in the Terminal:
-grabber-install-win = To install what is missing, enter this in the Terminal:
-grabber-install-linux = To install what is missing, enter this in a terminal:
-grabber-update-macosx = To update yt-dlp, if it came from Homebrew, enter this in the Terminal:
-grabber-update-win = To update yt-dlp, if it came from winget, enter this in the Terminal:
-grabber-copy =
-    .label = Copy
-grabber-check =
-    .label = Check again
+## The PIN lock: the window that asks for the PIN
+
+lock-window = { -brand-short-name }
+# For people who have given their profile no name
+lock-default-profile = Default profile
+lock-enter-pin = Enter your PIN to open { -brand-short-name }
+lock-unlock =
+    .title = Unlock
+    .aria-label = Unlock
+# Variables:
+#   $tries (number) - wrong PINs that are left before somebody has to wait
+lock-wrong =
+    { $tries ->
+        [one] Wrong PIN. After one more, you have to wait.
+       *[other] Wrong PIN. Please try again.
+    }
+# Variables:
+#   $time (string) - minutes and seconds, such as 0:29
+lock-wait = Too many wrong PINs. You can try again in { $time }.
+lock-damaged = The file of this lock is damaged, so no PIN can open the profile.
+lock-forgot = Forgot your PIN?
+# Below this text is the address of a page that says more.
+lock-forgot-text = Nobody can look up or reset your PIN, and no other PIN opens this profile. You can go on with another profile, or remove the lock if you can open the files of this computer. Read how:
+lock-other-profile = Use another profile
+
+## The PIN lock: menus
+
+lock-menu-item =
+    .label = Lock { -brand-short-name }
+    .accesskey = L
+lock-app-menu-item =
+    .label = Lock { -brand-short-name }
+
+## Settings, "Privacy and security": the PIN lock
+
+pin-lock-group =
+    .label = PIN lock
+    .description = Keeps other people at this computer out of this profile. Disk encryption and a Primary Password protect the files themselves.
+pin-lock-none =
+    .label = This profile has no PIN
+    .description = Everybody at this computer can open it.
+pin-lock-set = Set a PIN
+# Variables:
+#   $keys (string) - the keyboard shortcut, such as Ctrl+Shift+L
+pin-lock-on =
+    .label = PIN lock is on
+    .description = { -brand-short-name } asks for your PIN when it starts, and after you have locked it ({ $keys }).
+pin-lock-now = Lock now
+pin-lock-change =
+    .label = Change PIN
+pin-lock-remove =
+    .label = Turn off PIN lock
+pin-lock-idle =
+    .label = Lock automatically
+    .description = When nobody has used this computer for a while. A video that plays keeps the profile open.
+pin-lock-idle-never =
+    .label = Never
+# Variables:
+#   $minutes (number) - 5, 15 or 30
+pin-lock-idle-minutes =
+    .label = After { $minutes } minutes
+pin-lock-forgot =
+    .label = If you forget your PIN
+    .description = Nobody can look it up or reset it. Read what you can do then.
+
+pin-dialog-set-window =
+    .title = Set a PIN
+pin-dialog-set =
+    .label = Set PIN
+pin-dialog-change-window =
+    .title = Change PIN
+pin-dialog-change =
+    .label = Change PIN
+pin-dialog-remove-window =
+    .title = Turn off PIN lock
+pin-dialog-remove =
+    .label = Turn off
+pin-dialog-current =
+    .label = Current PIN
+pin-dialog-new =
+    .label = New PIN
+    .description = 4 to 8 digits
+pin-dialog-repeat =
+    .label = Repeat the new PIN
+pin-dialog-different = The two PINs are not the same.
+pin-dialog-easy = This PIN is easy to guess.
+pin-dialog-failed = The PIN could not be saved. Please check whether your disk is full.
+pin-dialog-warning = Remember this PIN well. Nobody can look it up or reset it, and there is no other PIN that opens the profile.
 
 ## Extensions for Chrome: about:chrome-extensions
 

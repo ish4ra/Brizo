@@ -68,7 +68,7 @@ def check_type(name, value, kind):
 
 
 RESPONSE_FIELDS = {"url": str, "content_type": str, "status": int, "method": str, "size": int, "content_range": str,
-                   "disposition": str, "referer": str, "user_agent": str, "text": str, "start": str}
+                   "disposition": str, "referer": str, "user_agent": str, "text": str, "start": str, "asked_for": str}
 
 
 def read_response(values):

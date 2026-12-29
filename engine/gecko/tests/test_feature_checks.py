@@ -1,8 +1,8 @@
 """The decisions of feature_checks.py, and what it gives the browser to read. Here, the scripts are only checked
-for mistakes in their grammar. They run in a real browser (smoke_test.py)."""
+for mistakes in their grammar. They run in a real browser (smoke_test.py). The checks of the Media Grabber and of
+the PIN lock have tests of their own."""
 import contextlib
 import copy
-import gzip
 import hashlib
 import io
 import json
@@ -13,8 +13,6 @@ import subprocess
 import tempfile
 import unittest
 import unittest.mock
-import urllib.error
-import urllib.request
 
 import mock_firefox as mock
 import acceptance
@@ -22,17 +20,17 @@ import brand
 import brizo_pictures
 import feature_checks as features
 import generate_icons
+import lock_checks
+import lock_screen_check
+import media_checks
 import smoke_test
 
 NAMES = brand.load()
 ICONS = generate_icons.build()
 SIGN = "chrome://global/skin/icons/highlights.svg"
-LINKS = [NAMES[key] for key in ("PATREON_URL", "KOFI_URL", "GITHUB_SPONSORS_URL")]
-MEDIA = [{"address": "sound.wav", "details": "Sound 16 KB", "choices": [], "chosen": [], "buttons": ["Save"]},
-         {"address": "film/master.m3u8", "details": "Video stream (HLS)", "chosen": ["video-3", ""], "buttons": ["Save"],
-          "choices": ["1080p", "720p", "Sound only", "English", "French (Canada)"]},
-         {"address": "protected/master.m3u8", "details": "Protected with FairPlay.", "choices": [], "chosen": [], "buttons": []}]
+LINKS = [NAMES[key] for key in ("REPOSITORY_URL", "GITHUB_SPONSORS_URL", "PATREON_URL", "KOFI_URL")]
 REFUSED = {"error": "ERROR_SIGNEDSTATE_REQUIRED", "isRefused": True, "isInstallable": False}
+ELSEWHERE = {"media_grabber": media_checks, "media_protected": media_checks, "pin_lock": lock_checks}
 
 
 def put(folder, name, data):
@@ -50,9 +48,6 @@ class Browser:
                            for name, source in features.LOGOS.items()},
             "READ_AI_SIGN": {"signs": [SIGN, SIGN], "pictures": {SIGN: f'<svg><path d="{brizo_pictures.controls()}"/></svg>'}},
             "READ_SUPPORT": {"menu": ["Support Brizo"], "links": [{"href": link, "label": "A"} for link in LINKS], "others": []},
-            "READ_MEDIA": {"badge": "2", "toolbar": "nav-bar", "rows": MEDIA},
-            "SAVE_MEDIA": {"saved": True, "error": None, "refused": "Protected: This is protected with DRM (FairPlay).", "downloads": 1},
-            "ASK_HELPER": {"python": "/python3", "tools": {}, "downloads": [], "seesNewFolders": True},
             "CHECK_PACKAGE": {"isTaken": True, "address": "about:chrome-extensions?file=1", "error": None, "name": "Test notes",
                               "verdict": {"type": "warning", "heading": "In part"}, "findings": ["chrome.sidePanel"]},
             "CONVERT_PACKAGE": REFUSED,
@@ -77,11 +72,6 @@ class Browser:
         answer = copy.deepcopy(self.answers[name])
         if isinstance(answer, Exception):
             raise answer
-        if name == "READ_MEDIA":
-            for row in answer["rows"]:
-                row["address"] = args[0] + row["address"]
-        if name == "SAVE_MEDIA":
-            answer = {"path": put(args[0], "sound.wav", answer.pop("content", features.SITE["/sound.wav"][1])), **answer}
         if name == "CONVERT_PACKAGE":
             with open(args[1], "wb") as f:
                 f.write(features.crx_builder.make_zip({"manifest.json": json.dumps(self.manifest)}))
@@ -98,10 +88,22 @@ class Checks(unittest.TestCase):
         for size in features.LINUX_SIZES:
             mock.write(self.folder, f"browser/chrome/icons/default/default{size}.png", ICONS[f"default{size}.png"])
 
-    def run_checks(self, browser=None, **answers):
-        report = smoke_test.Report(self.folder)
-        with contextlib.redirect_stdout(io.StringIO()):
-            features.run(browser or Browser(**answers), os.path.join(self.folder, "brizo"), self.folder, NAMES, report)
+    def run_checks(self, browser=None, elsewhere=(), **answers):
+        """`elsewhere`: {check of another module: what it returns or raises}"""
+        report, elsewhere = smoke_test.Report(self.folder), dict(elsewhere)
+        right, folders = ([], "right"), []
+
+        @contextlib.contextmanager
+        def unfinished(_m, folder):
+            folders.append(folder)
+            yield lambda: elsewhere.get("media_unfinished", right) if os.path.isdir(folder) else (["too late"], "")
+        with contextlib.ExitStack() as patches, contextlib.redirect_stdout(io.StringIO()):
+            for name, module in ELSEWHERE.items():
+                patches.enter_context(unittest.mock.patch.object(module, name, side_effect=[elsewhere.get(name, right)]))
+            patches.enter_context(unittest.mock.patch.object(media_checks, "unfinished", unfinished))
+            with features.run(browser or Browser(**answers), os.path.join(self.folder, "brizo"), self.folder, NAMES, report):
+                self.assertNotIn("media_unfinished", [result["check"] for result in report.results], "the browser has not ended yet")
+        self.assertFalse(os.path.exists(folders[0]))
         return {result["check"]: result["status"] for result in report.results}, report.results
 
     def failed(self, **answers):
@@ -109,17 +111,19 @@ class Checks(unittest.TestCase):
 
     def test_everything_passes(self):
         statuses, _ = self.run_checks()
-        self.assertEqual(statuses, dict.fromkeys((*features.CHECKS, "firefox_edition"), "pass"))
+        # smoke_test.py does pin_lock_start, because it starts the browser.
+        self.assertEqual(statuses, dict.fromkeys({*features.CHECKS, "firefox_edition"} - {"pin_lock_start"}, "pass"))
 
     def test_the_gate_demands_every_check(self):
         self.assertEqual(features.CHECKS, acceptance.FEATURES)
 
     def test_a_check_that_breaks_has_failed_and_does_not_stop_the_others(self):
         self.assertEqual(self.failed(READ_SUPPORT=RuntimeError("no such page")), ["support_page"])
-        statuses, _ = self.run_checks(READ_MEDIA=RuntimeError("x"), FIND_EDITION=RuntimeError("no network"))
-        self.assertEqual(statuses["media_grabber"], "fail")
-        self.assertEqual(statuses["firefox_edition"], "not-verified")
-        self.assertEqual(len(statuses), 7)
+        statuses, _ = self.run_checks(elsewhere={"media_grabber": RuntimeError("x"), "pin_lock": (["it is open"], ""),
+                                                 "media_unfinished": (["a file is left"], "")}, FIND_EDITION=RuntimeError("no network"))
+        wrong = {name: status for name, status in statuses.items() if status != "pass"}
+        self.assertEqual(wrong, {"media_grabber": "fail", "pin_lock": "fail", "media_unfinished": "fail", "firefox_edition": "not-verified"})
+        self.assertEqual(len(statuses), len(features.CHECKS))
 
     def test_icon(self):
         good = Browser().answers["READ_ICONS"]
@@ -138,20 +142,6 @@ class Checks(unittest.TestCase):
         for change in ({"links": good["links"][:2]}, {"links": good["links"][::-1]}, {"menu": []}, {"others": ["https://example.com/"]},
                        {"links": [*good["links"][:2], {"href": "https://github.com/sponsors/somebody", "label": ""}]}):
             self.assertEqual(self.failed(READ_SUPPORT={**good, **change}), ["support_page"], change)
-
-    def test_media_grabber(self):
-        good, saved = Browser().answers["READ_MEDIA"], Browser().answers["SAVE_MEDIA"]
-        sound, film, protected = good["rows"]
-        for change in ({"badge": None}, {"badge": "3"}, {"toolbar": None}, {"rows": []}, {"rows": [sound, film]},
-                       {"rows": [sound, {**film, "choices": []}, protected]}, {"rows": [sound, {**film, "chosen": ["video-2", ""]}, protected]},
-                       {"rows": [sound, film, {**protected, "buttons": ["Save"]}]},
-                       {"rows": [sound, film, {**protected, "details": "Video stream (HLS)"}]}):
-            self.assertEqual(self.failed(READ_MEDIA={**good, **change}), ["media_grabber"], change)
-        for change in ({"saved": False}, {"content": b"something else"}, {"refused": ""}, {"downloads": 2}):
-            self.assertEqual(self.failed(SAVE_MEDIA={**saved, **change}), ["media_grabber"], change)
-        helper = Browser().answers["ASK_HELPER"]
-        for change in ({"python": None, "downloads": None}, {"seesNewFolders": False}):
-            self.assertEqual(self.failed(ASK_HELPER={**helper, **change}), ["media_grabber"], change)
 
     def test_chrome_extensions(self):
         good = Browser().answers["CHECK_PACKAGE"]
@@ -177,15 +167,29 @@ class Checks(unittest.TestCase):
         self.assertEqual(statuses["firefox_edition"], "pass")
 
 
-@unittest.skipUnless(shutil.which("node"), "needs Node.js")
 class Scripts(unittest.TestCase):
+    """The scripts of all checks in the running browser"""
+
+    def each(self):
+        for module in (features, media_checks, lock_checks, lock_screen_check):
+            with open(module.__file__, encoding="utf-8") as f:
+                text = f.read()
+            names = [name for name in re.findall(r'^([A-Z_]+) = """$', text, re.M) if name != "TOOLS"]
+            self.assertGreater(len(names), 2, module)
+            for name in names:
+                yield module, name, text
+
+    @unittest.skipUnless(shutil.which("node"), "needs Node.js")
     def test_grammar(self):
         """A script that the browser can't read would turn a check that may be left open into "not-verified"."""
-        names = [name for name in Browser().answers if name.isupper()]
-        self.assertGreater(len(names), 8)
-        code = "".join(f"async function {name}() {{ {features.script(getattr(features, name))} }}\n" for name in names)
+        code = "".join(f"async function {name}{i}() {{ {module.script(getattr(module, name))} }}\n"
+                       for i, (module, name, _) in enumerate(self.each()))
         run = subprocess.run(["node", "--check", "-"], input=code, capture_output=True, encoding="utf-8")
         self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_every_script_is_used(self):
+        for _, name, text in self.each():
+            self.assertGreater(len(re.findall(rf"\b{name}\b", text)), 1, name)
 
 
 class PackagedIcon(unittest.TestCase):
@@ -219,37 +223,8 @@ class PackagedIcon(unittest.TestCase):
 
 
 class Material(unittest.TestCase):
-    """The made-up website and package are what the checks say they are, after the tested rules of features/."""
-
-    def test_website(self):
-        website = features.start_website()
-        self.addCleanup(website.server_close)
-        self.addCleanup(website.shutdown)
-        base = f"http://127.0.0.1:{website.server_address[1]}"
-        packed = []
-        for path, (kind, content) in features.SITE.items():
-            with urllib.request.urlopen(base + path, timeout=10) as answer:
-                received = answer.read()
-                if answer.headers["Content-Encoding"] == "gzip":
-                    received, packed = gzip.decompress(received), [*packed, path]
-                self.assertEqual((answer.headers["Content-Type"], received), (kind, content), path)
-        self.assertEqual(packed, ["/film/master.m3u8"], "one playlist packed and one not, as from real servers")
-        with self.assertRaises(urllib.error.HTTPError) as error:
-            urllib.request.urlopen(base + "/other", timeout=10)
-        error.exception.close()
-
-    def test_scripts_are_complete(self):
-        """Every script is used, and has as many brackets that open as brackets that close."""
-        with open(features.__file__, encoding="utf-8") as f:
-            text = f.read()
-        names = re.findall(r'^([A-Z_]+) = """$', text, re.M)
-        self.assertGreater(len(names), 9)
-        for name in names:
-            self.assertGreater(len(re.findall(rf"\b{name}\b", text)), 1, name)
-            for pair in ("()", "{}", "[]"):
-                self.assertEqual(*(getattr(features, name).count(bracket) for bracket in pair), (name, pair))
-
     def test_package(self):
+        """The made-up package is a real one, after the tested rules of features/crx-bridge."""
         crx3 = features.crx_builder.crx3
         package = crx3.load(features.crx_builder.make_crx(features.EXTENSION))
         self.assertRegex(package.extension_id, "^[a-p]{32}$")

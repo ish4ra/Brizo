@@ -12,7 +12,8 @@ There are two kinds of builds. A **test build** comes from GitHub Actions and ne
 from the project's Releases page and does.
 
 > **You have `0.1.0-beta.2`, and `0.1.0-beta.3` is out?** Don't download it. Start with [section 6](#6-updates-only-a-beta):
-> the update inside the browser is the most important test of this version. Then go on with sections 3 and 7.
+> the update inside the browser is the most important test of this version. Then go on with section 7, which is new, and with
+> section 3.
 
 ## 1. Download
 
@@ -132,23 +133,48 @@ Leave the protections of macOS and Windows switched on.
 - [ ] Without internet, **Check for Updates** says that it failed, and Brizo goes on normally.
 - [ ] Left open for a day, an older Beta finds the update by itself.
 
-## 7. Brizo's own parts (from `0.1.0-beta.2` on)
+## 7. Brizo's own parts (`0.1.0-beta.3`)
 
 **Media Grabber**
-- [ ] The toolbar has its button. It shows a number after a video or a sound has started to play. A click opens the panel
-      **Media on this page**.
-- [ ] Save a video, on a page that offers one as an ordinary file (for example a news site or Wikimedia Commons). The file
-      is in **Downloads** and plays.
-- [ ] Without the helper programs, a stream says what is missing, and **Set up** leads to **Settings › Media Grabber**. The
-      command there installs them. After **Check again**, all four say **Installed**, and the page says how to update yt-dlp.
-- [ ] With them: choose a quality of a stream and save it. Picture and sound are both there. Then try **Sound only**.
-- [ ] A page whose video does not show up: **Something missing? › Look** finds it with yt-dlp.
-- [ ] Pause a large download, continue it, and cancel another one.
+
+You don't have to install anything for it. If FFmpeg or yt-dlp are still there from `0.1.0-beta.2`, they can stay, but Brizo
+doesn't need them any more.
+
+- [ ] **YouTube first.** GitHub's computers can't open its videos, so nobody has tried it yet. Play a video, click the button of
+      the Media Grabber, then a quality. Is the file in **Downloads**, with picture and sound, from beginning to end, and as
+      sharp in the first seconds as later? Then try a longer video, one with an ad before it, a Short, and **Sound**.
+- [ ] Facebook and Instagram, **signed in**: a reel, and a video that only your account can see. The video that you are
+      watching is the first entry, and there is only one entry for it. The file has picture and sound.
+- [ ] TikTok, X, and other websites that you use. Please note those where nothing is found, or where a file is wrong.
+- [ ] The number on the button fits the list in the panel. It is gone on a page without media.
+- [ ] An ordinary file, for example on Wikimedia Commons: a click saves it, and **Sound** saves only the sound.
+- [ ] Pause a large download and continue it. Cancel another one: nothing of it stays in **Downloads**.
 - [ ] A streaming service that you pay for: the panel says that the video is protected, and offers nothing to save.
 - [ ] A private window has a list of its own. It is gone after the window is closed.
-- [ ] **Show the Media Grabber in the toolbar** in Settings switches it off and on again.
+- [ ] **Settings › Media Grabber** asks for no other program. **Show the Media Grabber in the toolbar** switches it off and on
+      again.
 
 Save only what you are allowed to save.
+
+**PIN lock**
+- [ ] **Settings › Privacy and security › PIN lock › Set a PIN.** It wants the PIN twice, and refuses two different ones.
+      **If you forget your PIN** opens a page that explains what to do.
+- [ ] Open three windows: one normal, one in full screen, one minimized. Then lock Brizo with **Cmd+Shift+L** (Mac) or
+      **Ctrl+Shift+L** (Windows). Only the lock window is left, also in Mission Control, in the menu of the Dock's icon, and
+      with Cmd+Tab or Alt+Tab. After the right PIN, all three are as before.
+- [ ] Mac: at the lock window, **Cmd+,** and **Cmd+N** do nothing. **Cmd+Q** ends Brizo.
+- [ ] Close Brizo and start it again. It asks for the PIN before you see any page or tab.
+- [ ] While it is locked, click a link in another program, for example in a mail. The page only opens after the PIN.
+- [ ] Close the lock window with its button. Brizo ends, and nothing else could be seen.
+- [ ] Enter five wrong PINs. The lock window counts down 30 seconds, and starts again from 30 if you start Brizo again.
+- [ ] **Lock automatically › After 5 minutes** works, but not while a video plays.
+- [ ] **Use another profile** on the lock window opens another one, without the PIN of the first.
+- [ ] **Change PIN** and **Turn off PIN lock** ask for the current PIN. After turning it off, Brizo starts without a question.
+
+**Support Brizo**
+- [ ] **Settings › Support Brizo** looks good in the dark and in the light theme, and its icons are sharp. The four cards open
+      GitHub, GitHub Sponsors, Patreon and Ko-fi.
+- [ ] No pop-up and no page asks for money by itself.
 
 **Chrome extensions**
 - [ ] **Add-ons and themes › Chrome extensions** opens the page. Paste the store's link of uBlock Origin: the page finds
@@ -161,11 +187,6 @@ Save only what you are allowed to save.
 - [ ] **Save as .xpi…**, then try the file with **Open the page for temporary add-ons**. It is gone after a restart.
 - [ ] On the page of an extension in the Chrome Web Store, the address bar shows the button **Check this extension for
       Brizo**.
-
-**Support Brizo**
-- [ ] **Settings › Support Brizo** looks good in the dark and in the light theme. The three links open Patreon, Ko-fi and
-      GitHub Sponsors.
-- [ ] No pop-up and no page asks for money by itself.
 
 ## 8. Remove it
 

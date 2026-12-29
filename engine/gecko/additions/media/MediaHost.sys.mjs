@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * The connection to the program that saves streams and the videos of pages. It
- * lies in the folder media-grabber next to the browser, needs Python, and runs
- * tools that the user has installed: yt-dlp, FFmpeg and aria2c. Without them,
- * the browser still saves ordinary files by itself.
+ * The connection to the program in the folder media-grabber, next to the
+ * browser. For people who have installed yt-dlp, it asks yt-dlp for the video
+ * of a page. It needs Python and FFmpeg for that. Nobody has to install
+ * anything: the browser saves media without this program.
  *
  * The program starts when it is needed for the first time, and ends when it has
  * nothing to do. It speaks the protocol of native messaging.
@@ -24,7 +24,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
-const TOOLS = ["yt-dlp", "ffmpeg", "aria2c"];
+const TOOLS = ["yt-dlp", "ffmpeg"];
 const IS_WINDOWS = AppConstants.platform == "win";
 const SEPARATOR = IS_WINDOWS ? ";" : ":";
 const OLDEST_PYTHON = 12; // Python 3.12
@@ -185,10 +185,7 @@ async function look() {
       break;
     }
   }
-  const has = (...names) =>
-    !!state.python && names.every(name => state.tools[name]);
-  state.savesStreams = has("aria2c", "ffmpeg");
-  state.savesPages = has("yt-dlp", "ffmpeg");
+  state.savesPages = !!state.python && TOOLS.every(name => state.tools[name]);
   return state;
 }
 
@@ -307,7 +304,7 @@ export const MediaHost = {
   _users: new Set(),
   _timer: null,
 
-  /** Which programs are installed. `again`: the user may have installed something. */
+  /** Which programs there are. `again`: somebody may have installed one. */
   check({ again = false } = {}) {
     if (again || !this._state) {
       this._state = look();

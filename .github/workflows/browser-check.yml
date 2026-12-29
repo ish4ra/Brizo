@@ -3,7 +3,8 @@
 # Almost nothing that Brizo changes is compiled. engine/gecko/compose.sh lets Firefox's own build system
 # make that part alone and puts it around the compiled programs of Mozilla's Firefox. The smoke test then
 # uses this browser with real websites, the real uBlock Origin and Mozilla's real list of extensions, on
-# all three systems. So a mistake shows here, and not at the end of a build that takes hours.
+# all three systems. Another check looks at the screen while the browser is locked. So a mistake shows here,
+# and not at the end of a build that takes hours.
 #
 # It says nothing about compiled code and does not replace a "Brizo build". Nothing here is published.
 name: Browser check
@@ -52,7 +53,7 @@ jobs:
           T="$RUNNER_TEMP"; if [ "$RUNNER_OS" = Windows ]; then T="$(cygpath -m "$T")"; fi
           for v in WORK=work METRICS=metrics MOZBUILD_STATE_PATH=.mozbuild; do echo "${v%%=*}=$T/${v#*=}" >> "$GITHUB_ENV"; done
           mkdir -p "$T/work" "$T/metrics"
-          pip install --quiet "psutil==7.0.0" "websockets==15.0.1"
+          pip install --quiet "psutil==7.0.0" "websockets==15.0.1" "pillow==13.0.0"
           command -v gpg || brew install gnupg
 
       - name: Install MozillaBuild (official Mozilla build environment)
@@ -86,7 +87,8 @@ jobs:
           set MOZILLABUILD=C:\mozilla-build\
           C:\mozilla-build\msys2\usr\bin\bash.exe -l -c "cd \"$(cygpath -u '%GITHUB_WORKSPACE%')\" && W=\"$(cygpath -u '%WORK%')\" && engine/gecko/compose.sh windows-x64 \"$W/firefox\" \"$W/official\" \"$W/composed\""
 
-      - name: Smoke, security and identity test
+      - name: Find the program
+        id: program
         run: |
           APP="$WORK/composed/$BRIZO_PACKAGE_DIR"
           case "$RUNNER_OS" in
@@ -94,6 +96,10 @@ jobs:
             macOS) PROGRAM="$APP/$BRIZO_MACOS_APP/Contents/MacOS/$BRIZO_BINARY_NAME" ;;
             Windows) PROGRAM="$APP/$BRIZO_WINDOWS_EXE" ;;
           esac
+          echo "PROGRAM=$PROGRAM" >> "$GITHUB_ENV"
+
+      - name: Smoke, security and identity test
+        run: |
           # The runners come with a Firefox and a profile for it. The smoke test looks at that folder to see
           # that Brizo leaves it alone, and never touches a profile that it did not make.
           python -B engine/gecko/smoke_test.py --composed "$PROGRAM" "$METRICS/smoke"
@@ -103,6 +109,20 @@ jobs:
       - name: Every required check has to pass
         if: ${{ !cancelled() }}
         run: python -B engine/gecko/acceptance.py --composed "$METRICS" ${{ matrix.platform }}
+
+      - name: Only the lock window on the screen while the browser is locked
+        if: ${{ !cancelled() && steps.program.outcome == 'success' }}
+        run: |
+          CHECK=(python -B engine/gecko/lock_screen_check.py --composed "$PROGRAM" "$METRICS/lock")
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y xvfb openbox wmctrl > /dev/null
+            xvfb-run -a -s "-screen 0 1400x900x24" bash -c 'openbox & sleep 1; "$@"' _ "${CHECK[@]}"
+          else
+            "${CHECK[@]}"
+          fi
+        env:
+          PYTHONIOENCODING: utf-8
 
       - name: Keep the results and pictures
         if: ${{ !cancelled() }}

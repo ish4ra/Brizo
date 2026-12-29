@@ -4,9 +4,9 @@
 
 /**
  * The button of the Media Grabber in the toolbar, with the number of media that
- * the page in the current tab offers. This is the only part that starts with the
- * browser. The detector follows after the first window has been painted, and
- * the rest when somebody opens the panel.
+ * the page in the current tab offers. This is the only part that starts with
+ * the browser. The detector follows after the first window has been painted,
+ * and the rest when somebody opens the panel.
  */
 
 const lazy = {};
@@ -14,6 +14,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  divide: "moz-src:///browser/components/additions/media/Items.sys.mjs",
+  isCounted: "moz-src:///browser/components/additions/media/Items.sys.mjs",
   MediaDetector:
     "moz-src:///browser/components/additions/media/MediaDetector.sys.mjs",
   MediaPanel:
@@ -23,18 +25,27 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const FOLDER = "chrome://browser/content/additions/";
+const MODULES = "moz-src:///browser/components/additions/media/";
 const ENABLED = "browser.mediagrabber.enabled";
 const PLACED = "browser.mediagrabber.placed"; // The button has had its place.
 const BUTTON = "media-grabber-button";
 const VIEW = "media-grabber-panel";
-const ACTOR = "MediaKeys";
+// The parts that run in the processes of the pages: see their files.
+const ACTORS = {
+  MediaKeys: { observers: ["mediakeys-request"] },
+  MediaPage: { events: { UAWidgetSetupOrChange: {}, UAWidgetTeardown: {} } },
+  MediaPlayback: {
+    events: { DOMWindowCreated: {}, UAWidgetSetupOrChange: {} },
+    observers: ["mediakeys-request"],
+  },
+};
+// Only the browser of PlaybackJob.sys.mjs needs the last one.
+const groupOf = name =>
+  name == "MediaPlayback" ? "media-playback" : "browsers";
 const REFRESH_AFTER = 300; // milliseconds
 const MAX_BADGE = 99;
 
 const isEnabled = () => Services.prefs.getBoolPref(ENABLED, true);
-
-/** The media that the badge counts. Pages are full of images. */
-const isCounted = ({ kind, protectedBy }) => kind != "image" && !protectedBy;
 
 export const MediaGrabber = {
   _isRunning: false,
@@ -58,27 +69,24 @@ export const MediaGrabber = {
     }
     this._isRunning = true;
     lazy.MediaDetector.start(tab => this._onChange(tab));
-    ChromeUtils.registerWindowActor(ACTOR, {
-      parent: {
-        esModuleURI:
-          "moz-src:///browser/components/additions/media/MediaKeysParent.sys.mjs",
-      },
-      child: {
-        esModuleURI:
-          "moz-src:///browser/components/additions/media/MediaKeysChild.sys.mjs",
-        observers: ["mediakeys-request"],
-      },
-      messageManagerGroups: ["browsers"],
-      allFrames: true,
-      safeForUntrustedWebProcess: true,
-    });
+    for (const [name, child] of Object.entries(ACTORS)) {
+      ChromeUtils.registerWindowActor(name, {
+        parent: { esModuleURI: `${MODULES}${name}Parent.sys.mjs` },
+        child: { esModuleURI: `${MODULES}${name}Child.sys.mjs`, ...child },
+        messageManagerGroups: [groupOf(name)],
+        allFrames: true,
+        safeForUntrustedWebProcess: true,
+      });
+    }
   },
 
   _stop() {
     if (this._isRunning) {
       this._isRunning = false;
       lazy.MediaDetector.stop();
-      ChromeUtils.unregisterWindowActor(ACTOR);
+      for (const name of Object.keys(ACTORS)) {
+        ChromeUtils.unregisterWindowActor(name);
+      }
     }
   },
 
@@ -186,6 +194,8 @@ export const MediaGrabber = {
   /** For the category browser-window-location-change: another page or tab. */
   onLocationChange(window) {
     if (this._isRunning) {
+      const { selectedBrowser } = window.gBrowser;
+      lazy.MediaDetector.onPageChange(selectedBrowser.browsingContext);
       this._updateButton(this._buttonIn(window));
     }
   },
@@ -196,8 +206,9 @@ export const MediaGrabber = {
   _updateButton(button) {
     const { document, gBrowser } = button.documentGlobal;
     const tab = gBrowser?.selectedBrowser.browsingContext;
-    const streams = this._isRunning && lazy.MediaDetector.get(tab)?.streams;
-    const count = streams ? streams.filter(isCounted).length : 0;
+    const items = this._isRunning ? lazy.MediaDetector.itemsOf(tab) : [];
+    const count =
+      items.length && lazy.divide(items).main.filter(lazy.isCounted).length;
     if (count) {
       button.setAttribute("badge", count > MAX_BADGE ? `${MAX_BADGE}+` : count);
     } else {

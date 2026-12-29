@@ -22,10 +22,12 @@ import {
   readDash,
   readHls,
 } from "./Manifests.sys.mjs";
+import { withoutCount } from "./Titles.sys.mjs";
 
 // Limits for one page
 export const MAX_STREAMS = 500; // of one kind
 export const MAX_CONTENTS = 64 * 1024 ** 2; // characters in all manifests
+const MAX_EMBEDDED = 100; // manifests that nobody has used yet
 
 // The most interesting kinds come first.
 export const KINDS = ["hls", "dash", "video", "audio", "archive", "image"];
@@ -154,7 +156,8 @@ export function classify(response) {
 }
 
 // Players add these to ask for a piece of the same file.
-const PIECE_PARAMETER = /^(range|bytestart|byteend|rn|rbuf)(=|$)/i;
+const PIECE_PARAMETER =
+  /^(?:(?:range|bytestart|byteend|rn|rbuf)(?:=|$)|bytes=\d{1,15}-\d{0,15}$)/i;
 
 const parametersOf = url =>
   (url.split("?").slice(1).join("?") || "").split("&");
@@ -185,24 +188,65 @@ export function totalSize({ url, status, size, contentRange }) {
   return (!isPiece && size) || null;
 }
 
-let lastId = 0;
+/**
+ * The numbers that Facebook and Instagram give a video. They are in the
+ * addresses of its files. The files with only the pictures or the sound have
+ * two of them, and the complete ones have the second one.
+ */
+function assetsOf(url) {
+  const encoded =
+    /[?&]efg=/.test(url) && URL.parse(url)?.searchParams.get("efg");
+  if (!encoded) {
+    return [];
+  }
+  try {
+    const text = atob(encoded.replace(/-/g, "+").replace(/_/g, "/"));
+    const numbers = text.matchAll(/"(video_id|xpv_asset_id)": *"?(\d{5,20})/g);
+    return Array.from(numbers, ([, name, number]) => `${name} ${number}`);
+  } catch {
+    return [];
+  }
+}
+
+/** A short name for a text. */
+function hash(text) {
+  let value = 5381;
+  for (let i = 0; i < text.length; i++) {
+    value = (value * 33 + text.charCodeAt(i)) % 2 ** 45;
+  }
+  return value.toString(36);
+}
+
+let lastOrder = 0;
 
 /** One thing that a page offers. */
 export class Stream {
-  id = `stream-${++lastId}`;
+  order = ++lastOrder;
+  id = `stream-${this.order}`;
   kind;
   url;
+  askedFor = ""; // its address before a server has sent the page to another one
   name = "";
   mimeType = "";
   size = null;
   source = null; // what the browser needs to load the file again
+  info; // what is in the file, or null if its beginning doesn't say it
+  isPending = false; // Its beginning is about to arrive.
+  wasRead = false; // The browser has asked for its beginning.
+  isEmbedded = false; // The manifest was a part of the data of the page.
+  isUsed = false; // The page has loaded a part of it.
+  isShown = false; // Something on the page has played it.
+  firstTitle = ""; // of the page, when it loaded the stream
+  pageTitle = ""; // of the page, if that shows something else by now
   seen = 0; // grows with every response, so the latest stream has the highest
   protectedBy = null; // the name of the DRM system
   contents = new Map(); // address -> the manifests that were checked
+  assets; // the numbers of the video, if its files have them
 
   constructor(kind, url) {
     this.kind = kind;
     this.url = url;
+    this.assets = new Set(assetsOf(url));
   }
 
   get #content() {
@@ -251,7 +295,9 @@ export class PageStreams {
   #streams = new Map(); // address -> Stream
   #owners = new Map(); // address of a playlist -> address of its stream
   #parts = new Map(); // the same for other files
+  #moved = new Map(); // address that was asked for -> address of the stream
   #responses = 0;
+  #page = null; // {address, title}
   #parseXML;
   protectedBy = null;
 
@@ -286,13 +332,55 @@ export class PageStreams {
     }
   }
 
-  /** Take note of a response. Returns the stream it belongs to, or null. */
+  /**
+   * Many websites go on to the next video without a new page. What they showed
+   * before that keeps the title that the page had at the time.
+   */
+  notePage(address, title) {
+    if (this.#page && this.#page.address != address) {
+      const shown = this.streams.filter(({ isShown }) => isShown);
+      for (const stream of shown.length ? shown : this.streams) {
+        stream.pageTitle ||= this.#page.title;
+      }
+    }
+    this.#page = { address, title };
+  }
+
+  /**
+   * Others only change the title. If that has happened when the page loads
+   * something new, the title belongs to what was there before.
+   */
+  #noteTitle() {
+    const title = this.#page?.title;
+    if (title && !this.streams.some(({ isShown }) => isShown)) {
+      for (const stream of this.#streams.values()) {
+        if (withoutCount(stream.firstTitle) != withoutCount(title)) {
+          stream.pageTitle ||= title;
+        }
+      }
+    }
+  }
+
+  /**
+   * Take note of a response. Returns the stream it belongs to, or null. If a
+   * server has sent the page to another address, `askedFor` is the first one:
+   * the one that manifests have.
+   */
   add(response) {
     const kind = classify(response);
-    if (!URL.canParse(response.url)) {
+    const { url, askedFor } = response;
+    const start = askedFor && askedFor.length <= MAX_ADDRESS ? askedFor : url;
+    if (!URL.canParse(url) || !URL.canParse(start)) {
       return null;
     }
-    const key = address(response.url);
+    const first = address(start);
+    // Live streams ask for their manifest again and again, and a server can
+    // send them to another address each time.
+    const manifest = [first, this.#moved.get(first)].find(at =>
+      isManifest(this.#streams.get(at)?.kind)
+    );
+    const isPart = this.#owners.has(first) || this.#parts.has(first);
+    const key = isPart ? first : (manifest ?? address(url));
     const owner = this.#owners.get(key) ?? this.#parts.get(key) ?? key;
     let stream = this.#streams.get(owner) ?? null;
     if (!stream || (isManifest(kind) && !isManifest(stream.kind))) {
@@ -303,7 +391,15 @@ export class PageStreams {
         return null;
       }
       const old = stream;
-      stream = new Stream(kind, isManifest(kind) ? response.url : key);
+      if (kind != "image") {
+        this.#noteTitle();
+      }
+      stream = new Stream(kind, isManifest(kind) ? url : key);
+      if (first != key) {
+        stream.askedFor = first;
+        this.#moved.set(first, key);
+      }
+      stream.firstTitle = this.#page?.title ?? "";
       stream.protectedBy = old?.protectedBy ?? null;
       this.#streams.set(key, stream);
       this.#applyPageProtection(stream);
@@ -314,6 +410,17 @@ export class PageStreams {
       stream.mimeType = mimeTypeOf(response) || stream.mimeType;
       stream.size = totalSize(response) ?? stream.size;
       stream.source = response.source ?? stream.source;
+      if (response.info?.duration && !stream.info?.duration) {
+        stream.info = response.info; // A longer beginning can say more.
+      }
+      stream.info ??= response.info;
+      stream.isPending = !!response.isPending && stream.info === undefined;
+    } else {
+      stream.source ??= response.source ?? null;
+      stream.isUsed = true;
+      if (!stream.tracks.length) {
+        stream.info ??= response.info; // The playlist doesn't say it.
+      }
     }
     try {
       if (response.start) {
@@ -333,6 +440,39 @@ export class PageStreams {
       stream.protectedBy ??= error.system;
     }
     return stream;
+  }
+
+  /**
+   * A DASH manifest that the page at this address had in its own data. It
+   * counts as soon as the page loads one of its files. Pages with endless lists
+   * have hundreds of them.
+   */
+  addEmbedded(text, pageAddress) {
+    const url = new URL("?", pageAddress);
+    url.search = `manifest=${hash(text)}`;
+    if (this.#streams.has(url.href)) {
+      return;
+    }
+    const [oldest, ...others] = this.streams.filter(
+      ({ isEmbedded, isUsed }) => isEmbedded && !isUsed
+    );
+    if (others.length >= MAX_EMBEDDED) {
+      this.#forget(address(oldest.url));
+    }
+    const contentType = DASH_TYPES[0];
+    const stream = this.add({ url: url.href, text, contentType });
+    if (stream) {
+      stream.isEmbedded = true;
+    }
+  }
+
+  #forget(key) {
+    this.#streams.delete(key);
+    for (const [part, owner] of this.#parts) {
+      if (owner == key) {
+        this.#parts.delete(part);
+      }
+    }
   }
 
   /** Check the content of a manifest, and assign its files to the stream. */
@@ -364,6 +504,7 @@ export class PageStreams {
       }
       for (const part of parts) {
         this.#adopt(stream, part, this.#parts);
+        assetsOf(part).forEach(asset => stream.assets.add(asset));
       }
       content = { url, text, manifest, problem: "", size };
     } catch (error) {
@@ -390,17 +531,24 @@ export class PageStreams {
     if (owners == this.#parts && owners.size > MAX_PARTS) {
       owners.delete(owners.keys().next().value);
     }
-    const part = this.#streams.get(key);
-    if (!part) {
+    const at = this.#streams.has(key) ? key : this.#moved.get(key);
+    const part = this.#streams.get(at);
+    if (!part || part == stream) {
       return;
     }
-    this.#streams.delete(key);
+    this.#streams.delete(at);
     stream.protectedBy ??= part.protectedBy;
+    stream.source ??= part.source;
+    stream.isUsed = true;
     if (isManifest(part.kind)) {
-      stream.contents = new Map([...part.contents, ...stream.contents]);
+      const contents = Array.from(part.contents, ([name, content]) => [
+        name == at ? key : name,
+        content,
+      ]);
+      stream.contents = new Map([...contents, ...stream.contents]);
       for (const group of [this.#owners, this.#parts]) {
         for (const [other, owner] of group) {
-          if (owner == key) {
+          if (owner == at) {
             group.set(other, own);
           }
         }

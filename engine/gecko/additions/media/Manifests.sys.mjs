@@ -32,7 +32,7 @@ export class UnreadableManifest extends Error {
   }
 }
 
-function join(base, address) {
+export function join(base, address) {
   const url = URL.parse(address.trim(), base);
   if (!url) {
     throw new UnreadableManifest();
@@ -110,7 +110,7 @@ const track = values => ({
 
 const VIDEO_CODEC = /avc|hvc|hev|dvh|dva|av01|vp0?[89]|mp4v/;
 
-function attributesOf(line) {
+export function attributesOf(line) {
   const attributes = Object.create(null);
   const list = line.slice(line.indexOf(":") + 1);
   for (const [, name, value] of list.matchAll(
@@ -122,7 +122,7 @@ function attributesOf(line) {
 }
 
 /** The lines of a playlist as [tag, line]. The tag of an address is "". */
-function* hlsLines(text) {
+export function* hlsLines(text) {
   if (!text.trimStart().startsWith("#EXTM3U")) {
     throw new UnreadableManifest();
   }
@@ -290,6 +290,17 @@ function fill(template, values) {
   });
 }
 
+/** What several elements say together. The last one counts. */
+function attributesOfAll(elements) {
+  const attributes = Object.create(null);
+  for (const element of elements) {
+    for (const { name, value } of element.attributes) {
+      attributes[name] = value;
+    }
+  }
+  return attributes;
+}
+
 class Dash {
   /** `root` is the parsed manifest. */
   constructor(root, url) {
@@ -348,26 +359,80 @@ class Dash {
     );
   }
 
-  /** The addresses of all files of one quality, one after another. */
-  *files(levels) {
+  /** The address that the names of a quality's files build on. */
+  base(levels) {
     let base = this.url;
     for (const level of levels) {
       // Their addresses build on each other.
       const [address] = this.children(level, "BaseURL");
       base = join(base, address?.textContent ?? "");
     }
-    for (const name of this.names(levels)) {
-      if (!name && (base == this.url || base.endsWith("/"))) {
-        throw new UnreadableManifest();
+    return base;
+  }
+
+  address(base, name) {
+    if (!name && (base == this.url || base.endsWith("/"))) {
+      throw new UnreadableManifest();
+    }
+    const address = join(base, name);
+    if (address.length > MAX_ADDRESS) {
+      throw new UnreadableManifest();
+    }
+    return address;
+  }
+
+  /** The addresses of all files of one quality, one after another. */
+  *files(levels) {
+    const base = this.base(levels);
+    for (const { name, range } of this.names(levels)) {
+      if (name || !range) {
+        yield this.address(base, name);
       }
-      const address = join(base, name);
-      if (address.length > MAX_ADDRESS) {
-        throw new UnreadableManifest();
-      }
-      yield address;
     }
   }
 
+  /**
+   * The same files, with what Pieces.sys.mjs needs to put them together:
+   * {header, pieces, offset}. `pieces` is null if the header is all there is.
+   */
+  pieces(levels) {
+    const all = name => levels.flatMap(level => this.children(level, name));
+    const settings = attributesOfAll(
+      ["SegmentBase", "SegmentList", "SegmentTemplate"].flatMap(all)
+    );
+    const scale = number(settings.timescale) || 1;
+    const origin = number(settings.presentationTimeOffset) ?? 0;
+    const hasTimeline = all("SegmentTemplate").some(
+      element => this.children(element, "SegmentTimeline").length
+    );
+    const base = this.base(levels);
+    let header = null;
+    let pieces = null;
+    for (const { name, isHeader, range, time } of this.names(levels)) {
+      const [, first, last] = range?.match(/^(\d{1,15})-(\d{1,15})$/) ?? [];
+      const file = {
+        url: this.address(base, name),
+        range: last ? [Number(first), Number(last)] : null,
+      };
+      if (isHeader || time === undefined) {
+        header = file;
+        continue;
+      }
+      pieces ??= [];
+      file.start = (time - (hasTimeline ? origin : 0)) / scale;
+      if (pieces.length) {
+        pieces.at(-1).duration = file.start - pieces.at(-1).start;
+      }
+      file.duration = Math.max(0, (this.duration ?? 0) - file.start);
+      pieces.push(file);
+    }
+    return { header, pieces, offset: -origin / scale };
+  }
+
+  /**
+   * The files of one quality as {name, isHeader, range, time}. `time` is when
+   * the piece begins, as the manifest counts it. A single file has no time.
+   */
   *names(levels) {
     const all = name => levels.flatMap(level => this.children(level, name));
     const templates = all("SegmentTemplate");
@@ -375,28 +440,28 @@ class Dash {
     if (templates.length) {
       yield* this.namesFromTemplate(templates, levels.at(-1));
     } else if (list) {
-      for (const [name, attribute] of [
-        ["Initialization", "sourceURL"],
-        ["SegmentURL", "media"],
-      ]) {
-        for (const element of this.children(list, name)) {
-          if (element.getAttribute(attribute)) {
-            yield element.getAttribute(attribute);
-          }
+      for (const element of this.children(list, "Initialization")) {
+        const name = element.getAttribute("sourceURL");
+        const range = element.getAttribute("range");
+        if (name || range) {
+          yield { name: name ?? "", isHeader: true, range };
+        }
+      }
+      const length = number(list.getAttribute("duration")) ?? 0;
+      for (const [i, element] of this.children(list, "SegmentURL").entries()) {
+        const name = element.getAttribute("media");
+        const range = element.getAttribute("mediaRange");
+        if (name || range) {
+          yield { name: name ?? "", range, time: i * length };
         }
       }
     } else {
-      yield ""; // the base address is a single file
+      yield { name: "" }; // the base address is a single file
     }
   }
 
   *namesFromTemplate(templates, representation) {
-    const settings = Object.create(null);
-    for (const element of templates) {
-      for (const { name, value } of element.attributes) {
-        settings[name] = value;
-      }
-    }
+    const settings = attributesOfAll(templates);
     const known = {
       RepresentationID: representation.getAttribute("id") ?? "",
       Bandwidth: representation.getAttribute("bandwidth") ?? "",
@@ -409,11 +474,12 @@ class Dash {
       throw new UnreadableManifest();
     }
     if (initialization) {
-      yield fill(initialization, known);
+      yield { name: fill(initialization, known), isHeader: true };
     }
     let position = integer(settings.startNumber ?? "1");
-    for (const start of this.starts(templates, settings)) {
-      yield fill(media, { ...known, Number: position++, Time: start });
+    for (const time of this.starts(templates, settings)) {
+      const values = { ...known, Number: position++, Time: time };
+      yield { name: fill(media, values), time };
     }
   }
 
@@ -486,8 +552,8 @@ class Dash {
   }
 }
 
-/** Read a DASH manifest. `parseXML(text)` gives the root element, or null. */
-export function readDash(text, url, parseXML) {
+/** `parseXML(text)` gives the root element of a document, or null. */
+function parseDash(text, url, parseXML) {
   if (/<!(DOCTYPE|ENTITY)/i.test(text)) {
     // No player needs definitions. They could be an attack.
     throw new UnreadableManifest();
@@ -499,7 +565,22 @@ export function readDash(text, url, parseXML) {
   if (!root) {
     throw new UnreadableManifest();
   }
-  const content = new Dash(root, url);
+  return new Dash(root, url);
+}
+
+/** The files of the track with this id, with what Pieces.sys.mjs needs. */
+export function readDashPieces(text, url, id, parseXML) {
+  const content = parseDash(text, url, parseXML);
+  const found = [...content.qualities].find(([track]) => track.id == id);
+  if (!found) {
+    throw new UnreadableManifest();
+  }
+  return content.pieces(found[1]);
+}
+
+/** Read a DASH manifest: {manifest, parts}, like readHls(). */
+export function readDash(text, url, parseXML) {
+  const content = parseDash(text, url, parseXML);
   const tracks = [...content.qualities.keys()];
   if (!tracks.length) {
     throw new UnreadableManifest();

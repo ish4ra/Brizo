@@ -17,8 +17,8 @@ A vulnerability in Firefox itself should go to
 ## Reporting a vulnerability
 
 If you find a security problem in Brizo's own parts of the browser (for example
-the Media Grabber, the page for Chrome extensions or the updates), or in the build
-scripts, CI workflows or a dependency, please report it privately using
+the Media Grabber, the PIN lock, the page for Chrome extensions or the updates), or in
+the build scripts, CI workflows or a dependency, please report it privately using
 GitHub's **"Report a vulnerability"** button (private security advisories)
 on the repository's *Security* tab. Do not open a public issue.
 
