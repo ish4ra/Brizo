@@ -70,7 +70,7 @@ TOOLS = """
     part.click();
   };
   const dialog = () => [...page().querySelectorAll(".dialogFrame")].map(frame => frame.contentDocument)
-    .find(doc => doc?.documentElement.id == "pin-dialog");
+    .find(doc => doc?.documentElement?.id == "pin-dialog"); // An empty document has no element yet.
   // Fill the fields of the dialog one after the other and press Enter. Returns what it says then, or null if it closes.
   const fill = async (...pins) => {
     const isReady = () => {

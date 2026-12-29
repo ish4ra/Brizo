@@ -66,6 +66,7 @@ SAVE = """
   // It takes a moment until the browser knows what is in a file.
   const card = await until(() => shown(view, ".media-card").find(card => namesOf(card).join() == names.join()));
   const choice = card && shown(card, ".media-choice").find(choice => nameOf(choice) == wanted);
+  await textsOf(view);
   const result = {
     badge: button.getAttribute("badge"),
     toolbar: button.closest("toolbar")?.id,
@@ -83,6 +84,7 @@ SAVE = """
     const line = await until(() => shown(card, ".media-line.done, .media-line.failed")[0], 60);
     const [download] = MediaDownloads.list(false);  // the latest one
     result.count = MediaDownloads.list(false).length - before;
+    await textsOf(card);
     result.state = line && words(line.querySelector(".media-line-state"));
     result.path = line?.classList.contains("done") && download?.succeeded ? download.target.path : null;
     result.error = download?.problem?.id ?? (download?.error ? String(download.error) : null);
@@ -171,6 +173,7 @@ REFUSE = """
       }
     }
   }
+  await textsOf(view);
   const result = {
     keys,
     cards: shown(view, ".media-card").map(card => words(card.querySelector(".media-details"))),
@@ -201,6 +204,7 @@ SAVE_IMAGE = """
   await until(() => MediaDownloads.list(false).length > before);
   const [download] = MediaDownloads.list(false);
   await until(() => download?.stopped);
+  await textsOf(view);
   const languages = shown(view, ".media-card").map(card => ({
     choices: shown(card, ".media-choice").map(choice => words(choice.querySelector(".media-choice-name"))),
     languages: [...card.querySelectorAll(".media-languages menuitem")].map(item => item.getAttribute("label")),

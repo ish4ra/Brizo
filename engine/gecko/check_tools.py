@@ -25,6 +25,8 @@ TOOLS = """
   const page = () => gBrowser.selectedBrowser.contentDocument;
   const shown = (parent, selector) => [...(parent?.querySelectorAll(selector) ?? [])].filter(e => e.checkVisibility());
   const words = element => element.textContent.trim().replace(/\\s+/g, " ");
+  // A new element gets its text a moment later, when the browser draws the next picture. This waits for all of them.
+  const textsOf = element => element.ownerDocument.l10n.translateFragment(element);
 """
 
 
