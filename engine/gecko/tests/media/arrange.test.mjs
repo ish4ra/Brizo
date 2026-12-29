@@ -189,7 +189,10 @@ test("many parts don't take long", () => {
   for (let i = 0; i < 6000; i++) {
     runs.push(run(i * 5, "Kpppp", i % 3 ? HIGH : LOW), run(i * 5, "Kpppp"));
   }
+  // Something that lasts very long, over many short pieces
+  const long = { ...run(0, "K", LOW), last: 40_000 };
   const start = performance.now();
   checkWhole(runs, 30_000);
+  assert.deepEqual(numbers([long, run(5, "K".repeat(40_000))]), [[0, 0, 1], [1, 0, 40_000]]);
   assert.ok(performance.now() - start < 5000, `${performance.now() - start} ms`);
 });

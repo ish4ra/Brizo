@@ -70,10 +70,6 @@ function groupsOf(runs, timescale) {
 
 /** The way through the groups with the fewest holes and the best quality. */
 function findWay(groups, best, timescale) {
-  const longest = groups.reduce(
-    (most, { start, end }) => Math.max(most, end - start),
-    0
-  );
   const costOfHole = (from, to) => {
     const hole = Math.max(0, to - from);
     return hole + NOTHING * Math.max(0, hole - MAX_HOLE * timescale);
@@ -81,29 +77,34 @@ function findWay(groups, best, timescale) {
   const costOf = ({ parts, start, end }, until) =>
     parts[0].run.entry == best ? 0 : Math.min(end, until) - start;
   const ways = []; // to each group: {cost, before}
+  let near = []; // the groups that can come right before the next one
   for (const [i, group] of groups.entries()) {
     const { parts, start } = group;
     const tolerance = toleranceOf(parts[0].run, timescale);
     let way = { cost: costOfHole(groups[0].start, start), before: -1 };
     let last = i - 1;
-    while (last >= 0 && start - groups[last].start <= tolerance) {
-      last--; // It begins at the same time.
+    while (
+      last > 0 &&
+      start - groups[last].start <= MAX_TOLERANCE * timescale
+    ) {
+      last--; // It may begin at the same time.
     }
-    // What ends long before that one begins can't come right before this group.
-    const earliest =
-      Math.min(start - timescale, groups[Math.max(0, last)].start) - longest;
-    for (let j = last; j >= 0 && groups[j].start >= earliest; j--) {
+    // With what has ended long before that, there would be a hole for nothing.
+    const earliest = Math.min(start - timescale, groups[last]?.start ?? start);
+    near = near.filter(j => groups[j].end >= earliest);
+    for (const j of near) {
       const other = groups[j];
       const cost =
         ways[j].cost +
         costOf(other, start) +
         costOfHole(other.end, start) +
         (other.parts.at(-1).run == parts[0].run ? 0 : 1);
-      if (cost < way.cost) {
+      if (start - other.start > tolerance && cost <= way.cost) {
         way = { cost, before: j };
       }
     }
     ways.push(way);
+    near.push(i);
   }
   const end = groups.reduce((last, group) => Math.max(last, group.end), 0);
   let [final, least] = [-1, Infinity];
