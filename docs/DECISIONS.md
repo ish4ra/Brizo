@@ -432,6 +432,10 @@ were of no use. YouTube's player gets its answers in a format of its own, which 
 - **Players with a protocol of their own.** A hidden browser opens the page once more, in the same session, and the page's
   own player plays the video there without sound. Brizo keeps the pieces that the player hands to the browser, and jumps
   ahead as soon as one has arrived. No protocol is taken apart, no signature computed, no other app imitated.
+- **One quality in one file.** Such players often begin with a low quality and change it later, so parts of the video arrive
+  twice, and others only in the wrong quality. Brizo asks the player for the quality that somebody has chosen, lets it load
+  once more what is missing, and takes the best piece for every moment. The player's own choice for the next video stays as
+  it was.
 - **The list.** What plays now comes first, with a button for every quality and one for the sound. Pictures and sound that
   belong together are one entry. What a page has only loaded in advance is behind "more on this page", and the button in
   the toolbar does not count it.
@@ -441,9 +445,10 @@ were of no use. YouTube's player gets its answers in a format of its own, which 
 
 **Not chosen**
 - **FFmpeg and yt-dlp in the package**, or loaded in the background. They would need the cookies, which must not leave the
-  browser. They would bring other licences and make the package much bigger, and yt-dlp would need its own updates every
-  few weeks. FFmpeg is also a large program in C that reads files of strangers. In Brizo's own code, which is JavaScript, a
-  damaged file can't write over the memory of the program.
+  browser. They would bring other licences and make the package much bigger, and yt-dlp would often need updates of its
+  own, because websites change. FFmpeg is also a large program in C that reads files of strangers. In Brizo's own code,
+  which is JavaScript, a damaged file can't write over the memory of the program, and it can't demand more memory than a
+  fixed limit.
 - **FFmpeg as WebAssembly.** It can only put pieces together. Finding, loading and checking them, which is most of the
   work, would be the same.
 - **MP3.** Websites send AAC or Opus. "Sound" copies that into an `.m4a` file. Turning it into MP3 would only lose quality.
@@ -475,6 +480,10 @@ Off until somebody sets a PIN. [PIN_LOCK.md](PIN_LOCK.md) says how to use it, ho
 - **Waiting instead of blocking:** 30 seconds after the fifth wrong PIN, and up to an hour later. A try counts before its
   result is known, and neither a restart nor another clock helps.
 - **What goes on behind it:** downloads, music, open pages. Links from other programs wait. Closing the window ends Brizo.
+- **All windows come back as they were.** For that, macOS has rules that nobody can see from inside the browser. A window in
+  full screen has a space of its own there, and macOS goes to it when the window appears again. A window that opens in such a
+  space gets full screen as well. And "Quit" in the menu can belong to any window, also to a hidden one. So the lock goes to
+  a desktop first, waits while a window is changing, and goes back to the window that was in front.
 - **Ways around it that Firefox has** are closed: "Refresh", a copied profile and a backup keep the lock, and a start without
   a screen ends at once.
 - **Later, if wanted:** Touch ID and Windows Hello.

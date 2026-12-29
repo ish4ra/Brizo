@@ -26,8 +26,8 @@ The browser does everything itself. Its part is in
 | The list | `Items`, `Titles` | Turns the many files of a video into one entry with a choice of qualities, and finds a name for it. A video that people hear is never saved without its sound |
 | The panel | `MediaPanel` | What plays now comes first. A button for each quality and one for the sound, and the progress with pause and cancel |
 | Load | `MediaDownloads`, `StreamJob`, `Pieces`, `MediaLoader` | Every file is an ordinary download of the browser. Six pieces at a time, asked for like the page did: with its cookies, its referrer and its container |
-| Players with a protocol of their own | `PlaybackJob`, `MediaPlaybackChild`, `Players` | A hidden browser opens the page once more, in the same session. The page's own player plays the video without sound, and Brizo keeps the pieces that it hands to the browser |
-| Put together | `MediaFile`, `content/media/` | A worker reads MPEG-TS, MP4, WebM, AAC, MP3 and Dolby Digital, and writes one ordinary MP4 file. Pictures and sound are copied, not encoded again |
+| Players with a protocol of their own | `PlaybackJob`, `MediaPlaybackChild`, `Players` | A hidden browser opens the page once more, in the same session. The page's own player plays the video without sound, and Brizo keeps the pieces that it hands to the browser. If the player begins with a low quality, it loads that part again in the chosen one |
+| Put together | `MediaFile`, `content/media/` | A worker reads MPEG-TS, MP4, WebM, AAC, MP3 and Dolby Digital, and writes one ordinary MP4 file. Pictures and sound are copied, not encoded again. If something has arrived twice, `arrange.mjs` takes the better one |
 | yt-dlp | `MediaHost` | Starts [the program in this folder](#the-program-in-this-folder), if somebody has yt-dlp |
 
 ## What counts as DRM
@@ -65,7 +65,8 @@ counts as protected.
 - Subtitles
 - Converting to another format. "Sound" gives an `.m4a` file with the sound as the website sent it. If that is Opus, it
   plays in browsers, but not in every music program
-- Players with a protocol of their own: at most 1080p, and the page has to be able to play the video
+- Players with a protocol of their own: at most 1080p, and the page has to be able to play the video. If such a player
+  shows more than two minutes, and more than a tenth of a video, in a lower quality, that part stays as it is
 - Going on with a download after the browser was closed
 
 ## The program in this folder
@@ -170,7 +171,7 @@ ones difficult:
 | A reel, as on Facebook, Instagram and Reddit | Pictures and sound in two files on another host, loaded in parts |
 | Three streams | HLS and DASH with several qualities, and HLS with AES-128. The server sends the first one's playlists to another address, and their pieces to another host |
 | A radio | HLS with only sound: the playlist doesn't say so, but its first piece does |
-| A clip, as on YouTube | A player with a protocol that nobody else can read |
+| A clip, as on YouTube | A player with a protocol that nobody else can read. It begins with a low quality, changes it in the middle, and forgets what it has played |
 | A song | Two languages, qualities for old and new players, and "only the sound" |
 | Four pages with DRM | FairPlay, Widevine, a protected file, and a player that asks for keys: nothing may be offered or saved |
 

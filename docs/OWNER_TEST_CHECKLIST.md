@@ -141,8 +141,8 @@ You don't have to install anything for it. If FFmpeg or yt-dlp are still there f
 doesn't need them any more.
 
 - [ ] **YouTube first.** GitHub's computers can't open its videos, so nobody has tried it yet. Play a video, click the button of
-      the Media Grabber, then a quality. Is the file in **Downloads**, with picture and sound, from beginning to end? Then try
-      a Short, and **Sound**.
+      the Media Grabber, then a quality. Is the file in **Downloads**, with picture and sound, from beginning to end, and as
+      sharp in the first seconds as later? Then try a longer video, one with an ad before it, a Short, and **Sound**.
 - [ ] Facebook and Instagram, **signed in**: a reel, and a video that only your account can see. The video that you are
       watching is the first entry, and there is only one entry for it. The file has picture and sound.
 - [ ] TikTok, X, and other websites that you use. Please note those where nothing is found, or where a file is wrong.
@@ -162,6 +162,7 @@ Save only what you are allowed to save.
 - [ ] Open three windows: one normal, one in full screen, one minimized. Then lock Brizo with **Cmd+Shift+L** (Mac) or
       **Ctrl+Shift+L** (Windows). Only the lock window is left, also in Mission Control, in the menu of the Dock's icon, and
       with Cmd+Tab or Alt+Tab. After the right PIN, all three are as before.
+- [ ] Mac: at the lock window, **Cmd+,** and **Cmd+N** do nothing. **Cmd+Q** ends Brizo.
 - [ ] Close Brizo and start it again. It asks for the PIN before you see any page or tab.
 - [ ] While it is locked, click a link in another program, for example in a mail. The page only opens after the PIN.
 - [ ] Close the lock window with its button. Brizo ends, and nothing else could be seen.

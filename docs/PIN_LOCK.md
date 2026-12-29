@@ -75,7 +75,8 @@ or video that the system itself shows next to its playback buttons.
 | **Wrong PINs** | Four are free. After the fifth, everybody has to wait 30 seconds, then 1, 5, 15 and 60 minutes, and 60 minutes after each further one. That counts for unlocking, changing and turning off together |
 | **No way around waiting** | A try is written down as wrong before Brizo checks it, so ending the browser at the right moment doesn't help. A new start begins the waiting again. Changing the computer's clock changes nothing |
 | **At the start** | Brizo asks before it opens its first window and before it reads the last session. It also switches off the empty window that Firefox shows on Windows while it loads, and the list of websites in the menu of the taskbar |
-| **While it is locked** | The system takes all other windows from the screen, the taskbar and the list of programs to switch between. They get no keys and no clicks. A window that opens meanwhile is hidden as well |
+| **While it is locked** | The system takes all other windows from the screen, the taskbar and the list of programs to switch between. They get no keys and no clicks, and in the menus of a Mac, only **Quit** and the items to hide Brizo work. A window that opens meanwhile is hidden as well. On a Mac, the space of a window in full screen stays, but it is empty and black |
+| **After the PIN** | The windows are back in their places and on their desktops, minimized, large or in full screen as before, and the same one is in front. A Mac may show the space of a window in full screen for a moment first. On Linux, a video that fills the screen goes back to its page |
 | **Copies** | "Refresh Brizo", a copied profile and a backup keep the PIN |
 | **A damaged file** | The profile stays locked, and the lock window says so. The way out is the same as for a forgotten PIN |
 | **Without a screen** | A start with `--headless` ends at once with an error |

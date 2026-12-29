@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 // What a saved film shows if parts of it have been loaded more than once: a player has changed its quality, or a download
 // goes on after a pause. Here, a second has 10 units, and every picture is one unit long.
 
