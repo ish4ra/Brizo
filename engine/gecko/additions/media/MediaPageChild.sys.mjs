@@ -141,7 +141,7 @@ export class MediaPageChild extends JSWindowActorChild {
       duration: element.duration,
       width: element.videoWidth,
       height: element.videoHeight,
-      heights: heightsOf(this.contentWindow),
+      heights: heightsOf(element),
       area: Math.max(width, 0) * Math.max(height, 0), // what people see
     };
   }

@@ -86,6 +86,58 @@ test("another clock after an advertisement", async () => {
   assert.ok(Math.abs(frames[second].time - frames[20].time - 3) < 0.05, `${frames[second].time - frames[20].time} s later`);
 });
 
+// --- Players that change the quality -------------------------------------------------------------------------
+
+const [LOW, HIGH] = ["web-low.mp4", "web-pictures.mp4"].map(name => Buffer.from(sample(name)));
+const namesOf = ({ frames }) => frames.map(({ data }) => nameOf(data));
+const HIGH_PICTURES = namesOf(readMp4(Buffer.from(sample("web.mp4"))).find(({ kind }) => kind == "video"));
+const LOW_PICTURES = namesOf((await remux([["video"]], [[0, sample("web-low.mp4")]]))[0]);
+/** Some pieces of a file with their header, as a player loads them. */
+function piecesOf(data, from, to) {
+  const starts = [];
+  for (let at = data.indexOf("moof"); at >= 0; at = data.indexOf("moof", at + 4)) {
+    starts.push(at - 4);
+  }
+  const header = data.subarray(0, data.indexOf("sidx") - 4);
+  return new Uint8Array(Buffer.concat([header, data.subarray(starts[from], starts[to])]));
+}
+const again = { isRestart: true };
+
+async function inQuality(height, steps) {
+  let rest;
+  const look = engine => (rest = engine.rest(4).map(({ from, to, why }) => [from, to, why]));
+  const [track] = await remux([["video"]], steps, "video", { height, look });
+  track.frames.forEach(({ time }, i) => assert.ok(Math.abs(time - i / 12) < 0.002, `picture ${i} is at ${time} s`));
+  return { ...track, rest, pictures: namesOf(track) };
+}
+
+test("a player begins with a low quality, and loads everything again in the wanted one", async () => {
+  assert.deepEqual([LOW_PICTURES.length, HIGH_PICTURES.length], [48, 48]);
+  for (const [height, pictures, size] of [[180, HIGH_PICTURES, [320, 180]], [1080, HIGH_PICTURES, [320, 180]], [90, LOW_PICTURES, [160, 90]]]) {
+    const film = await inQuality(height, [[0, piecesOf(LOW, 0)], [0, piecesOf(HIGH, 0), again]]);
+    assert.deepEqual([film.size, film.entries, film.rest], [size, 1, []], `${height} points`);
+    assert.deepEqual(film.pictures, pictures);
+  }
+});
+
+test("a player changes to the wanted quality in the middle", async () => {
+  // The low pieces last until 2.25 seconds, and the high ones begin at 2.
+  const film = await inQuality(180, [[0, piecesOf(LOW, 0, 3)], [1, piecesOf(HIGH, 2)]]);
+  assert.deepEqual(film.pictures, [...LOW_PICTURES.slice(0, 24), ...HIGH_PICTURES.slice(24)]);
+  assert.deepEqual([film.size, film.entries, film.rest], [[320, 180], 2, [[0, 2, "quality"]]]);
+  // It loads the beginning once more.
+  const better = await inQuality(180, [[0, piecesOf(LOW, 0, 3)], [1, piecesOf(HIGH, 2)], [1, piecesOf(HIGH, 0, 2), again]]);
+  assert.deepEqual([better.pictures, better.entries, better.rest], [HIGH_PICTURES, 1, []]);
+});
+
+test("the last piece has only arrived in part", async () => {
+  const data = piecesOf(HIGH, 0);
+  const film = await inQuality(180, [[0, data.slice(0, data.length - 3000)]]);
+  assert.deepEqual([film.pictures, film.rest], [HIGH_PICTURES.slice(0, 36), [[3, 4, "edge"]]]);
+  const whole = await inQuality(180, [[0, data.slice(0, data.length - 3000)], [0, piecesOf(HIGH, 3), again]]);
+  assert.deepEqual([whole.pictures, whole.rest], [HIGH_PICTURES, []]);
+});
+
 async function checkWebm(data, size) {
   const tracks = await remux(BOTH, inPieces(data, size).map(piece => [0, piece]));
   const [video, audio] = ["video", "audio"].map(kind => tracks.find(track => track.kind == kind));

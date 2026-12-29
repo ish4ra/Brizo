@@ -79,7 +79,7 @@ class Browser:
         is_sound = query["type"][0].startswith("audio")
         film = {"width": 0 if is_sound else 320, "height": 0 if is_sound else 180, "shots": 0 if is_sound else 8,
                 "duration": 4.0, "seconds": 4.0, "hertz": 440}
-        return {"original": film, "saved": dict(film), "difference": 0.0}
+        return {"original": film, "saved": dict(film), "difference": 0.0, "remembered": "tiny"}
 
     def save_image(self, _address):
         return {"path": os.path.join(self.folder, "gull.png"), "content": checks.picture(), "choices": ["1080p", "720p", "Sound"],
@@ -159,6 +159,7 @@ class Decisions(unittest.TestCase):
         # Decoders and containers may differ a little.
         almost = lambda answer: {**answer, "difference": 1.2, "saved": {**answer["saved"], "duration": 4.02, "hertz": 441}}  # noqa: E731
         self.assertEqual(self.problems(compare=almost), [])
+        self.assertEqual(self.problems(compare={"remembered": "small"}), ["/clip: the player will choose small for the next video as well"])
 
     def test_a_computer_without_h264_and_aac(self):
         """There, the parts of the files count."""
@@ -300,12 +301,15 @@ class Website(unittest.TestCase):
             self.assertEqual(half + answer.read(), content)
 
     def test_the_samples_have_pieces(self):
-        for name in ("web-pictures.mp4", "web-sound.mp4"):
+        for name in ("web-pictures.mp4", "web-low.mp4", "web-sound.mp4"):
             parts = checks.parts_of(name)
             pieces = [parts["init"], parts["index"], *parts["pieces"]]
             self.assertEqual([piece[0] for piece in pieces[1:]], [piece[1] + 1 for piece in pieces[:-1]], "nothing in between")
             self.assertEqual(pieces[0][0], 0)
             self.assertGreaterEqual(len(parts["pieces"]), checks.SECONDS)
+            self.assertEqual(len(parts["starts"]), len(parts["pieces"]))
+        self.assertEqual([track["starts"] for track in checks.LEVELS.values()], [[0, 1, 2, 3], [0, 0.75, 1.5, 2.25, 3, 3.75]])
+        self.assertTrue(all(abs(start - i) < 0.05 for i, start in enumerate(checks.SOUND["starts"])), checks.SOUND["starts"])
 
     @unittest.skipUnless(shutil.which("node"), "needs Node.js")
     def test_grammar_of_the_pages(self):

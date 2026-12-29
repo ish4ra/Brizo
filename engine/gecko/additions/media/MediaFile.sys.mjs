@@ -40,9 +40,12 @@ export class MediaFile {
     });
   }
 
-  /** `sources` has the kinds of tracks that are wanted from each source. */
-  open(path, sources) {
-    return this.#worker.post("open", [path, sources]);
+  /**
+   * `sources` has the kinds of tracks that are wanted from each source, and
+   * `height` is the wanted quality, if a source can change it.
+   */
+  open(path, sources, height = null) {
+    return this.#worker.post("open", [path, sources, height]);
   }
 
   /**
@@ -52,6 +55,19 @@ export class MediaFile {
   add(source, data, options, secret = null) {
     const args = [source, data, options, secret];
     return this.#worker.post("add", args, null, [data]);
+  }
+
+  /**
+   * What the file still needs if it lasts so many seconds: [{from, to, why}].
+   * See restOf() in content/media/arrange.mjs.
+   */
+  rest(duration) {
+    return this.#worker.post("rest", [duration]);
+  }
+
+  /** What should be loaded once more: [{from, to}] in seconds */
+  partsToLoad(duration) {
+    return this.#worker.post("partsToLoad", [duration]);
   }
 
   /** `needs` is a kind of track that must be there, or null. */

@@ -21,6 +21,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 const LOOK_EVERY = 100; // milliseconds
+const CHOOSE_AGAIN = 3_000; // milliseconds after a choice without effect
+const MAX_CHOICES = 3; // for one video
 const GAP = 0.35; // seconds between two pieces that belong together
 const BEFORE_END = 0.5; // seconds
 const SAME_DURATION = 2; // seconds
@@ -32,11 +34,13 @@ const UNCOMMON = /webm|vp0?[89]|av01|opus/i;
 export class MediaPlaybackChild extends JSWindowActorChild {
   #wanted = null; // {duration, height, from}: what PlaybackJob.sys.mjs says
   #elements = new Set(); // that can play something
-  #element = null; // that plays the video
+  #choices = { media: null, count: 0, time: 0 }; // of the quality
   #buffers = new WeakMap(); // SourceBuffer -> {media, index, isRestart}
   #count = 0; // of them
   #waiting = []; // pieces, until it is clear what they belong to
   #reached = 0; // seconds of the video, without a gap
+  #number = 0; // of the turn: see PlaybackJob.sys.mjs
+  #next = null; // {number, from, to}: a part that it wants once more
   #timer = null;
 
   handleEvent({ type, target }) {
@@ -59,6 +63,11 @@ export class MediaPlaybackChild extends JSWindowActorChild {
   didDestroy() {
     lazy.clearInterval(this.#timer);
     this.#wanted = null; // So nothing is sent any more.
+  }
+
+  /** MediaPlayback:Again */
+  receiveMessage({ data }) {
+    this.#next = data;
   }
 
   observe(_subject, _topic, data) {
@@ -104,6 +113,9 @@ export class MediaPlaybackChild extends JSWindowActorChild {
       const index = this.#count++;
       const key = Cu.unwaiveXrays(buffer);
       this.#buffers.set(key, { media, index, isRestart: true });
+      // Before the player asks for its first piece, but not in the middle of
+      // what it is doing now
+      Promise.resolve().then(() => this.#choose(Cu.unwaiveXrays(media)));
       return buffer;
     });
     const { prototype } = SourceBuffer;
@@ -159,6 +171,47 @@ export class MediaPlaybackChild extends JSWindowActorChild {
 
   // --- Going through the video -----------------------------------------------
 
+  /**
+   * Players begin with a low quality, unless somebody chooses another one. Some
+   * only listen when their video is there, and not while they show an ad.
+   */
+  #choose(media) {
+    if (this.#choices.media != media) {
+      this.#choices = { media, count: 0, time: 0 };
+    }
+    const { count, time } = this.#choices;
+    const now = ChromeUtils.now();
+    if (!this.#wanted || count >= MAX_CHOICES || now < time) {
+      return;
+    }
+    for (const video of this.document.querySelectorAll("video")) {
+      if (chooseHeight(video, this.#wanted.height)) {
+        this.#choices = { media, count: count + 1, time: now + CHOOSE_AGAIN };
+      }
+    }
+  }
+
+  /**
+   * Take the next part out of the buffers, so that the player loads it again.
+   * Returns whether that is done.
+   */
+  #forget({ duration, sourceBuffers }) {
+    const { number, from, to, isRemoved } = this.#next;
+    const buffers = Array.from(sourceBuffers);
+    if (buffers.some(({ updating }) => updating)) {
+      return false;
+    }
+    if (!isRemoved) {
+      buffers.forEach(buffer => buffer.remove(Math.min(from, duration), to));
+      this.#next.isRemoved = true;
+      return false;
+    }
+    this.#number = number;
+    this.#reached = from;
+    this.#next = null;
+    return true;
+  }
+
   #drive() {
     if (!this.#wanted || !this.contentWindow) {
       return;
@@ -166,27 +219,33 @@ export class MediaPlaybackChild extends JSWindowActorChild {
     this.#sort();
     for (const element of this.#elements) {
       element.muted = true;
-      const { mozMediaSourceObject, buffered, duration } = element;
+      const { mozMediaSourceObject: media, buffered, duration } = element;
       if (element.paused && !element.ended) {
         // Some players wait for a click before they load anything.
         this.document.notifyUserGestureActivation();
         element.play().catch(() => {});
       }
-      if (!mozMediaSourceObject || !(duration > 0)) {
+      if (duration > 0 && this.#isWanted(duration)) {
+        if (media) {
+          this.#advance(element);
+        }
         continue;
       }
-      if (this.#isWanted(duration)) {
-        this.#advance(element);
-      } else if (buffered.length) {
-        element.currentTime = buffered.end(buffered.length - 1);
+      // Something else comes first, like an ad.
+      const { length } = buffered;
+      const there = length ? buffered.end(length - 1) : 0;
+      const end = media ? there : duration;
+      if (end < Infinity && element.currentTime < end - GAP) {
+        element.currentTime = end;
       }
     }
   }
 
   #advance(element) {
-    if (this.#element != element) {
-      this.#element = element;
-      chooseHeight(this.contentWindow, this.#wanted.height);
+    const { mozMediaSourceObject: media } = element;
+    this.#choose(media);
+    if (this.#next && !this.#forget(media)) {
+      return;
     }
     const { buffered, currentTime, duration } = element;
     const { length } = buffered;
@@ -198,7 +257,8 @@ export class MediaPlaybackChild extends JSWindowActorChild {
     }
     if (reached > this.#reached) {
       this.#reached = reached;
-      this.sendAsyncMessage("MediaPlayback:Progress", { reached, duration });
+      const progress = { number: this.#number, reached, duration };
+      this.sendAsyncMessage("MediaPlayback:Progress", progress);
     }
     const target = Math.max(0, reached - BEFORE_END);
     if (currentTime < target - GAP || currentTime > reached + GAP) {

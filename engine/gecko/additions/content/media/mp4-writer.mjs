@@ -8,6 +8,7 @@
  * Pictures and sounds are copied as they are, so nothing loses quality.
  */
 
+import { arrange, lengthOf, restOf, timeOf } from "./arrange.mjs";
 import {
   ascii,
   assert,
@@ -90,77 +91,86 @@ function cleanEntry(entry) {
   return entry;
 }
 
+/** The number that people know for a quality, as in Items.sys.mjs */
+const qualityOf = ({ width, height }) =>
+  Math.max(Math.min(width, height), Math.max(width, height) * (9 / 16));
+
 class TrackWriter {
   runs = [];
-  entries = [];
+  entries = []; // {entry, track, length}: a run has the number of one of them
 
-  constructor(track) {
+  /** `track` is the first one. Its clock counts for all of them. */
+  constructor(track, height) {
     this.track = track;
+    this.height = height;
   }
 
-  describe(entry) {
-    let index = this.entries.findIndex(known => isEqual(known, entry));
-    if (index < 0) {
-      index = this.entries.push(entry) - 1;
+  add(run, track, entry) {
+    run.entry = this.entries.findIndex(known => isEqual(known.entry, entry));
+    if (run.entry < 0) {
+      run.entry = this.entries.push({ entry, track, length: 0 }) - 1;
     }
-    return index;
+    this.entries[run.entry].length += lengthOf(run);
+    this.runs.push(run);
   }
 
-  /**
-   * Bring everything into the order of time, and leave out what is there
-   * twice. That happens when a player loads a part again.
-   */
+  /** The entry with the quality nearest to the wanted one, or the usual one. */
+  get #best() {
+    const distanceOf = ({ track }) =>
+      this.height && track.height
+        ? Math.abs(qualityOf(track) - this.height)
+        : 0;
+    const [best] = this.entries.toSorted(
+      (a, b) => distanceOf(a) - distanceOf(b) || b.length - a.length
+    );
+    return this.entries.indexOf(best);
+  }
+
   #arrange() {
-    const isVideo = this.track.kind == "video";
-    this.runs.sort((a, b) => a.start - b.start);
-    const kept = [];
-    let end = -Infinity;
-    for (const run of this.runs) {
-      const { times, start: shift } = run;
-      const first = times[0];
-      let skip = 0;
-      while (
-        skip < times.length &&
-        shift + (times[skip] - first) < end - run.last / 2
-      ) {
-        skip++;
-      }
-      // The rest is of no use without the picture that it builds on.
-      while (skip && skip < times.length && isVideo && !run.keys[skip]) {
-        skip++;
-      }
-      if (skip < times.length) {
-        kept.push({ run, skip });
-        end = Math.max(end, shift + (times.at(-1) - first) + run.last);
-      }
-    }
-    return kept;
+    return arrange(this.runs, this.#best, this.track.timescale);
+  }
+
+  /** See restOf() in arrange.mjs. Here, the times are in seconds. */
+  rest(duration) {
+    const { timescale } = this.track;
+    const parts = this.#arrange();
+    return restOf(parts, this.#best, timescale, duration * timescale).map(
+      ({ from, to, why }) => ({
+        from: from / timescale,
+        to: to / timescale,
+        why,
+      })
+    );
   }
 
   /** The tables of the track, after everything has been written. */
   finish() {
     const { timescale } = this.track;
+    const parts = this.#arrange();
+    // Some players only know the first entry, so there are no others in vain.
+    this.used = [...new Set(parts.map(({ run }) => run.entry))];
     const sizes = [];
     const keys = [];
     const times = [];
     const offsets = [];
     const chunks = []; // {offset, count, entry}
     let last = 0;
-    for (const { run, skip } of this.#arrange()) {
+    for (const { run, from, to } of parts) {
+      const entry = this.used.indexOf(run.entry);
       let position = run.position;
       let chunk = null;
-      for (let i = 0; i < run.sizes.length; i++) {
+      for (let i = 0; i < to; i++) {
         const size = run.sizes[i];
-        if (i >= skip) {
+        if (i >= from) {
           if (!chunk || (chunk.size && chunk.size + size > MAX_CHUNK)) {
-            chunk = { offset: position, size: 0, count: 0, entry: run.entry };
+            chunk = { offset: position, size: 0, count: 0, entry };
             chunks.push(chunk);
           }
           chunk.size += size;
           chunk.count++;
           sizes.push(size);
           keys.push(run.keys[i]);
-          times.push(Math.round(run.start + (run.times[i] - run.times[0])));
+          times.push(Math.round(timeOf(run, i)));
           offsets.push(run.offsets[i]);
         }
         position += size;
@@ -205,8 +215,9 @@ class TrackWriter {
         groups.push(i + 1, count, entry + 1);
       }
     });
+    const entries = this.used.map(number => this.entries[number].entry);
     const parts = [
-      fullBox("stsd", 0, 0, u32(this.entries.length), ...this.entries),
+      fullBox("stsd", 0, 0, u32(entries.length), ...entries),
       fullBox("stts", 0, 0, table(countEqual(durations), 2)),
     ];
     if (offsets.some(offset => offset)) {
@@ -229,7 +240,11 @@ class TrackWriter {
 
   /** The box 'trak'. `begin`: where the whole file begins, in seconds. */
   toBox(id, stbl, begin) {
-    const { kind, timescale, language, display, width, height } = this.track;
+    const { kind, timescale, language } = this.track;
+    // Pictures of several qualities are shown as large as the best of them.
+    const [{ display, width, height }] = this.used
+      .map(number => this.entries[number].track)
+      .sort((a, b) => b.width * b.height - a.width * a.height);
     const isVideo = kind == "video";
     const pause = this.start - begin;
     let mediaStart = this.mediaStart;
@@ -326,10 +341,15 @@ export class Mp4Writer {
   #pendingRuns = [];
   #size = 0; // of the pending parts
   #position = 0; // in the file
+  #height;
 
-  /** `write(parts)` puts bytes at the end of the file. */
-  constructor(write) {
+  /**
+   * `write(parts)` puts bytes at the end of the file. `height` is the wanted
+   * quality, if the pictures can come in several ones.
+   */
+  constructor(write, height = null) {
     this.#write = write;
+    this.#height = height;
   }
 
   /** `isSound`: there will be no pictures. */
@@ -356,7 +376,7 @@ export class Mp4Writer {
     const { track } = run;
     let writer = this.#tracks.get(track.kind);
     if (!writer) {
-      writer = new TrackWriter(track);
+      writer = new TrackWriter(track, this.#height);
       this.#tracks.set(track.kind, writer);
     }
     // All runs of a track count with the clock of its first run.
@@ -370,10 +390,9 @@ export class Mp4Writer {
       sizes: run.sizes,
       keys: run.keys,
       last: run.last * factor,
-      entry: writer.describe(cleanEntry(run.entry)),
       position: this.#size, // for now, among the pending parts
     };
-    writer.runs.push(own);
+    writer.add(own, track, cleanEntry(run.entry));
     this.#pendingRuns.push(own);
     for (const part of run.data) {
       this.#pending.push(part);
@@ -402,6 +421,10 @@ export class Mp4Writer {
     this.#size = 0;
     await this.#write(parts);
   }
+
+  /** What the tracks still need: [{from, to, why}]. See arrange.mjs. */
+  rest = duration =>
+    [...this.#tracks.values()].flatMap(track => track.rest(duration));
 
   /** Write the tables. Returns {duration}. */
   async finish({ title = "" } = {}) {

@@ -67,10 +67,11 @@ export class Remuxer {
    * `write(parts)` puts bytes at the end of the file. `sources` has the kinds
    * of tracks that are wanted from each source, like [["video"], ["audio"]]. If
    * more sources appear, the first one stands for them. `check(data)` throws if
-   * the beginning of a file, or a box, is protected.
+   * the beginning of a file, or a box, is protected. `height` is the quality of
+   * the pictures that is wanted, if a source can change it.
    */
-  constructor(write, sources, check) {
-    this.#writer = new Mp4Writer(write);
+  constructor(write, sources, check, height = null) {
+    this.#writer = new Mp4Writer(write, height);
     this.#sources = new Map(sources.map((kinds, i) => [i, new Source(kinds)]));
     this.#check = check;
   }
@@ -161,6 +162,12 @@ export class Remuxer {
       await this.#writer.add(run, timeOf(run) + shift);
     }
   }
+
+  /**
+   * What the file still needs if it lasts so many seconds: [{from, to, why}].
+   * See restOf() in arrange.mjs.
+   */
+  rest = duration => this.#writer.rest(duration);
 
   /**
    * Write the rest. `needs` is a kind of track that must be there, or null.

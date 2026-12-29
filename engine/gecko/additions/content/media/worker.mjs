@@ -10,6 +10,7 @@
 
 import { PromiseWorker } from "resource://gre/modules/workers/PromiseWorker.mjs";
 import { checkMedia } from "moz-src:///browser/components/additions/media/Drm.sys.mjs";
+import { partsToLoad } from "./arrange.mjs";
 import { concat } from "./bytes.mjs";
 import { Remuxer } from "./remuxer.mjs";
 
@@ -28,12 +29,13 @@ async function decrypt(data, { key, iv }) {
 
 const methods = {
   /** See remuxer.mjs. */
-  async open(path, sources) {
+  async open(path, sources, height) {
     await IOUtils.write(path, new Uint8Array(0));
     remuxer = new Remuxer(
       parts => IOUtils.write(path, concat(parts), { mode: "append" }),
       sources,
-      checkMedia
+      checkMedia,
+      height
     );
     await remuxer.open();
   },
@@ -45,6 +47,10 @@ const methods = {
     }
     await remuxer.add(source, new Uint8Array(data), options);
   },
+
+  rest: duration => remuxer.rest(duration),
+
+  partsToLoad: duration => partsToLoad(remuxer.rest(duration), duration),
 
   finish: options => remuxer.finish(options),
 };

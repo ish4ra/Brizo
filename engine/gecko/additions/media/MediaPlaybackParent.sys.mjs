@@ -7,6 +7,7 @@ import { PlaybackJob } from "./PlaybackJob.sys.mjs";
 export class MediaPlaybackParent extends JSWindowActorParent {
   receiveMessage({ name, data }) {
     const { embedderElement } = this.browsingContext.top;
-    return PlaybackJob.receive(embedderElement, name.split(":")[1], data);
+    const [, short] = name.split(":");
+    return PlaybackJob.receive(embedderElement, short, data, this);
   }
 }

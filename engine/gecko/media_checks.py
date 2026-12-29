@@ -9,7 +9,8 @@ They bring a small website, which does what makes the large ones difficult:
   /film       The same as DASH.
   /lesson     HLS with pieces of H.264 and AAC that are encrypted with AES-128, HLS's own simple encryption.
   /radio      HLS with only sound. The playlist doesn't say so, but its first piece does.
-  /clip       A player with a protocol of its own, which nobody else can read. YouTube works like this.
+  /clip       A player with a protocol of its own, which nobody else can read. It begins with a low quality, and
+              remembers the one that somebody chooses. YouTube works like this.
   /song       A sound, an image, and a playlist with two languages and qualities for old and new players.
   /slow       A download that stops in the middle, for the buttons to pause and to cancel it.
   /drm-...    Media with DRM: FairPlay, Widevine, a protected file, and a player that asks for keys.
@@ -297,18 +298,27 @@ def boxes(data):
 
 
 def parts_of(name):
-    """Where the parts of a file with pictures or sound are: {init, index, pieces}, as [first, last] byte."""
-    found = boxes(sample(name))
+    """Where the parts of a file with pictures or sound are, as [first, last] byte: {init, index, pieces}. `starts` are the
+    seconds when the pieces begin."""
+    data = sample(name)
+    found = boxes(data)
     first, length = next((at, length) for kind, at, length in found if kind == "sidx")
-    starts = [at for kind, at, _ in found if kind == "moof"]
+    begins = [at for kind, at, _ in found if kind == "moof"]
     ends = [at + length - 1 for kind, at, length in found if kind == "mdat"]
-    return {"init": [0, first - 1], "index": [first, first + length - 1], "pieces": [list(piece) for piece in zip(starts, ends)]}
+    [scale] = struct.unpack_from(">I", data, first + 16)
+    # At the end of the index, each piece has 12 bytes. Its duration is in the middle of them.
+    durations = [struct.unpack_from(">I", data, first + length - 12 * i + 4)[0] / scale for i in range(len(begins), 0, -1)]
+    return {"init": [0, first - 1], "index": [first, first + length - 1], "pieces": [list(piece) for piece in zip(begins, ends)],
+            "starts": [round(sum(durations[:i]), 3) for i in range(len(durations))]}
 
 
-PICTURES, SOUND = parts_of("web-pictures.mp4"), parts_of("web-sound.mp4")
-CODECS = {"web-pictures.mp4": 'video/mp4; codecs="vp09.00.10.08"', "web-sound.mp4": 'audio/mp4; codecs="opus"'}
-TRACKS = [{"file": name, "type": CODECS[name], "pieces": [parts["init"], *parts["pieces"]]}
-          for name, parts in (("web-pictures.mp4", PICTURES), ("web-sound.mp4", SOUND))]
+def track(name, kind):
+    return {"file": name, "type": kind, **parts_of(name)}
+
+
+PICTURES = track("web-pictures.mp4", 'video/mp4; codecs="vp09.00.10.08"')
+SOUND = track("web-sound.mp4", 'audio/mp4; codecs="opus"')
+LEVELS = {"small": PICTURES, "tiny": track("web-low.mp4", PICTURES["type"])}  # YouTube's names for 240p and 144p
 SECONDS = 4
 
 # Every player loads its pieces in a way of its own.
@@ -322,31 +332,71 @@ const load = {
   clip: async (file, part) => fetch("/own-protocol", {method: "POST", body: JSON.stringify({file, part})}),
 };
 const read = {clip: data => data.slice(4).map(byte => byte ^ 0x5a)};
-async function play(way, tracks) {
-  const video = document.querySelector("video");
+const once = (target, type) => new Promise(done => target.addEventListener(type, done, {once: true}));
+async function open(types) {
   const source = new MediaSource();
-  video.src = URL.createObjectURL(source);
-  await new Promise(done => source.addEventListener("sourceopen", done, {once: true}));
+  document.querySelector("video").src = URL.createObjectURL(source);
+  await once(source, "sourceopen");
   // Without AAC, Firefox takes no audio/mp4 at all, but it takes the same file under another name.
   const nameOf = type => (MediaSource.isTypeSupported(type) ? type : type.replace("audio/", "video/"));
-  const buffers = tracks.map(({type}) => source.addSourceBuffer(nameOf(type)));
+  const buffers = types.map(type => source.addSourceBuffer(nameOf(type)));
   source.duration = SECONDS;
-  await Promise.all(tracks.map(async ({file, pieces}, i) => {
-    for (const piece of pieces) {
-      const answer = await load[way](file, piece);
-      const data = new Uint8Array(await answer.arrayBuffer());
-      buffers[i].appendBuffer(read[way]?.(data) ?? data);
-      await new Promise(done => buffers[i].addEventListener("updateend", done, {once: true}));
+  return {source, buffers};
+}
+async function add(buffer, way, file, part) {
+  const answer = await load[way](file, part);
+  const data = new Uint8Array(await answer.arrayBuffer());
+  while (buffer.updating) {
+    await once(buffer, "updateend");
+  }
+  buffer.appendBuffer(read[way]?.(data) ?? data);
+  await once(buffer, "updateend");
+}
+async function play(way, tracks) {
+  const {source, buffers} = await open(tracks.map(({type}) => type));
+  await Promise.all(tracks.map(async ({file, init, pieces}, i) => {
+    for (const piece of [init, ...pieces]) {
+      await add(buffers[i], way, file, piece);
     }
   }));
   source.endOfStream();
 }
+// Loads what is missing where it plays. It takes two pieces with pictures until somebody's choice of the quality counts.
+async function playInLevels(way, [levels, sound]) {
+  const [video, player] = ["video", "#movie_player"].map(name => document.querySelector(name));
+  const names = Object.keys(levels);
+  let quality = (localStorage["yt-player-quality"] ??= names.at(-1));
+  let count = 0;
+  player.getAvailableQualityLevels = () => [...names, "auto"];
+  player.getPlaybackQuality = () => (count > 2 ? quality : names.at(-1));
+  player.setPlaybackQualityRange = name => (quality = localStorage["yt-player-quality"] = name);
+  const {buffers} = await open([levels[quality].type, sound.type]);
+  buffers.forEach(async (buffer, i) => {
+    for (let last = null; ; ) {
+      let time = video.currentTime;
+      for (let j = 0; j < buffer.buffered.length; j++) {
+        const isThere = buffer.buffered.start(j) <= time + 0.1 && buffer.buffered.end(j) > time;
+        time = isThere ? buffer.buffered.end(j) : time;
+      }
+      if (time > SECONDS - 0.1) {
+        await new Promise(done => setTimeout(done, 50));
+        continue;
+      }
+      const track = i ? sound : levels[count++ < 2 ? names.at(-1) : quality];
+      if (track != last) {
+        await add(buffer, way, track.file, track.init);
+        last = track;
+      }
+      await add(buffer, way, track.file, track.pieces[track.starts.findLastIndex(start => start <= time + 0.01)]);
+    }
+  });
+}
 """.replace("SECONDS", str(SECONDS))
 
 
-def player(way, before="", host=""):
+def player(way, before="", host="", play="play", tracks=(PICTURES, SOUND)):
     code = PLAYER.replace("${CDN}", host)
-    return f"{code}(async () => {{ {before} await play({json.dumps(way)}, {json.dumps(TRACKS)}); }})();</script>"
+    return f"{code}(async () => {{ {before} await {play}({json.dumps(way)}, {json.dumps(tracks)}); }})();</script>"
 
 
 def manifest(folder, protection=""):
@@ -433,6 +483,9 @@ async function pictures(address, seconds) {
   for (let time = 0.04; width && time < seconds; time += 0.5) {
     video.currentTime = time;
     await new Promise(done => (video.onseeked = done));
+    if (video.videoWidth != width) {
+      throw new Error(`the pictures are ${width} points wide, but ${video.videoWidth} after ${time} seconds`);
+    }
     canvas.drawImage(video, 0, 0);
     shots.push(canvas.getImageData(0, 0, width, height).data);
   }
@@ -454,10 +507,16 @@ const isShown = type => document.createElement("video").canPlayType(type) != "";
   const [a, b] = [await pictures(original, seconds), await pictures(saved, seconds)];
   const differences = a.shots.map((shot, i) => {
     const other = b.shots[i];
-    return other ? shot.reduce((sum, value, j) => sum + Math.abs(value - other[j]), 0) / shot.length : 255;
+    const isAlike = other?.length == shot.length;
+    return isAlike ? shot.reduce((sum, value, j) => sum + Math.abs(value - other[j]), 0) / shot.length : 255;
   });
   const describe = async ({shots, ...film}, address) => ({...film, shots: shots.length, ...await sound(address)});
-  return {original: await describe(a, original), saved: await describe(b, saved), difference: Math.max(0, ...differences)};
+  return {
+    original: await describe(a, original),
+    saved: await describe(b, saved),
+    difference: Math.max(0, ...differences),
+    remembered: localStorage["yt-player-quality"],
+  };
 })().catch(error => ({error: String(error?.message || error)})).then(result => (document.title = JSON.stringify(result)));
 </script>"""
 
@@ -511,7 +570,8 @@ def pages(port):
         "/film": page("A walk along the cliffs", player("stream", fetching("/media/film.mpd"))),
         "/lesson": page("Reading the wind", f"<script>(async () => {{ {fetching('/media/lesson.m3u8')} }})();</script>"),
         "/radio": page("News from the lighthouse", f"<script>(async () => {{ {fetching('/hls/sound.m3u8')} }})();</script>"),
-        "/clip": page("How to tie a bowline", player("clip")),
+        "/clip": page("How to tie a bowline",
+                      f'<div id="movie_player">{player("clip", play="playInLevels", tracks=(LEVELS, SOUND))}</div>'),
         "/song": page("Waves and gulls", '<audio src="/media/gulls.wav" preload="auto" controls></audio><img src="/media/gull.png">'
                       f"<script>(async () => {{ {fetching('/hls/languages.m3u8')} }})();</script>"),
         "/slow": page("Slow water", '<video src="/media/478123906_612094_n.mp4" controls muted autoplay></video>'),
@@ -659,7 +719,7 @@ FILMS = {
     "/stream": (["180p", "Sound"], "The harbour at night.mp4", WEB),
     "/film": (["180p", "Sound"], "A walk along the cliffs.mp4", WEB),
     "/lesson": (["Save", "Sound"], "Reading the wind.mp4", H264),
-    "/clip": (["Save", "Sound"], "How to tie a bowline.mp4", WEB),
+    "/clip": (["240p", "144p", "Sound"], "How to tie a bowline.mp4", WEB),
 }
 # For the last button of each page
 SOUNDS = {"/reel": (["180p", "Sound"], "Surfing before breakfast.m4a"), "/radio": (["Save"], "News from the lighthouse.m4a")}
@@ -740,6 +800,8 @@ def save_film(m, site, path):
         if original != H264[0]:
             problems.append("nobody knows how it plays, because this browser can't play VP9")
         return problems, "has all pictures and sounds; H.264 can't be played on this computer"
+    if path == "/clip" and result.get("remembered", "tiny") != "tiny":
+        problems.append(f"the player will choose {result['remembered']} for the next video as well")
     return problems + differences(result), f"plays like the original ({result.get('difference', 255):.1f} of 255)"
 
 

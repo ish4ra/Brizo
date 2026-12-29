@@ -16,6 +16,7 @@
 //     -c:v libvpx-vp9 -b:v 0 -crf 48 -deadline good -cpu-used 1 -g 12 -keyint_min 12 -pix_fmt yuv420p
 //     -c:a libopus -b:a 24k -ac 1 -bitexact web.mkv
 //   -c copy -movflags +faststart (web.mp4), +frag_keyframe+empty_moov+default_base_moof+dash+global_sidx (the pieces)
+// web-low.mp4 has the same pictures in a low quality, and its pieces begin at other times: -vf scale=160:90 -g 9 -keyint_min 9
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
@@ -35,14 +36,18 @@ export const nameOf = data => `${data.length} bytes ${createHash("sha256").updat
 export const inPieces = (data, size) =>
   Array.from({ length: Math.ceil(data.length / size) }, (_, i) => data.slice(i * size, (i + 1) * size));
 
-/** Put something together. `steps` are [number of the source, bytes, options]. Returns what is in the new file. */
-export async function remux(kinds, steps, needs) {
+/**
+ * Put something together. `steps` are [number of the source, bytes, options]. Returns what is in the new file. `look` gets
+ * the engine before the file is complete, and `height` is the wanted quality.
+ */
+export async function remux(kinds, steps, needs, { height, look } = {}) {
   const parts = [];
-  const remuxer = new Remuxer(async list => void parts.push(...list.map(part => part.slice())), kinds, checkMedia);
+  const remuxer = new Remuxer(async list => void parts.push(...list.map(part => part.slice())), kinds, checkMedia, height);
   await remuxer.open();
   for (const [source, data, options = {}] of steps) {
     await remuxer.add(source, data, options);
   }
+  look?.(remuxer);
   await remuxer.finish({ title: "Test", needs });
   return readMp4(Buffer.concat(parts));
 }
@@ -150,7 +155,10 @@ export function readMp4(data) {
       }
     });
     const kind = { vide: "video", soun: "audio" }[find(children, "mdia", "hdlr").toString("latin1", 8, 12)];
-    return { kind, format: table("stsd").toString("latin1", 12, 16), frames, count: sizes.length };
+    const header = find(children, "tkhd");
+    const size = [-8, -4].map(at => header.readUInt32BE(header.length + at) / 0x10000);
+    const entries = table("stsd").readUInt32BE(4); // Some players only know the first one.
+    return { kind, format: table("stsd").toString("latin1", 12, 16), frames, count: sizes.length, size, entries };
   });
 }
 

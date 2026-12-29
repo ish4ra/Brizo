@@ -47,6 +47,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 
 const ASK_EVERY = 500; // milliseconds
 const BEST_HEIGHT = 1080; // that every player on every system can show
+const HEIGHT_FOR_SOUND = 480; // With less, some players also take worse sound.
 
 /** Everything that can go wrong, as an error with a text for the user. */
 export function toMediaError(error) {
@@ -617,10 +618,13 @@ export const MediaDownloads = {
 
   /** A video that only its own player can load. */
   async _saveFromPlayer(window, { element, duration }, choice, name) {
-    const { isSound, height } = choice;
+    const { isSound } = choice;
     const page = pageOf(element);
     const kinds = isSound ? ["audio"] : ["video", "audio"];
-    const wanted = { page, duration, kinds, height: height ?? BEST_HEIGHT };
+    const canChoose = element.heights.length > 0;
+    const usual = isSound && canChoose ? HEIGHT_FOR_SOUND : BEST_HEIGHT;
+    const height = choice.height ?? usual;
+    const wanted = { page, duration, kinds, height };
     const { url, isPrivate, userContextId } = page;
     return this._saveWith(
       window,

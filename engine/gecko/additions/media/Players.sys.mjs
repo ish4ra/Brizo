@@ -7,7 +7,8 @@
  * Other players decide by the size of the window.
  */
 
-const YOUTUBE = /(?:^|\.)youtube(?:-nocookie)?\.com$/;
+const PLAYER = "#movie_player, #shorts-player, .html5-video-player";
+const MEMORY = "yt-player-quality"; // what it keeps for the next video
 // YouTube's names for the heights of its videos
 const HEIGHTS = {
   highres: 4320,
@@ -20,45 +21,51 @@ const HEIGHTS = {
   small: 240,
   tiny: 144,
 };
-const FIND = `document.getElementById("movie_player") ||
-  document.getElementById("shorts-player")`;
 
-/** Run a script with the rights of the page, and get its answer: a text. */
-function ask(window, script) {
+/** Call a function of the player around a <video>. The answer is a text. */
+function ask(video, name, ...args) {
   try {
-    const sandbox = Cu.Sandbox(window, {
-      sandboxPrototype: window,
-      wantXrays: false,
-    });
-    const answer = Cu.evalInSandbox(script, sandbox);
-    Cu.nukeSandbox(sandbox);
-    return String(answer);
+    return String(Cu.waiveXrays(video.closest(PLAYER))[name](...args));
   } catch {
-    return ""; // The player has changed, or isn't there yet.
+    return ""; // It is another player, or it isn't ready yet.
   }
 }
 
-/** The heights that the player of a page offers, the best first, or []. */
-export function heightsOf(window) {
-  if (!YOUTUBE.test(window.location.hostname)) {
-    return [];
+/** What the page stores, or null if it may not do that. */
+function storageOf(video) {
+  try {
+    return video.ownerDocument.defaultView.localStorage;
+  } catch {
+    return null;
   }
-  const names = ask(
-    window,
-    `String((${FIND})?.getAvailableQualityLevels?.() ?? "")`
-  );
-  return names
+}
+
+/** The heights that the player of a <video> offers, the best first, or []. */
+export const heightsOf = video =>
+  ask(video, "getAvailableQualityLevels")
     .split(",")
     .map(name => HEIGHTS[name])
-    .filter(Boolean);
-}
+    .filter(Number.isInteger);
 
-/** Tell the player of a page which height to load, if that is possible. */
-export function chooseHeight(window, height) {
-  const heights = heightsOf(window);
+/**
+ * Tell the player which height to load. Returns false if there is nothing to
+ * do: it loads this height already, or it can't be asked.
+ */
+export function chooseHeight(video, height) {
+  const heights = heightsOf(video);
   const best = heights.find(offered => offered <= height) ?? heights.at(-1);
   const name = Object.keys(HEIGHTS).find(key => HEIGHTS[key] == best);
-  if (name) {
-    ask(window, `(${FIND}).setPlaybackQualityRange("${name}", "${name}")`);
+  if (!name || ask(video, "getPlaybackQuality") == name) {
+    return false;
   }
+  const storage = storageOf(video);
+  const before = storage?.getItem(MEMORY) ?? null;
+  ask(video, "setPlaybackQualityRange", name, name);
+  // It counts for this file, and not for the next video that somebody watches.
+  if (before !== null) {
+    storage.setItem(MEMORY, before);
+  } else {
+    storage?.removeItem(MEMORY);
+  }
+  return true;
 }
