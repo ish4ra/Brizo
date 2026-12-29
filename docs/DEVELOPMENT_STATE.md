@@ -5,7 +5,8 @@
 > The **Active state** section is current. Everything under **History** is a
 > record of earlier checkpoints and must not be treated as current instructions.
 
-_Last updated: 2026-12-27 · Task 006, second part (Media Grabber without helper programs, Support Brizo, PIN) is in progress_
+_Last updated: 2026-12-29 · Task 006, second part (Media Grabber without helper programs, Support Brizo, PIN) is complete, and its
+pull request waits for the owner_
 
 ## Active state
 
@@ -21,8 +22,8 @@ the signing key; owner authorship with no AI co-author trailer (CLAUDE.md §5a).
 | --- | --- | --- |
 | 1 | Media Grabber: one click and nothing to install. The browser itself loads streams and puts picture and sound together, for signed-in pages as well. Never anything with DRM | **Done** (D-034), and tried with real websites on GitHub's Linux, macOS and Windows machines ([test matrix](../features/media-grabber/README.md#test-matrix)). **YouTube can't be tried from GitHub or from here**: it asks these machines to sign in. So it is the first point of the owner's checklist |
 | 2 | Support Brizo: a new design, and "Star Brizo on GitHub" | **Done** (D-036) |
-| 3 | A PIN for a profile, off by default | **Done** (D-035, [PIN_LOCK.md](PIN_LOCK.md)). `lock_screen_check.py` found a fault on a real Mac, with windows in full screen. It is repaired, and `.github/workflows/try-lock.yml` (temporary) looks at it |
-| 4 | Documents, all checks, screenshots, PR, report. Remove `.github/workflows/try-sites.yml`, `.github/workflows/try-lock.yml`, `.github/try-sites/` and `.github/try-lock/` before the PR. Then stop | In progress |
+| 3 | A PIN for a profile, off by default | **Done** (D-035, [PIN_LOCK.md](PIN_LOCK.md)). On a Mac, full screen, several desktops and **Quit** have rules of their own, and the first versions got them wrong. All of that is repaired, and GitHub's Mac has confirmed it: only the lock window could be seen, every window came back as it was, and Brizo ended with Cmd+Q, with the menu and in the Dock |
+| 4 | Documents, all checks, screenshots, PR, report. Then stop | **Done.** [Pull request 10](https://github.com/ish4ra/Brizo/pull/10) is open and ready for review. The owner merges it. The scripts that tried real websites and looked at macOS were temporary. They are in the history of the branch: `.github/try-sites/`, `.github/try-lock/` |
 
 ### Verification levels
 **CI-verified** = automated checks passed on a GitHub-hosted runner.
@@ -54,16 +55,15 @@ branding and settings fit without a change (checked before Task 005). It needs t
 again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_api.py`, rehearse and build.
 
 ### Continuation steps (exact)
-1. Go on with the first open part of the table above, on `claude/optimistic-hamilton-vo2kcm`. Commit as the owner identity
-   (CLAUDE.md §5a) and push after every step. `engine/gecko/compose.sh` shows every change in a running browser.
-2. When all parts are done: all tests, a pull request that is ready for review, and its checks. If the **Browser check**
-   got no free Mac, use **Re-run failed jobs**. The owner merges.
-3. After the merge the owner starts **Actions › Brizo Beta release › Run workflow** on `main`, with `rehearsal` switched
+1. The owner merges [pull request 10](https://github.com/ish4ra/Brizo/pull/10). If its **Browser check** got no free Mac, use **Re-run failed jobs**. If something has to change
+   before that: on `claude/optimistic-hamilton-vo2kcm`, as the owner identity (CLAUDE.md §5a). `engine/gecko/compose.sh`
+   shows every change in a running browser.
+2. After the merge the owner starts **Actions › Brizo Beta release › Run workflow** on `main`, with `rehearsal` switched
    **off**. It builds, signs, tries the update over `0.1.0-beta.2`, asks the updated browser whether an update is left,
    and publishes. Until it has finished, merge nothing that changes `.github/workflows/`: GitHub would refuse to publish.
-4. Then the owner updates the M1 Mac with **Help › Check for Updates** and goes through the
-   [checklist](OWNER_TEST_CHECKLIST.md). Record the results here and in the README (the rows *Releases*, *Tests on real
-   computers* and *Signed updates*).
+3. Then the owner updates the M1 Mac with **Help › Check for Updates** and goes through the
+   [checklist](OWNER_TEST_CHECKLIST.md), YouTube first. Record the results here and in the README (the rows *Releases*,
+   *Tests on real computers*, *Signed updates*, *Media Grabber* and *PIN lock*).
 
 ### Branding (current)
 - The README hero is the owner-selected **V2 sailing hero** (D-015), a permanent owner decision. Only
@@ -100,7 +100,7 @@ again. Then set `engine/gecko/VERSION`, run `features/crx-bridge/update_gecko_ap
    owner), so new Firefox hashes can be verified there.
 
 ### Owner decisions pending
-**Now:** the release of `0.1.0-beta.3` after the second part of Task 006 · whether to stop the loop of
+**Now:** the merge of [pull request 10](https://github.com/ish4ra/Brizo/pull/10), and then the release of `0.1.0-beta.3` · whether to stop the loop of
 `0.1.0-beta.2` before that, with one changed number on the branch `updates` (`beta/macos-arm64.xml`: `buildID`
 `20261226075707` instead of `20261226081554`) · **Sponsorships** in the repository's
 settings, for GitHub's Sponsor button · the name check (D-023).

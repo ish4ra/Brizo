@@ -459,12 +459,12 @@ Only they see that button. For everybody else, it is the second version of the r
 **Limits:** no live streams, no subtitles, no manifests with several periods. Some websites send sound as Opus: such an
 `.m4a` file plays in browsers, but not in every music program. And a website can change its player at any time.
 
-**Evidence.** On 2026-12-27, GitHub's computers saved videos and sounds from more than 20 real websites, among them
-Facebook, Instagram, TikTok, X and Threads ([list](../features/media-grabber/README.md#test-matrix)). **YouTube could not be
-tried:** it asks such computers to sign in, "to confirm you're not a bot". The same way of saving worked in the tests and
-on TikTok, but only the owner's Mac can show whether it works on YouTube. `media_checks.py` brings a small website that is as
-difficult as the large ones, saves its videos, sounds and images in the running browser on Linux, macOS and Windows, plays
-every new film, and compares it with the original, picture by picture.
+**Evidence.** On 2026-12-27 and 2026-12-29, GitHub's computers saved videos and sounds from more than 20 real websites,
+among them Facebook, Instagram, TikTok, X and Threads ([list](../features/media-grabber/README.md#test-matrix)). **YouTube
+could not be tried:** it asks such computers to sign in, "to confirm you're not a bot". The same way of saving worked in the
+tests and on TikTok, but only the owner's Mac can show whether it works on YouTube. `media_checks.py` brings a small website
+that is as difficult as the large ones, saves its videos, sounds and images in the running browser on Linux, macOS and
+Windows, plays every new film, and compares it with the original, picture by picture.
 
 ## D-035 · 2026-12-27 · Accepted (owner request): A PIN lock for each profile, which is honest about its limits
 Off until somebody sets a PIN. [PIN_LOCK.md](PIN_LOCK.md) says how to use it, how it works, and what it can't do.

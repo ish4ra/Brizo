@@ -182,8 +182,8 @@ it with the original, picture by picture.
 
 ### Real websites, `0.1.0-beta.3`
 
-On 2026-12-27 a running Brizo, put together with [`compose.sh`](../../engine/gecko/compose.sh), opened real pages on GitHub's
-computers. Nobody was signed in. The test saved the video that was playing, in its best quality or, if it was long, in a
+On 2026-12-27 and 2026-12-29 a running Brizo, put together with [`compose.sh`](../../engine/gecko/compose.sh), opened real
+pages on GitHub's computers. Nobody was signed in. The test saved the video that was playing, in its best quality or, if it was long, in a
 smaller one, and then only its sound. In the last round, that made 129 files from 48 addresses. FFmpeg decoded the first
 minute of every file without an error, and in every film, pictures and sound had about the same length. An empty field
 means: no result there. "Player for other websites" is the page that other websites show in a frame. The test opened it by
@@ -216,7 +216,7 @@ its own address.
   says so.
 - On the Mac, the click of the test opened a link on TikTok's profile pages, and not a video.
 - A video on Vimeo with PlayReady was refused, as it should be.
-- Websites change. This list says what worked on that day.
+- Websites change. This list says what worked on those days.
 
 ### `0.1.0-beta.2`, with the other programs
 
