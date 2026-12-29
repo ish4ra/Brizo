@@ -469,9 +469,9 @@ Windows, plays every new film, and compares it with the original, picture by pic
 ## D-035 · 2026-12-27 · Accepted (owner request): A PIN lock for each profile, which is honest about its limits
 Off until somebody sets a PIN. [PIN_LOCK.md](PIN_LOCK.md) says how to use it, how it works, and what it can't do.
 - **A window of its own, not a cover.** Something that lies over every window would have to win against each shortcut, menu,
-  dialog and developer tool of Firefox, also after every update. Instead, there is one small lock window, and the system
-  takes all others from the screen. They get no input, and new ones are hidden as they open. At the start there is nothing
-  to hide yet: the lock comes before the first window and before the last session.
+  dialog and developer tool of Firefox, also after every update. Instead, one lock window opens in the place of the browser
+  window, and the system takes all others from the screen. They get no input, and new ones are hidden as they open. At the
+  start there is nothing to hide yet: the lock comes before the first window and before the last session.
 - **It doesn't encrypt the profile, and says so.** A PIN has few digits. With the file at hand, a program has tried all PINs
   of 4 digits in less than an hour, although one try takes a quarter of a second. Encryption would only look safe. Files are
   the job of the computer's account and its disk encryption, and saved passwords have Firefox's Primary Password.

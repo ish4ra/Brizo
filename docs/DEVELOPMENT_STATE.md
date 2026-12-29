@@ -27,6 +27,8 @@ the signing key; owner authorship with no AI co-author trailer (CLAUDE.md §5a).
 
 ### Verification levels
 **CI-verified** = automated checks passed on a GitHub-hosted runner.
+**A profile of `0.1.0-beta.2`**, opened by the new version on 2026-12-29 (both put together with `compose.sh`, on Linux):
+bookmarks, tabs, the place of the Media Grabber's button and its switch were as before, and all new parts worked in it.
 **Physical-device tests so far: 4, partial, all on the owner's M1 Mac.** 2026-12-23: a test build. 2026-12-25:
 `0.1.0-beta.1` from the Releases page; it installs and runs, and the owner likes the dark ocean-blue look. 2026-12-26:
 the update inside the browser to `0.1.0-beta.2`, with the two faults of Task 006. 2026-12-27: its Media Grabber did not work
