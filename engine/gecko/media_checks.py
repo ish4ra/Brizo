@@ -204,11 +204,13 @@ SAVE_IMAGE = """
   await until(() => MediaDownloads.list(false).length > before);
   const [download] = MediaDownloads.list(false);
   await until(() => download?.stopped);
-  await textsOf(view);
-  const languages = shown(view, ".media-card").map(card => ({
-    choices: shown(card, ".media-choice").map(choice => words(choice.querySelector(".media-choice-name"))),
-    languages: [...card.querySelectorAll(".media-languages menuitem")].map(item => item.getAttribute("label")),
-  })).find(({languages}) => languages.length);
+  const languages = await until(async () => {
+    await textsOf(view);
+    return shown(view, ".media-card").map(card => ({
+      choices: shown(card, ".media-choice").map(choice => words(choice.querySelector(".media-choice-name"))),
+      languages: [...card.querySelectorAll(".media-languages menuitem")].map(item => item.getAttribute("label")),
+    })).find(({languages}) => languages.length);
+  });
   view.closest("panel").hidePopup();
   return {path: download?.succeeded ? download.target.path : null, ...languages};
 """
